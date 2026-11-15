@@ -96,13 +96,15 @@ Todas as funções devolvem um `Option`:
 |---|---|
 | Todas as que recebem uma tabela | a tabela está vazia, as linhas têm tamanhos diferentes, ou há `NaN` ("não é um número") ou infinito |
 | `covariance_matrix` | há menos de 2 observações (o divisor n − 1 seria 0) |
-| `pca` | há menos de 2 observações; `k` é 0 ou maior que o número de variáveis; ou todas as observações são iguais (nenhuma variável varia, e não existe direção principal) |
+| `pca` | há menos de 2 observações; `k` é 0 ou maior que o número de variáveis; todas as observações são iguais (nenhuma variável varia, e não existe direção principal); ou a variação é pequena demais para o `f64` (as observações diferem, mas a variância total vira 0) |
 | `add`, `subtract`, `dot` | os vetores têm tamanhos diferentes, ou há `NaN` ou infinito |
 | `matrix_vector` | alguma linha da matriz tem um tamanho diferente do vetor, ou há `NaN` ou infinito |
 | `outer`, `norm` | há `NaN` ou infinito |
 | `normalize` | o vetor é nulo ou vazio (não aponta para lado nenhum), ou há `NaN` ou infinito |
 
 Quando a resposta verdadeira não cabe no `f64` (passa de cerca de 1,8 × 10³⁰⁸), ela vira **infinito**, e nunca `NaN`.
+
+A iteração de potências não responde `None` nem avisa quando chega ao limite de 10.000 repetições: ela devolve o último valor calculado. Isso só acontece quando dois autovalores são quase iguais, e o efeito nos resultados está explicado na seção "Precisão: quantas casas saem certas".
 
 ---
 
@@ -230,7 +232,7 @@ v₁ v₁ᵀ = [0,5  0,5]        C − (8/3)·(v₁ v₁ᵀ) = [ 1/3  −1/3]
          [0,5  0,5]                             [−1/3   1/3]
 ```
 
-Na matriz que sobra, a direção mais forte é a do segundo autovetor, (1, −1), com autovalor 2/3, e a mesma iteração o encontra. Para k componentes, são k rodadas de iteração e deflação.
+Na matriz que sobra, a direção mais forte é a do segundo autovetor, (1, −1), com autovalor 2/3, e a mesma iteração o encontra. Para k componentes, são k rodadas de iteração e deflação. No fim, os pares são postos em ordem decrescente de autovalor (o motivo está em "Precisão: quantas casas saem certas").
 
 ---
 
@@ -247,9 +249,11 @@ O `f64` guarda números de cerca de 10⁻³⁰⁸ até 1,8 × 10³⁰⁸, com um
 
 ### Precisão: quantas casas saem certas
 
-A iteração para quando ‖C·v − λ·v‖ fica menor que 10⁻¹² vezes a variância total, ou depois de 10.000 repetições. Na conferência com dados conhecidos, os autovalores saíram com erro da ordem de 10⁻¹⁶ vezes a variância total.
+A iteração para quando ‖C·v − λ·v‖ fica menor que 10⁻¹² vezes a variância total, ou depois de 10.000 repetições. Na conferência com dados conhecidos, os autovalores saíram com erro da ordem de 10⁻¹⁶ vezes a variância total. A exceção são os autovalores quase iguais, no fim desta seção.
 
-Os autovetores dependem também da distância até o autovalor vizinho: o erro de um autovetor é mais ou menos o erro aceito dividido por essa distância. Por isso, **os componentes de variância muito pequena em relação à total** (por exemplo, numa tabela com uma variável na casa das centenas e outra na casa das unidades) saem com menos casas certas: os pesos dos últimos componentes podem ficar certos só até a 5ª ou 6ª casa decimal. Padronizar as variáveis antes ajuda. Quando dois autovalores são quase iguais, os dois autovetores ficam mal definidos (qualquer mistura deles serve quase igualmente), mas os autovalores continuam certos.
+Os autovetores dependem também da distância até o autovalor vizinho: o erro de um autovetor é mais ou menos o erro aceito dividido por essa distância. Por isso, **os componentes de variância muito pequena em relação à total** (por exemplo, numa tabela com uma variável na casa das centenas e outra na casa das unidades) saem com menos casas certas: os pesos dos últimos componentes podem ficar certos só até a 5ª ou 6ª casa decimal. Padronizar as variáveis antes ajuda.
+
+**Autovalores quase iguais.** Quando dois autovalores diferem menos de cerca de 0,3%, a iteração pode chegar às 10.000 repetições antes de terminar. Aí o vetor fica numa mistura dos dois autovetores, e o autovalor calculado fica entre os dois verdadeiros: o erro pode chegar à distância entre eles. Os dois autovalores podem até sair da iteração trocados; por isso, no fim, os pares são postos em ordem decrescente, e, quando os dois são pedidos, cada um fica a no máximo cerca de metade da distância do valor certo. Exemplo: os pontos ±(cos 30°, sen 30°) e ±1,0001·(−sen 30°, cos 30°) têm autovalores 0,666800 e 0,666667; o erro chega a cerca de 0,00007 com k = 2 e a cerca de 0,00013 com k = 1. Os dois autovetores ficam mal definidos, porque qualquer mistura deles serve quase igualmente. Com dados comuns isso não aparece: em 350 tabelas de dados aleatórios padronizados, os autovalores saíram em ordem e com erro da ordem de 10⁻¹⁵ vezes a variância total.
 
 ---
 
@@ -347,9 +351,11 @@ A complexidade descreve **como o custo cresce** quando os dados crescem. Aqui s�
 | 1. Produto externo (vetores de a e b valores) | O(a·b) | O(a·b) | uma multiplicação por casa da matriz |
 | 2. Médias e centralização | O(n·p) | O(n·p) | uma passada por valor da tabela |
 | 3. Matriz de covariância | O(n·p²) | O(n·p + p²) | p(p + 1)/2 casas diferentes (a outra metade é cópia, pela simetria), cada uma um produto escalar de n valores |
-| 4. Iteração de potências com deflação | O(k·t·p²) | O(p²) | t multiplicações matriz-vetor (p² cada) por componente, mais uma deflação de O(p²) por componente |
+| 4. Iteração de potências com deflação | O(k·t·p²) | O(p²) | t multiplicações matriz-vetor (p² cada) por componente, mais uma deflação de O(p²) por componente; no fim, a ordenação dos k pares, O(k²) |
 | 5. Projeção | O(n·p·k) | O(n·k) | um produto escalar de p valores por par (observação, componente) |
 | **`pca` completo** | **O(n·p² + k·t·p²)** | **O(n·p + p²)** | a matriz de covariância e a iteração de potências; a projeção, O(n·p·k), nunca passa de O(n·p²), porque k ≤ p |
+
+A centralização da etapa 2 é feita duas vezes: em `pca`, para calcular os escores, e de novo dentro de `covariance_matrix`. Isso soma mais O(n·p), o que não muda o total.
 
 ### Quantas repetições: o t
 
@@ -362,7 +368,7 @@ t ≈ log(10¹²) ÷ log(λ₁ ÷ λ₂)
 - No exemplo, λ₂ ÷ λ₁ = (2/3) ÷ (8/3) = 1/4: o erro cai 4 vezes a cada repetição, e cerca de **20 repetições** bastam.
 - Se λ₂ ÷ λ₁ = 0,99 (autovalores muito parecidos), são necessárias cerca de **2.750**.
 
-Por isso t não é uma constante do problema: depende dos dados. O limite de 10.000 repetições por componente garante que a função sempre termina. Ele só é atingido quando dois autovalores são quase iguais, e aí os autovalores ainda saem certos (veja "Precisão", acima).
+Por isso t não é uma constante do problema: depende dos dados. O limite de 10.000 repetições por componente garante que a função sempre termina. Ele só é atingido quando dois autovalores são quase iguais, e aí os autovalores podem errar até a distância entre eles (veja "Precisão", acima).
 
 **Na prática** (num computador comum, com `cargo run --release`), para tabelas de dados aleatórios:
 

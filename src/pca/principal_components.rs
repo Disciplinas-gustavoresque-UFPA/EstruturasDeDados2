@@ -93,6 +93,8 @@ pub struct Pca {
 /// - `k` igual a 0 ou maior que o número de variáveis.
 /// - Todas as observações iguais: nenhuma variável varia, e não existe
 ///   direção principal.
+/// - Variação pequena demais para o `f64`: as observações diferem, mas a
+///   variância total vira 0 (por exemplo, valores que diferem só em 1e-320).
 ///
 /// Se um autovalor verdadeiro não couber no `f64` (dados perto de 1e200, por
 /// exemplo), ele vira infinito, mas os componentes, as proporções e os
@@ -106,6 +108,9 @@ pub struct Pca {
 /// - Tempo: O(n·p² + k·t·p²). A matriz de covariância custa O(n·p²), os
 ///   autovetores O(k·t·p²) e a projeção O(n·p·k), que nunca passa de O(n·p²)
 ///   porque k ≤ p. As médias, a normalização e a centralização são O(n·p).
+///   A centralização é feita duas vezes (aqui, para os escores, e de novo
+///   dentro de `covariance_matrix`), o que soma mais O(n·p) e não muda o
+///   total.
 /// - Espaço: O(n·p + p²): a tabela normalizada e centralizada, a matriz de
 ///   covariância e os escores.
 pub fn pca(data: &[Vec<f64>], k: usize) -> Option<Pca> {
@@ -593,6 +598,34 @@ mod tests {
         // cuidado, as proporções seriam 0 ÷ 0 = NaN).
         let data = vec![vec![1.0, 0.0], vec![1.0, 1e-320]];
         assert_eq!(pca(&data, 1), None);
+    }
+
+    #[test]
+    fn test_nearly_equal_eigenvalues_from_review() {
+        // Exemplo da revisão do PR: os pontos ±(cos 30°, sen 30°) e
+        // ±(1 + ε)(−sen 30°, cos 30°) têm autovalores (1 + ε)² ÷ 1,5 e 1 ÷ 1,5.
+        // Com ε pequeno, a iteração para nas 10.000 repetições. Mesmo assim, os
+        // autovalores têm que sair em ordem decrescente, e cada um a menos da
+        // distância entre os dois do valor certo.
+        let (c, s) = (30f64.to_radians().cos(), 30f64.to_radians().sin());
+        for eps in [1e-4_f64, 1e-5, 1e-6] {
+            let f = 1.0 + eps;
+            let data = vec![
+                vec![c, s],
+                vec![-c, -s],
+                vec![-s * f, c * f],
+                vec![s * f, -c * f],
+            ];
+            let values = pca(&data, 2).unwrap().eigenvalues;
+            let (first, second) = (f * f / 1.5, 1.0 / 1.5);
+            let gap = first - second;
+            assert!(
+                values[0] >= values[1],
+                "ε = {eps}: fora de ordem: {values:?}"
+            );
+            assert!((values[0] - first).abs() < gap, "ε = {eps}: {values:?}");
+            assert!((values[1] - second).abs() < gap, "ε = {eps}: {values:?}");
+        }
     }
 
     #[test]

@@ -77,8 +77,19 @@
 //! A iteração para quando C·v ≈ λ·v, isto é, quando ‖C·v − λ·v‖ fica menor
 //! que 10⁻¹² vezes a soma da diagonal de C (a variância total), ou depois de
 //! 10.000 repetições. Esse limite só é atingido quando dois autovalores são
-//! quase iguais: aí os autovalores ainda saem certos, mas os dois autovetores
-//! ficam mal definidos, porque qualquer mistura deles serve quase igualmente.
+//! quase iguais (diferença menor que cerca de 0,3%): a parte do outro
+//! autovetor encolhe na proporção λ₂ ÷ λ₁ a cada repetição e, com essa
+//! proporção muito perto de 1, quase não encolhe.
+//!
+//! Aí o vetor fica numa mistura dos dois autovetores, e o autovalor
+//! calculado fica entre os dois verdadeiros: o erro pode chegar à distância
+//! entre eles. Os dois podem até sair trocados; por isso, no fim, os pares
+//! são postos em ordem decrescente. Quando os dois são calculados, essa
+//! ordenação deixa cada um a no máximo cerca de metade da distância do valor
+//! certo. Por exemplo, para os autovalores 0,66680 e 0,66667, o erro chega a
+//! cerca de 0,00007 com os dois calculados e a cerca de 0,00013 com só o
+//! primeiro. Os dois autovetores ficam mal definidos, porque qualquer mistura
+//! deles serve quase igualmente.
 //!
 //! # Autovalores iguais a zero
 //!
@@ -125,7 +136,8 @@ const SEED: u64 = 2026;
 ///   depende da distância entre os autovalores: o erro encolhe na proporção
 ///   λ₂ ÷ λ₁ a cada repetição, então t fica perto de
 ///   log(10¹²) ÷ log(λ₁ ÷ λ₂). Por isso t não tem um limite fixo, a não ser
-///   as 10.000 repetições.
+///   as 10.000 repetições. A ordenação do fim faz no máximo k(k − 1)/2
+///   trocas, O(k²), o que não muda o total, porque k ≤ p.
 /// - Espaço: O(p²), a cópia da matriz que a deflação vai "esvaziando".
 pub(super) fn top_eigenpairs(matrix: &[Vec<f64>], k: usize) -> Option<(Vec<f64>, Vec<Vec<f64>>)> {
     let p = matrix.len();
@@ -165,6 +177,21 @@ pub(super) fn top_eigenpairs(matrix: &[Vec<f64>], k: usize) -> Option<(Vec<f64>,
         remaining = deflate(&remaining, value, &vector)?;
         values.push(value);
         vectors.push(vector);
+    }
+
+    // Passo 4: garantir a ordem decrescente. Com dois autovalores quase
+    // iguais, a iteração pode parar nas 10.000 repetições e devolvê-los
+    // trocados (veja "Quando parar", no começo do arquivo). A ordenação por
+    // inserção leva cada par para o seu lugar, trocando o autovalor e o
+    // autovetor juntos. Como quase todos os pares já saem em ordem, ela quase
+    // não faz trocas.
+    for i in 1..values.len() {
+        let mut j = i;
+        while j > 0 && values[j - 1] < values[j] {
+            values.swap(j - 1, j);
+            vectors.swap(j - 1, j);
+            j -= 1;
+        }
     }
 
     Some((values, vectors))
@@ -441,11 +468,16 @@ mod tests {
 
     #[test]
     fn test_nearly_equal_eigenvalues() {
-        // Autovalores quase iguais (1 + 1e-10 e 1) fazem a iteração andar
-        // devagar, mas os autovalores saem certos e os vetores, perpendiculares.
-        let matrix = vec![vec![1.0 + 1e-10, 0.0], vec![0.0, 1.0]];
+        // Em [[1, −1e-5], [−1e-5, 1]], os autovalores são 1 + 1e-5, na direção
+        // (1, −1), e 1 − 1e-5, na direção (1, 1). Tão próximos, eles fazem a
+        // iteração parar nas 10.000 repetições antes de chegar ao fim. Mesmo
+        // assim, os autovalores têm que sair em ordem decrescente, e cada um a
+        // menos de 2e-5 (a distância entre os dois) do valor certo.
+        let matrix = vec![vec![1.0, -1e-5], vec![-1e-5, 1.0]];
         let (values, vectors) = top_eigenpairs(&matrix, 2).unwrap();
-        assert_vector_close(&values, &[1.0 + 1e-10, 1.0]);
+        assert!(values[0] >= values[1], "fora de ordem: {values:?}");
+        assert!((values[0] - (1.0 + 1e-5)).abs() < 2e-5);
+        assert!((values[1] - (1.0 - 1e-5)).abs() < 2e-5);
         assert_orthonormal(&vectors);
     }
 
