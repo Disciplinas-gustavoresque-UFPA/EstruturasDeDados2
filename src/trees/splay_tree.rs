@@ -62,13 +62,13 @@ impl<K: Ord> SplayTree<K> {
         let mut r_attach: Option<usize> = None;
 
         loop {
-            if value < self.arena[curr].key {
+            if *value < self.arena[curr].key {
                 let Some(left) = self.arena[curr].left else {
                     break;
                 };
 
                 // Zig-zig
-                if value < self.arena[left].key {
+                if *value < self.arena[left].key {
                     curr = self.rot_right(curr);
                     if self.arena[curr].left.is_none() {
                         break;
@@ -82,13 +82,13 @@ impl<K: Ord> SplayTree<K> {
                 }
                 r_attach = Some(curr);
                 curr = self.arena[curr].left.unwrap();
-            } else if value > self.arena[curr].key {
+            } else if *value > self.arena[curr].key {
                 let Some(right) = self.arena[curr].right else {
                     break;
                 };
 
                 // Zag-zag
-                if value > self.arena[right].key {
+                if *value > self.arena[right].key {
                     curr = self.rot_left(curr);
                     if self.arena[curr].right.is_none() {
                         break;
@@ -134,10 +134,9 @@ impl<K: Ord> SplayTree<K> {
 
     pub fn insert(&mut self, value: K){
         self.splay(&value);
-
-        let new_idx = self.new_node(value);
+        
         let Some(root_idx) = self.root else {
-            self.root = new_idx;
+            self.root = Some(self.new_node(value));
             return;
         };
 
@@ -145,8 +144,10 @@ impl<K: Ord> SplayTree<K> {
             return;
         };
 
-        let new_key = self.arena[new_idx].key;
-        let root_key = self.arena[root_idx].key;
+        let new_idx = self.new_node(value);
+
+        let new_key = &self.arena[new_idx].key;
+        let root_key = &self.arena[root_idx].key;
 
         if new_key < root_key {
             self.arena[new_idx].left = self.arena[root_idx].left;
@@ -193,6 +194,21 @@ impl<K: Ord> SplayTree<K> {
 mod tests {
     use super::SplayTree;
 
+    fn collect_inorder<K: Ord>(tree: &SplayTree<K>) -> Vec<&K> {
+        fn dfs<'a, K: Ord>(tree: &'a SplayTree<K>, node: Option<usize>, out: &mut Vec<&'a K>) {
+            if let Some(idx) = node {
+                dfs(tree, tree.arena[idx].left, out);
+                out.push(&tree.arena[idx].key);
+                dfs(tree, tree.arena[idx].right, out);
+            }
+        }
+        let mut out = Vec::new();
+        dfs(tree, tree.root, &mut out);
+        out
+    }
+
+    // --- structure implementation ---
+
     #[test]
     fn test_rot_right() {
         let mut tree = SplayTree::new();
@@ -238,7 +254,7 @@ mod tests {
         tree.arena[n20].right = Some(n30);
         tree.root = Some(n20);
 
-        tree.splay(10);
+        tree.splay(&10);
 
         assert_eq!(tree.root, Some(n10));
         assert_eq!(tree.arena[n10].right, Some(n20));
@@ -257,7 +273,7 @@ mod tests {
         tree.arena[n20].left = Some(n10);
         tree.root = Some(n30);
 
-        tree.splay(10);
+        tree.splay(&10);
 
         assert_eq!(tree.root, Some(n10));
         assert_eq!(tree.arena[n10].right, Some(n20));
@@ -275,10 +291,122 @@ mod tests {
         tree.arena[n20].right = Some(n30);
         tree.root = Some(n20);
 
-        tree.splay(25);
+        tree.splay(&25);
 
         assert_eq!(tree.root, Some(n30));
         assert_eq!(tree.arena[n30].left, Some(n20));
         assert_eq!(tree.arena[n20].left, Some(n10));
+    }
+
+    // --- search, insert, delete, free_idx ---
+
+    #[test]
+    fn test_empty_tree() {
+        let mut tree: SplayTree<i32> = SplayTree::new();
+
+        assert!(!tree.search(&10));
+        assert!(!tree.delete(&10));
+        assert_eq!(tree.root, None);
+    }
+
+    #[test]
+    fn test_insert_duplicates() {
+        let mut tree = SplayTree::new();
+
+        tree.insert(20);
+        tree.insert(10);
+        tree.insert(20);
+        tree.insert(10);
+
+        assert_eq!(collect_inorder(&tree), vec![&10, &20]);
+        assert_eq!(tree.arena.len(), 2);
+        assert_eq!(tree.arena[tree.root.unwrap()].key, 10);
+    }
+
+    #[test]
+    fn test_accessed_element_becomes_root() {
+        let mut tree = SplayTree::new();
+
+        tree.insert(20);
+        assert_eq!(tree.arena[tree.root.unwrap()].key, 20);
+
+        tree.insert(10);
+        assert_eq!(tree.arena[tree.root.unwrap()].key, 10);
+
+        tree.insert(30);
+        assert_eq!(tree.arena[tree.root.unwrap()].key, 30);
+
+        assert!(tree.search(&10));
+        assert_eq!(tree.arena[tree.root.unwrap()].key, 10);
+
+        assert!(tree.search(&20));
+        assert_eq!(tree.arena[tree.root.unwrap()].key, 20);
+    }
+
+    #[test]
+    fn test_inorder_after_insert_and_delete() {
+        let mut tree = SplayTree::new();
+
+        for v in [40, 20, 60, 10, 30, 50, 70] {
+            tree.insert(v);
+        }
+
+        assert_eq!(
+            collect_inorder(&tree),
+            vec![&10, &20, &30, &40, &50, &60, &70]
+        );
+
+        assert!(tree.delete(&20));
+        assert!(tree.delete(&60));
+        tree.insert(25);
+        assert!(tree.delete(&40));
+
+        assert_eq!(
+            collect_inorder(&tree),
+            vec![&10, &25, &30, &50, &70]
+        );
+    }
+
+    #[test]
+    fn test_delete_root_leaf_and_nonexistent() {
+        let mut tree = SplayTree::new();
+
+        for v in [20, 10, 30] {
+            tree.insert(v);
+        }
+        
+        assert!(!tree.delete(&99));
+
+        assert!(tree.delete(&10));
+        assert!(!tree.search(&10));
+        assert_eq!(collect_inorder(&tree), vec![&20, &30]);
+
+        let current_root = tree.arena[tree.root.unwrap()].key;
+        assert!(tree.delete(&current_root));
+        assert!(!tree.search(&current_root));
+
+        let last_root = tree.arena[tree.root.unwrap()].key;
+        assert!(tree.delete(&last_root));
+        assert_eq!(tree.root, None);
+    }
+
+    #[test]
+    fn test_arena_reuse_after_delete() {
+        let mut tree = SplayTree::new();
+
+        tree.insert(10); 
+        tree.insert(20); 
+        tree.insert(30); 
+
+        assert_eq!(tree.arena.len(), 3);
+
+        assert!(tree.delete(&20));
+        assert_eq!(tree.free_idx, vec![1]);
+
+        tree.insert(25);
+        assert_eq!(tree.arena.len(), 3);
+        assert!(tree.free_idx.is_empty());
+        assert_eq!(tree.root, Some(1));
+        assert_eq!(collect_inorder(&tree), vec![&10, &25, &30]);
     }
 }
