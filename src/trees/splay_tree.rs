@@ -9,6 +9,7 @@ struct Node<K> {
 pub struct SplayTree<K> {
     arena: Vec<Node<K>>,
     root: Option<usize>,
+    free_idx: Vec<usize>,
 }
 
 impl<K: Ord> SplayTree<K> {
@@ -16,17 +17,23 @@ impl<K: Ord> SplayTree<K> {
         Self {
             arena: Vec::new(),
             root: None,
+            free_idx: Vec::new(),
         }
     }
 
     fn new_node(&mut self, key: K) -> usize {
-        let idx = self.arena.len();
-        self.arena.push(Node {
-            key,
-            left: None,
-            right: None,
-        });
-        return idx;
+        let Some(idx) = self.free_idx.pop() else {
+            let idx = self.arena.len();
+            self.arena.push( Node {
+                key,
+                left: None,
+                right: None,
+            } );
+            return idx;
+        };
+
+        self.arena[idx] = Node { key, left: None, right: None };
+        idx
     }
 
     fn rot_right(&mut self, x: usize) -> usize {
@@ -43,7 +50,7 @@ impl<K: Ord> SplayTree<K> {
         return y;
     }
 
-    fn splay(&mut self, value: K) {
+    fn splay(&mut self, value: &K) {
         let Some(mut curr) = self.root else {
             return;
         };
@@ -115,6 +122,70 @@ impl<K: Ord> SplayTree<K> {
         self.arena[curr].right = r_root;
 
         self.root = Some(curr);
+    }
+
+    pub fn search(&mut self, value: &K) -> bool {
+        self.splay(value);
+
+        let Some(root_idx) = self.root else { return false; };
+
+        &self.arena[root_idx].key == value
+    }
+
+    pub fn insert(&mut self, value: K){
+        self.splay(&value);
+
+        let new_idx = self.new_node(value);
+        let Some(root_idx) = self.root else {
+            self.root = new_idx;
+            return;
+        };
+
+        if &self.arena[root_idx].key == &value {
+            return;
+        };
+
+        let new_key = self.arena[new_idx].key;
+        let root_key = self.arena[root_idx].key;
+
+        if new_key < root_key {
+            self.arena[new_idx].left = self.arena[root_idx].left;
+            self.arena[new_idx].right = Some(root_idx);
+            self.arena[root_idx].left = None;
+        } else {
+            self.arena[new_idx].right = self.arena[root_idx].right;
+            self.arena[new_idx].left = Some(root_idx);
+            self.arena[root_idx].right = None;
+        }
+
+        self.root = Some(new_idx);
+    }
+
+    pub fn delete(&mut self, value: &K) -> bool {
+        self.splay(value);
+
+        let Some(root_idx) = self.root else { return false; };
+
+        if &self.arena[root_idx].key != value { return false; };
+
+        let left_sub = self.arena[root_idx].left;
+        let right_sub = self.arena[root_idx].right;
+
+        self.arena[root_idx].left = None;
+        self.arena[root_idx].right = None;
+
+        self.free_idx.push(root_idx);
+
+        if left_sub.is_none(){
+            self.root = right_sub;
+        } else {
+            self.root = left_sub;
+            self.splay(value);
+
+            let new_root = self.root.unwrap();
+            self.arena[new_root].right = right_sub;
+        }
+        true
     }
 }
 
