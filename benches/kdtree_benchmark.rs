@@ -1,6 +1,7 @@
-use criterion::{Criterion, black_box, criterion_group, criterion_main};
+use criterion::{Criterion, criterion_group, criterion_main};
 use estruturas_de_dados_2::searching::kd_tree::{KdTree, Point};
 use rand::Rng;
+use std::hint::black_box;
 
 fn generate_random_point_3d() -> Point {
     let mut rng = rand::thread_rng();

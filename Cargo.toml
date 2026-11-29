@@ -7,11 +7,15 @@ description = "Biblioteca de algoritmos e estruturas de dados em Rust"
 
 [dependencies]
 rand = "0.8"
-# Dependências do código de produção
 
 [dev-dependencies]
-criterion = "0.5"
+criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
 rand = "0.8"
+des = "0.8.1"
+twofish = "0.7.1"
+cipher = "0.4.4"
+blowfish = "0.9.1"
+aes = "0.8.4"
 
 [[bench]]
 name = "kdtree_benchmark"
@@ -19,4 +23,9 @@ harness = false
 
 [[bench]]
 name = "sorting_benchmark"
+harness = false
+
+[[bench]]
+name = "encryption"
+path = "benches/encryption_module_benchmark.rs"
 harness = false
