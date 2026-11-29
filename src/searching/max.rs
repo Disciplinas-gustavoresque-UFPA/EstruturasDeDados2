@@ -6,7 +6,7 @@ pub fn max<T: Ord + Copy>(elements: &[T]) -> Option<T> {
             max_element = Some(elem);
         }
     }
-    return max_element.copied();
+    max_element.copied()
 }
 
 #[cfg(test)]

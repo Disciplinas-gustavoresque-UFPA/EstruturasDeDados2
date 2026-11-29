@@ -68,11 +68,11 @@ impl Aes {
     pub fn encrypt_block(&self, block: &[u8; 16]) -> [u8; 16] {
         let mut state = *block;
         add_round_key(&mut state, &self.round_keys[0]);
-        for round in 1..self.rounds {
+        for round_key in &self.round_keys[1..self.rounds] {
             state = state.map(|byte| SBOX[usize::from(byte)]);
             shift_rows(&mut state, false);
             mix_columns(&mut state, false);
-            add_round_key(&mut state, &self.round_keys[round]);
+            add_round_key(&mut state, round_key);
         }
         state = state.map(|byte| SBOX[usize::from(byte)]);
         shift_rows(&mut state, false);
