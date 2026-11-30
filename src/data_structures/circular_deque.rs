@@ -1,10 +1,15 @@
 //! Deque genérico com armazenamento circular e crescimento por duplicação.
 
+use std::{collections::TryReserveError, fmt, ops::Range};
+
 /// Sequência que admite inserções e remoções nas duas extremidades.
 ///
 /// As remoções e consultas custam O(1). Inserções custam O(1) amortizado e
 /// O(n) quando o armazenamento precisa crescer. Os elementos são movidos por
-/// valor, inclusive durante o crescimento.
+/// valor, inclusive durante o crescimento. Com `T: Clone`, a cópia preserva
+/// a capacidade e clona os elementos. Com `T: Debug`, a formatação exibe os
+/// valores do primeiro ao último.
+#[derive(Clone)]
 pub struct CircularDeque<T> {
     slots: Vec<Option<T>>,
     head: usize,
@@ -29,16 +34,25 @@ impl<T> CircularDeque<T> {
     /// Entra em pânico se o tamanho solicitado exceder os limites de `Vec`
     /// ou se o alocador informar falha na reserva.
     pub fn with_capacity(capacity: usize) -> Self {
+        Self::try_with_capacity(capacity)
+            .expect("não foi possível reservar o armazenamento do deque")
+    }
+
+    /// Inicializa `capacity` posições livres em O(capacity), ou O(1) para zero.
+    ///
+    /// # Errors
+    ///
+    /// Devolve o erro de reserva se o tamanho for irrepresentável ou se o
+    /// alocador reportar falha.
+    pub fn try_with_capacity(capacity: usize) -> Result<Self, TryReserveError> {
         let mut slots = Vec::new();
-        slots
-            .try_reserve_exact(capacity)
-            .expect("não foi possível reservar o armazenamento do deque");
+        slots.try_reserve_exact(capacity)?;
         slots.resize_with(capacity, || None);
-        Self {
+        Ok(Self {
             slots,
             head: 0,
             len: 0,
-        }
+        })
     }
 
     /// Insere um valor no início.
@@ -92,13 +106,51 @@ impl<T> CircularDeque<T> {
 
     /// Empresta o primeiro valor, ou devolve `None` se o deque estiver vazio.
     pub fn front(&self) -> Option<&T> {
-        self.slots.get(self.head)?.as_ref()
+        if self.is_empty() {
+            return None;
+        }
+        self.slots[self.head].as_ref()
     }
 
     /// Empresta o último valor, ou devolve `None` se o deque estiver vazio.
     pub fn back(&self) -> Option<&T> {
-        let offset = self.len.checked_sub(1)?;
-        self.slots[self.physical_index(offset)].as_ref()
+        if self.is_empty() {
+            return None;
+        }
+        self.slots[self.physical_index(self.len - 1)].as_ref()
+    }
+
+    /// Empresta em O(1) o elemento de índice lógico `index` (zero no início).
+    /// Devolve `None` para todo índice maior ou igual a `len()`.
+    pub fn get(&self, index: usize) -> Option<&T> {
+        if index >= self.len {
+            return None;
+        }
+        self.slots[self.physical_index(index)].as_ref()
+    }
+
+    /// Percorre referências do primeiro ao último elemento. Criar o iterador
+    /// e avançar uma posição custam O(1), com espaço auxiliar O(1).
+    pub fn iter(&self) -> Iter<'_, T> {
+        Iter {
+            deque: self,
+            indices: 0..self.len,
+        }
+    }
+
+    /// Reduz a capacidade utilizável a `len()`, preservando a ordem lógica.
+    /// Se já couber exatamente, custa O(1). Caso contrário, com capacidade
+    /// anterior c e tamanho n, custa O(c + 1) no pior caso (incluindo o
+    /// descarte dos slots antigos) e usa O(n + 1) de espaço adicional.
+    ///
+    /// # Errors
+    ///
+    /// Se a reserva falhar, o deque mantém seus valores, posição e capacidade.
+    pub fn try_shrink_to_fit(&mut self) -> Result<(), TryReserveError> {
+        if self.len == self.capacity() {
+            return Ok(());
+        }
+        self.try_resize_storage(self.len)
     }
 
     /// Devolve o número de elementos armazenados.
@@ -142,13 +194,21 @@ impl<T> CircularDeque<T> {
             .checked_mul(2)
             .expect("overflow ao duplicar a capacidade do deque")
             .max(1);
-        let mut grown = Self::with_capacity(capacity);
-        for (offset, slot) in grown.slots[..self.len].iter_mut().enumerate() {
+        self.try_resize_storage(capacity)
+            .expect("não foi possível reservar o armazenamento do deque");
+    }
+
+    // Os chamadores garantem capacity >= len. A única operação falível
+    // termina antes do primeiro take(), inclusive no anel dividido.
+    fn try_resize_storage(&mut self, capacity: usize) -> Result<(), TryReserveError> {
+        let mut resized = Self::try_with_capacity(capacity)?;
+        for (offset, slot) in resized.slots[..self.len].iter_mut().enumerate() {
             let index = self.physical_index(offset);
             *slot = self.slots[index].take();
         }
-        grown.len = self.len;
-        *self = grown;
+        resized.len = self.len;
+        *self = resized;
+        Ok(())
     }
 }
 
@@ -156,6 +216,69 @@ impl<T> Default for CircularDeque<T> {
     /// Equivale a [`CircularDeque::new`].
     fn default() -> Self {
         Self::new()
+    }
+}
+
+impl<T: fmt::Debug> fmt::Debug for CircularDeque<T> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.debug_list().entries(self).finish()
+    }
+}
+
+/// Iterador de referências em ordem lógica, criado por [`CircularDeque::iter`].
+pub struct Iter<'a, T> {
+    deque: &'a CircularDeque<T>,
+    indices: Range<usize>,
+}
+
+impl<'a, T> Iterator for Iter<'a, T> {
+    type Item = &'a T;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        self.deque.get(self.indices.next()?)
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        self.indices.size_hint()
+    }
+}
+
+impl<T> ExactSizeIterator for Iter<'_, T> {}
+
+impl<'a, T> IntoIterator for &'a CircularDeque<T> {
+    type Item = &'a T;
+    type IntoIter = Iter<'a, T>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
+/// Iterador que possui o deque e move um valor por passo em O(1).
+/// Usa O(1) de espaço adicional e descarta os valores restantes ao sair de escopo.
+pub struct IntoIter<T>(CircularDeque<T>);
+
+impl<T> Iterator for IntoIter<T> {
+    type Item = T;
+
+    fn next(&mut self) -> Option<T> {
+        self.0.pop_front()
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let len = self.0.len();
+        (len, Some(len))
+    }
+}
+
+impl<T> ExactSizeIterator for IntoIter<T> {}
+
+impl<T> IntoIterator for CircularDeque<T> {
+    type Item = T;
+    type IntoIter = IntoIter<T>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        IntoIter(self)
     }
 }
 
@@ -170,6 +293,9 @@ mod tests {
         assert_eq!(deque.is_empty(), expected.is_empty());
         assert_eq!(deque.front(), expected.first());
         assert_eq!(deque.back(), expected.last());
+        assert!(deque.iter().eq(expected));
+        assert_eq!(deque.get(deque.len()), None);
+        assert_eq!(deque.get(usize::MAX), None);
         let capacity = deque.capacity();
         assert!(deque.len() <= capacity);
         if capacity == 0 {
@@ -180,6 +306,7 @@ mod tests {
         let mut index = deque.head;
         for offset in 0..capacity {
             assert_eq!(deque.slots[index].as_ref(), expected.get(offset));
+            assert_eq!(deque.get(offset), expected.get(offset));
             index = (index + 1) % capacity;
         }
     }
@@ -325,6 +452,112 @@ mod tests {
         drop(deque);
         drop(removed);
         assert!(counts.iter().all(|count| count.get() == 1));
+    }
+
+    #[test]
+    fn wrapped_iteration_clone_and_shrink_keep_logical_order() {
+        let mut deque = CircularDeque::try_with_capacity(5).unwrap();
+        deque.push_back(20);
+        deque.push_front(10);
+        deque.push_back(30);
+        assert_state(&deque, &[10, 20, 30]);
+        assert_eq!(format!("{deque:?}"), "[10, 20, 30]");
+
+        let mut copy = deque.clone();
+        assert_eq!(copy.capacity(), deque.capacity());
+        assert_eq!(copy.pop_front(), Some(10));
+        assert_state(&copy, &[20, 30]);
+
+        let mut iter = (&deque).into_iter();
+        assert_eq!(iter.len(), 3);
+        assert_eq!(iter.next(), Some(&10));
+        assert_eq!(iter.len(), 2);
+        assert!(iter.eq([&20, &30]));
+
+        deque.try_shrink_to_fit().unwrap();
+        deque.try_shrink_to_fit().unwrap();
+        assert_eq!(deque.capacity(), 3);
+        assert_state(&deque, &[10, 20, 30]);
+        deque.push_front(0);
+        assert_eq!(deque.capacity(), 6);
+        assert_state(&deque, &[0, 10, 20, 30]);
+        assert!(deque.into_iter().eq([0, 10, 20, 30]));
+    }
+
+    #[test]
+    fn failed_reservation_leaves_the_wrapped_ring_unchanged() {
+        assert!(CircularDeque::<u64>::try_with_capacity(usize::MAX).is_err());
+        let mut deque = CircularDeque::with_capacity(4);
+        deque.push_front(1);
+        deque.push_back(2);
+        let head = deque.head;
+        // Aciona a falha determinística na mesma reserva usada pela redução.
+        assert!(deque.try_resize_storage(usize::MAX).is_err());
+        assert_eq!(deque.head, head);
+        assert_eq!(deque.capacity(), 4);
+        assert_state(&deque, &[1, 2]);
+    }
+
+    #[test]
+    fn partial_consumption_preserves_ownership_across_shrink() {
+        struct Token<'a>(&'a Cell<usize>);
+        impl Drop for Token<'_> {
+            fn drop(&mut self) {
+                self.0.set(self.0.get() + 1);
+            }
+        }
+
+        let counts = [const { Cell::new(0) }; 3];
+        let mut deque = CircularDeque::with_capacity(5);
+        deque.push_front(Token(&counts[0]));
+        deque.push_back(Token(&counts[1]));
+        deque.push_back(Token(&counts[2]));
+        deque.try_shrink_to_fit().unwrap();
+        assert!(
+            deque
+                .iter()
+                .map(|t| t.0.as_ptr())
+                .eq(counts.iter().map(Cell::as_ptr))
+        );
+        let mut iter = deque.into_iter();
+        let first = iter.next().unwrap();
+        assert_eq!(iter.len(), 2);
+        assert_eq!(counts.each_ref().map(Cell::get), [0, 0, 0]);
+        drop(iter);
+        assert_eq!(counts.each_ref().map(Cell::get), [0, 1, 1]);
+        drop(first);
+        assert_eq!(counts.each_ref().map(Cell::get), [1, 1, 1]);
+    }
+
+    #[test]
+    fn zero_sized_values_grow_shrink_and_reuse_empty_storage() {
+        let mut deque = CircularDeque::<()>::try_with_capacity(0).unwrap();
+        deque.try_shrink_to_fit().unwrap();
+        assert_eq!(deque.iter().next(), None);
+        for _ in 0..3 {
+            deque.push_front(());
+            deque.push_back(());
+        }
+        assert_eq!((deque.len(), deque.capacity()), (6, 8));
+        assert_eq!(deque.pop_front(), Some(()));
+        assert_eq!(deque.pop_back(), Some(()));
+        deque.try_shrink_to_fit().unwrap();
+        assert_eq!(deque.capacity(), 4);
+        assert_eq!(deque.front(), Some(&()));
+        assert_eq!(deque.back(), Some(&()));
+        assert_eq!(deque.get(3), Some(&()));
+        assert_eq!(deque.get(4), None);
+        assert_eq!(deque.iter().count(), 4);
+        deque.clear();
+        deque.try_shrink_to_fit().unwrap();
+        assert_eq!(deque.capacity(), 0);
+        assert_eq!(deque.head, 0);
+        assert_eq!(deque.get(0), None);
+        assert_eq!(deque.front(), None);
+        assert_eq!(deque.back(), None);
+        assert_eq!(deque.clone().into_iter().next(), None);
+        deque.push_back(());
+        assert!(deque.into_iter().eq([()]));
     }
 
     #[test]
