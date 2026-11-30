@@ -88,18 +88,3 @@ cargo run --release --example rabin_karp_bench -- 1000000 5
 Os argumentos são o tamanho solicitado em bytes e o número de repetições, ambos positivos. No caso UTF-8, o tamanho é arredondado para baixo ao número de blocos completos de oito bytes; o CSV informa o tamanho efetivo. Os casos incluem prefixos longos sem ocorrência, muitas ocorrências e UTF-8. A ordem de execução dos dois algoritmos é alternada entre as repetições. Cada busca medida inclui alocação e descarte do vetor de saída; não inclui geração das entradas nem verificação de correção.
 
 A referência usa janelas de bytes da biblioteca padrão, inclusive sobreposições. Ela não é KMP nem uma implementação dos colegas. A média de tempo é uma observação daquela máquina, tamanho, entrada, compilador e perfil: não há teste com limite de duração nem promessa de que Rabin–Karp será sempre mais rápido. Repita com a mesma máquina e configuração e use vários tamanhos para estudar o comportamento; cronômetros não demonstram, sozinhos, a complexidade assintótica.
-
-### Medições de exemplo
-
-Execuções no ambiente Cloud Linux x86_64, em 26/11/2026, com Rust/Cargo 1.100.0, perfil release e cinco repetições por caso. Os CSVs originais estão em [100 mil bytes](resultados/rabin_karp-100k.csv) e [um milhão de bytes](resultados/rabin_karp-1m.csv). São resultados desse ambiente, não medições feitas no computador Windows do autor.
-
-| Caso | Bytes de texto | Rabin–Karp, média em ms | Referência, média em ms |
-| --- | --- | --- | --- |
-| Prefixo sem ocorrência | 100.000 | 0,381 | 0,315 |
-| Prefixo sem ocorrência | 1.000.000 | 3,815 | 3,028 |
-| Muitas ocorrências | 100.000 | 0,500 | 0,345 |
-| Muitas ocorrências | 1.000.000 | 4,871 | 3,416 |
-| UTF-8 | 100.000 | 0,370 | 0,308 |
-| UTF-8 | 1.000.000 | 3,796 | 2,947 |
-
-Nessas entradas, a referência foi mais rápida. Portanto, o experimento não demonstra ganho de velocidade desta implementação de Rabin–Karp. O hash modular e a confirmação de candidatos acrescentam trabalho; a referência usa comparações de slices que o compilador pode otimizar. Para um padrão de tamanho fixo, os dois métodos podem apresentar crescimento aproximadamente linear com n, inclusive no caso de muitas ocorrências. Esses dois tamanhos e a média de cinco repetições não demonstram o pior caso quando n e m crescem juntos nem justificam uma conclusão universal de desempenho.
