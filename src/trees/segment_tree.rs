@@ -8,20 +8,20 @@ pub struct SegmentTree {
 impl SegmentTree {
     /// Constrói a Segment Tree a partir de um slice.
     /// Complexidade: O(n) tempo e espaço.
-    pub fn build(arr: &[i64]) -> Self{
+    pub fn build(arr: &[i64]) -> Self {
         let n = arr.len();
         let mut tree = vec![0i128; 4 * n];
-        if n > 0{
-            Self::build_recursive(&mut tree, arr, 1, 0, n-1);
+        if n > 0 {
+            Self::build_recursive(&mut tree, arr, 1, 0, n - 1);
         }
 
-        SegmentTree{n, tree}
+        SegmentTree { n, tree }
     }
 
-    fn build_recursive(tree: &mut Vec<i128>, arr: &[i64], node: usize, start: usize, end: usize){
+    fn build_recursive(tree: &mut Vec<i128>, arr: &[i64], node: usize, start: usize, end: usize) {
         if start == end {
             tree[node] = arr[start] as i128;
-        } else{
+        } else {
             let mid = (start + end) / 2;
             Self::build_recursive(tree, arr, 2 * node, start, mid);
             Self::build_recursive(tree, arr, 2 * node + 1, mid + 1, end);
@@ -47,7 +47,7 @@ impl SegmentTree {
             return self.tree[node]; // completamente dentro
         }
         let mid = (start + end) / 2;
-        let left  = self.query_recursive(2 * node,     start,   mid, l, r);
+        let left = self.query_recursive(2 * node, start, mid, l, r);
         let right = self.query_recursive(2 * node + 1, mid + 1, end, l, r);
         left + right
     }
@@ -65,7 +65,7 @@ impl SegmentTree {
         } else {
             let mid = (start + end) / 2;
             if i <= mid {
-                self.update_recursive(2 * node,     start,   mid, i, val);
+                self.update_recursive(2 * node, start, mid, i, val);
             } else {
                 self.update_recursive(2 * node + 1, mid + 1, end, i, val);
             }
@@ -175,7 +175,11 @@ mod tests {
         for l in 0..arr_ref.len() {
             for r in l..arr_ref.len() {
                 let esperado: i64 = arr_ref[l..=r].iter().sum();
-                assert_eq!(st.query(l, r), esperado, "após update, query({l},{r}) falhou");
+                assert_eq!(
+                    st.query(l, r),
+                    esperado,
+                    "após update, query({l},{r}) falhou"
+                );
             }
         }
     }
@@ -302,7 +306,10 @@ mod tests {
         assert_eq!(st.query(0, n - 1), (n as i64) * (n as i64 - 1) / 2);
         assert_eq!(st.query(n / 2, n / 2), (n / 2) as i64);
         st.update(n - 1, 0);
-        assert_eq!(st.query(0, n - 1), (n as i64) * (n as i64 - 1) / 2 - (n as i64 - 1));
+        assert_eq!(
+            st.query(0, n - 1),
+            (n as i64) * (n as i64 - 1) / 2 - (n as i64 - 1)
+        );
     }
 
     #[test]

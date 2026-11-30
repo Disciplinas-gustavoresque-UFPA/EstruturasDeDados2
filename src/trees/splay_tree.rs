@@ -24,15 +24,19 @@ impl<K: Ord> SplayTree<K> {
     fn new_node(&mut self, key: K) -> usize {
         let Some(idx) = self.free_idx.pop() else {
             let idx = self.arena.len();
-            self.arena.push( Node {
+            self.arena.push(Node {
                 key,
                 left: None,
                 right: None,
-            } );
+            });
             return idx;
         };
 
-        self.arena[idx] = Node { key, left: None, right: None };
+        self.arena[idx] = Node {
+            key,
+            left: None,
+            right: None,
+        };
         idx
     }
 
@@ -127,14 +131,16 @@ impl<K: Ord> SplayTree<K> {
     pub fn search(&mut self, value: &K) -> bool {
         self.splay(value);
 
-        let Some(root_idx) = self.root else { return false; };
+        let Some(root_idx) = self.root else {
+            return false;
+        };
 
         &self.arena[root_idx].key == value
     }
 
-    pub fn insert(&mut self, value: K){
+    pub fn insert(&mut self, value: K) {
         self.splay(&value);
-        
+
         let Some(root_idx) = self.root else {
             self.root = Some(self.new_node(value));
             return;
@@ -165,9 +171,13 @@ impl<K: Ord> SplayTree<K> {
     pub fn delete(&mut self, value: &K) -> bool {
         self.splay(value);
 
-        let Some(root_idx) = self.root else { return false; };
+        let Some(root_idx) = self.root else {
+            return false;
+        };
 
-        if &self.arena[root_idx].key != value { return false; };
+        if &self.arena[root_idx].key != value {
+            return false;
+        };
 
         let left_sub = self.arena[root_idx].left;
         let right_sub = self.arena[root_idx].right;
@@ -177,7 +187,7 @@ impl<K: Ord> SplayTree<K> {
 
         self.free_idx.push(root_idx);
 
-        if left_sub.is_none(){
+        if left_sub.is_none() {
             self.root = right_sub;
         } else {
             self.root = left_sub;
@@ -361,10 +371,7 @@ mod tests {
         tree.insert(25);
         assert!(tree.delete(&40));
 
-        assert_eq!(
-            collect_inorder(&tree),
-            vec![&10, &25, &30, &50, &70]
-        );
+        assert_eq!(collect_inorder(&tree), vec![&10, &25, &30, &50, &70]);
     }
 
     #[test]
@@ -374,7 +381,7 @@ mod tests {
         for v in [20, 10, 30] {
             tree.insert(v);
         }
-        
+
         assert!(!tree.delete(&99));
 
         assert!(tree.delete(&10));
@@ -394,9 +401,9 @@ mod tests {
     fn test_arena_reuse_after_delete() {
         let mut tree = SplayTree::new();
 
-        tree.insert(10); 
-        tree.insert(20); 
-        tree.insert(30); 
+        tree.insert(10);
+        tree.insert(20);
+        tree.insert(30);
 
         assert_eq!(tree.arena.len(), 3);
 
