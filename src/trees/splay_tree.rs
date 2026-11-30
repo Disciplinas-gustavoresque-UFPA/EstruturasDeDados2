@@ -12,6 +12,12 @@ pub struct SplayTree<K> {
     free_idx: Vec<usize>,
 }
 
+impl<K: Ord> Default for SplayTree<K> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl<K: Ord> SplayTree<K> {
     pub fn new() -> Self {
         Self {
@@ -44,14 +50,14 @@ impl<K: Ord> SplayTree<K> {
         let y = self.arena[x].left.unwrap();
         self.arena[x].left = self.arena[y].right;
         self.arena[y].right = Some(x);
-        return y;
+        y
     }
 
     fn rot_left(&mut self, x: usize) -> usize {
         let y = self.arena[x].right.unwrap();
         self.arena[x].right = self.arena[y].left;
         self.arena[y].left = Some(x);
-        return y;
+        y
     }
 
     fn splay(&mut self, value: &K) {
@@ -146,7 +152,7 @@ impl<K: Ord> SplayTree<K> {
             return;
         };
 
-        if &self.arena[root_idx].key == &value {
+        if self.arena[root_idx].key == value {
             return;
         };
 

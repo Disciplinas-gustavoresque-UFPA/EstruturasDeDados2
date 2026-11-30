@@ -281,7 +281,7 @@ mod tests {
             let mut referencia: Vec<i64> = (0..n).map(|_| rng.valor()).collect();
             let mut st = SegmentTree::build(&referencia);
             for _ in 0..2_000 {
-                if rng.next() % 2 == 0 {
+                if rng.next().is_multiple_of(2) {
                     let i = rng.intervalo(n);
                     let val = rng.valor();
                     st.update(i, val);
