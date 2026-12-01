@@ -4,8 +4,9 @@ pub struct GenericFenwickTree<T> {
     tree: Vec<T>,
 }
 
-impl<T> GenericFenwickTree<T> 
-where T: Default + Copy + AddAssign + Sub<Output = T>,
+impl<T> GenericFenwickTree<T>
+where
+    T: Default + Copy + AddAssign + Sub<Output = T>,
 {
     pub fn new(len: usize) -> Self {
         Self {
@@ -22,7 +23,7 @@ where T: Default + Copy + AddAssign + Sub<Output = T>,
     }
 
     fn lsb(i: usize) -> usize {
-        i & i.wrapping_neg()
+        i.isolate_lowest_one()
     }
 
     pub fn from_slice(slice: &[T]) -> Self {
@@ -35,7 +36,7 @@ where T: Default + Copy + AddAssign + Sub<Output = T>,
             if parent <= len {
                 let val = bit.tree[i];
                 bit.tree[parent] += val;
-            } 
+            }
         }
         bit
     }
@@ -43,7 +44,7 @@ where T: Default + Copy + AddAssign + Sub<Output = T>,
     pub fn add(&mut self, idx: usize, delta: T) {
         let len = self.len();
         assert!(idx < len, "índice fora dos limites");
-        
+
         let mut i = idx + 1;
         while i <= len {
             self.tree[i] += delta;
@@ -54,7 +55,7 @@ where T: Default + Copy + AddAssign + Sub<Output = T>,
     pub fn prefix_sum(&self, idx: usize) -> T {
         let len = self.len();
         assert!(idx < len, "índice fora dos limites");
-        
+
         let mut sum = T::default();
         let mut i = idx + 1;
 
@@ -69,7 +70,7 @@ where T: Default + Copy + AddAssign + Sub<Output = T>,
     pub fn range_sum(&self, left: usize, right: usize) -> T {
         let len = self.len();
         assert!(left <= right && right < len, "intervalo fora dos limites");
-    
+
         if left == 0 {
             self.prefix_sum(right)
         } else {
