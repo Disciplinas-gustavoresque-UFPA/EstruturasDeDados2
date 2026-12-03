@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="480" viewBox="0 0 820 480">
+  <rect x="0" y="0" width="820" height="480" fill="#ffffff" />
+  <text x="88" y="28" font-family="sans-serif" font-size="16" font-weight="bold" fill="#111827">String Matching: Naive vs KMP — Ocorrencias Sobrepostas (ABAB...)</text>
+  <text x="88" y="50" font-family="sans-serif" font-size="12" fill="#4b5563">Tempo mediano de execucao (&#181;s) por tamanho do texto (n)</text>
+  <line x1="603" y1="46" x2="625" y2="46" stroke="#dc2626" stroke-width="3" />  <circle cx="614" cy="46" r="4" fill="#dc2626" />  <text x="631" y="50" font-family="sans-serif" font-size="12" font-weight="bold" fill="#1f2937">Naive</text>  <line x1="693" y1="46" x2="715" y2="46" stroke="#2563eb" stroke-width="3" />  <circle cx="704" cy="46" r="4" fill="#2563eb" />  <text x="721" y="50" font-family="sans-serif" font-size="12" font-weight="bold" fill="#1f2937">KMP</text>
+  <line x1="88" y1="408.0" x2="778.0" y2="408.0" stroke="#e5e7eb" stroke-width="1" />  <text x="80.0" y="412.0" text-anchor="end" font-family="monospace" font-size="11" fill="#4b5563">0.00</text>
+  <line x1="88" y1="341.2" x2="778.0" y2="341.2" stroke="#e5e7eb" stroke-width="1" />  <text x="80.0" y="345.2" text-anchor="end" font-family="monospace" font-size="11" fill="#4b5563">70.8</text>
+  <line x1="88" y1="274.4" x2="778.0" y2="274.4" stroke="#e5e7eb" stroke-width="1" />  <text x="80.0" y="278.4" text-anchor="end" font-family="monospace" font-size="11" fill="#4b5563">142</text>
+  <line x1="88" y1="207.6" x2="778.0" y2="207.6" stroke="#e5e7eb" stroke-width="1" />  <text x="80.0" y="211.6" text-anchor="end" font-family="monospace" font-size="11" fill="#4b5563">212</text>
+  <line x1="88" y1="140.8" x2="778.0" y2="140.8" stroke="#e5e7eb" stroke-width="1" />  <text x="80.0" y="144.8" text-anchor="end" font-family="monospace" font-size="11" fill="#4b5563">283</text>
+  <line x1="88" y1="74.0" x2="778.0" y2="74.0" stroke="#e5e7eb" stroke-width="1" />  <text x="80.0" y="78.0" text-anchor="end" font-family="monospace" font-size="11" fill="#4b5563">354</text>
+  <line x1="88" y1="74" x2="88" y2="408" stroke="#374151" stroke-width="1.5" />  <line x1="88" y1="408" x2="778" y2="408" stroke="#374151" stroke-width="1.5" />
+  <line x1="88.0" y1="408" x2="88.0" y2="413.0" stroke="#374151" stroke-width="1" />  <text x="88.0" y="428.0" text-anchor="middle" font-family="monospace" font-size="11" fill="#4b5563">1k</text>
+  <line x1="144.3" y1="408" x2="144.3" y2="413.0" stroke="#374151" stroke-width="1" />  <text x="144.3" y="428.0" text-anchor="middle" font-family="monospace" font-size="11" fill="#4b5563">5k</text>
+  <line x1="214.7" y1="408" x2="214.7" y2="413.0" stroke="#374151" stroke-width="1" />  <text x="214.7" y="428.0" text-anchor="middle" font-family="monospace" font-size="11" fill="#4b5563">10k</text>
+  <line x1="426.0" y1="408" x2="426.0" y2="413.0" stroke="#374151" stroke-width="1" />  <text x="426.0" y="428.0" text-anchor="middle" font-family="monospace" font-size="11" fill="#4b5563">25k</text>
+  <line x1="778.0" y1="408" x2="778.0" y2="413.0" stroke="#374151" stroke-width="1" />  <text x="778.0" y="428.0" text-anchor="middle" font-family="monospace" font-size="11" fill="#4b5563">50k</text>
+  <text x="433.0" y="464.0" text-anchor="middle" font-family="sans-serif" font-size="12" font-weight="bold" fill="#374151">Tamanho do texto (n)</text>  <text x="22" y="241.0" text-anchor="middle" transform="rotate(-90 22 241.0)" font-family="sans-serif" font-size="12" font-weight="bold" fill="#374151">Tempo mediano (&#181;s)</text>
+  <polyline fill="none" stroke="#dc2626" stroke-width="2.5" points="88.0,399.0 144.3,376.3 214.7,286.3 426.0,233.1 778.0,109.8" />
+  <circle cx="88.0" cy="399.0" r="4.5" fill="#dc2626"><title>Naive: n=1000, m=50, mediana=9.500 us</title></circle>
+  <circle cx="144.3" cy="376.3" r="4.5" fill="#dc2626"><title>Naive: n=5000, m=50, mediana=33.604 us</title></circle>
+  <circle cx="214.7" cy="286.3" r="4.5" fill="#dc2626"><title>Naive: n=10000, m=50, mediana=129.000 us</title></circle>
+  <circle cx="426.0" cy="233.1" r="4.5" fill="#dc2626"><title>Naive: n=25000, m=50, mediana=185.375 us</title></circle>
+  <circle cx="778.0" cy="109.8" r="4.5" fill="#dc2626"><title>Naive: n=50000, m=50, mediana=316.021 us</title></circle>
+  <polyline fill="none" stroke="#2563eb" stroke-width="2.5" points="88.0,407.2 144.3,403.9 214.7,399.5 426.0,390.7 778.0,378.2" />
+  <circle cx="88.0" cy="407.2" r="4.5" fill="#2563eb"><title>KMP: n=1000, m=50, mediana=0.855 us</title></circle>
+  <circle cx="144.3" cy="403.9" r="4.5" fill="#2563eb"><title>KMP: n=5000, m=50, mediana=4.333 us</title></circle>
+  <circle cx="214.7" cy="399.5" r="4.5" fill="#2563eb"><title>KMP: n=10000, m=50, mediana=9.000 us</title></circle>
+  <circle cx="426.0" cy="390.7" r="4.5" fill="#2563eb"><title>KMP: n=25000, m=50, mediana=18.292 us</title></circle>
+  <circle cx="778.0" cy="378.2" r="4.5" fill="#2563eb"><title>KMP: n=50000, m=50, mediana=31.625 us</title></circle>
+</svg>

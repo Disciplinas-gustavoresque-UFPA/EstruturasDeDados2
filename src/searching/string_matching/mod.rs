@@ -1,5 +1,6 @@
 //! Módulo de Casamento de Padrões em Textos (String Matching).
 
+pub mod benchmark;
 pub mod kmp;
 pub mod naive;
 
