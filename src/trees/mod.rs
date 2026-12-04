@@ -3,3 +3,4 @@ mod segment_tree;
 
 pub use generic_fenwick_tree::GenericFenwickTree;
 pub use segment_tree::SegmentTree;
+pub mod arena_tree;
