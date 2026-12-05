@@ -35,3 +35,38 @@ impl fmt::Display for EdgeId {
         write!(f, "EdgeId({})", self.0)
     }
 }
+
+/// Referencia imutavel a uma aresta retornada ao percorrer o grafo.
+#[derive(Debug, PartialEq, Eq)]
+pub struct EdgeRef<'a, E> {
+    id: EdgeId,
+    source: NodeId,
+    target: NodeId,
+    weight: &'a E,
+}
+
+impl<'a, E> EdgeRef<'a, E> {
+    /// Identificador unico da aresta fisica.
+    #[inline]
+    pub const fn id(&self) -> EdgeId {
+        self.id
+    }
+
+    /// Vertice de origem na consulta atual.
+    #[inline]
+    pub const fn source(&self) -> NodeId {
+        self.source
+    }
+
+    /// Vertice de destino na consulta atual.
+    #[inline]
+    pub const fn target(&self) -> NodeId {
+        self.target
+    }
+
+    /// Referencia ao peso armazenado na aresta.
+    #[inline]
+    pub const fn weight(&self) -> &'a E {
+        self.weight
+    }
+}
