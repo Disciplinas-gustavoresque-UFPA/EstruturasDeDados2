@@ -1,5 +1,5 @@
-use std::collections::HashMap;
 use std::collections::hash_map::Entry;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::error::Error;
 
 use crate::graph_core::{Direction, EdgeId, Graph, GraphError, NodeId};
@@ -696,4 +696,119 @@ fn dijkstra_and_aco_indexing_contracts() {
 
     assert_eq!(d_pheromones[e_xy.index()], 3.0);
     assert_eq!(d_pheromones[e_yx.index()], 1.0);
+}
+
+#[test]
+fn neighbors_matches_edges_from_for_populated_graphs() {
+    for dir in [Direction::Directed, Direction::Undirected] {
+        let mut g = Graph::new(dir);
+        let a = g.add_node("A");
+        let b = g.add_node("B");
+        let c = g.add_node("C");
+        let d = g.add_node("D");
+
+        g.add_edge(a, b, 1.0).unwrap();
+        g.add_edge(a, c, 2.0).unwrap();
+        g.add_edge(a, d, 3.0).unwrap();
+        g.add_edge(b, c, 4.0).unwrap();
+
+        for v in g.nodes() {
+            let via_neighbors: Vec<_> = g.neighbors(v).collect();
+            let via_edges_from: Vec<_> = g.edges_from(v).map(|e| e.target()).collect();
+            assert_eq!(via_neighbors, via_edges_from);
+        }
+
+        assert_eq!(g.neighbors(a).collect::<Vec<_>>(), vec![b, c, d]);
+        if dir == Direction::Directed {
+            assert_eq!(g.neighbors(b).collect::<Vec<_>>(), vec![c]);
+            assert_eq!(g.neighbors(d).collect::<Vec<_>>(), Vec::<NodeId>::new());
+        } else {
+            assert_eq!(g.neighbors(b).collect::<Vec<_>>(), vec![a, c]);
+            assert_eq!(g.neighbors(d).collect::<Vec<_>>(), vec![a]);
+        }
+    }
+}
+
+#[test]
+fn ids_work_in_hash_and_ordered_collections() {
+    let mut g = Graph::new_directed();
+    let n0 = g.add_node("n0");
+    let n1 = g.add_node("n1");
+    let n2 = g.add_node("n2");
+
+    let e0 = g.add_edge(n0, n1, 1).unwrap();
+    let e1 = g.add_edge(n1, n2, 2).unwrap();
+    let e2 = g.add_edge(n2, n0, 3).unwrap();
+
+    let mut visited = HashSet::new();
+    visited.insert(n2);
+    visited.insert(n0);
+    visited.insert(n2);
+    assert_eq!(visited.len(), 2);
+    assert!(visited.contains(&n0));
+    assert!(!visited.contains(&n1));
+
+    let ordered_nodes: Vec<_> = BTreeSet::from([n2, n0, n1]).into_iter().collect();
+    assert_eq!(ordered_nodes, vec![n0, n1, n2]);
+
+    let mut used_edges = HashSet::new();
+    used_edges.insert(e1);
+    used_edges.insert(e0);
+    used_edges.insert(e1);
+    assert_eq!(used_edges.len(), 2);
+    assert!(used_edges.contains(&e0));
+    assert!(!used_edges.contains(&e2));
+
+    let ordered_edges: Vec<_> = BTreeSet::from([e2, e0, e1]).into_iter().collect();
+    assert_eq!(ordered_edges, vec![e0, e1, e2]);
+}
+
+#[test]
+fn directed_star_degrees_and_undirected_reverse_update_endpoints() {
+    // In-star direcionada: todas as arestas apontam para o hub
+    let n = 100;
+    let mut in_star = Graph::with_capacity(Direction::Directed, n, n - 1);
+    let hub = in_star.add_node("hub");
+    let leaves: Vec<_> = (1..n).map(|_| in_star.add_node("leaf")).collect();
+    for &leaf in &leaves {
+        in_star.add_edge(leaf, hub, 1.0).unwrap();
+    }
+
+    assert_eq!(in_star.in_degree(hub), Some(n - 1));
+    assert_eq!(in_star.out_degree(hub), Some(0));
+    for &leaf in &leaves {
+        assert_eq!(in_star.in_degree(leaf), Some(0));
+        assert_eq!(in_star.out_degree(leaf), Some(1));
+    }
+
+    // Out-star direcionada: todas as arestas saem do hub
+    let mut out_star = Graph::with_capacity(Direction::Directed, n, n - 1);
+    let out_hub = out_star.add_node("hub");
+    let out_leaves: Vec<_> = (1..n).map(|_| out_star.add_node("leaf")).collect();
+    for &leaf in &out_leaves {
+        out_star.add_edge(out_hub, leaf, 2.0).unwrap();
+    }
+
+    assert_eq!(out_star.out_degree(out_hub), Some(n - 1));
+    assert_eq!(out_star.in_degree(out_hub), Some(0));
+    for &leaf in &out_leaves {
+        assert_eq!(out_star.out_degree(leaf), Some(0));
+        assert_eq!(out_star.in_degree(leaf), Some(1));
+    }
+
+    // update_edge reverso em grafo nao direcionado preserva extremos e nao duplica adjacencia
+    let mut ug = Graph::new_undirected();
+    let a = ug.add_node("A");
+    let b = ug.add_node("B");
+    let id = ug.add_edge(a, b, 5.0).unwrap();
+    let updated_id = ug.update_edge(b, a, 12.5).unwrap();
+
+    assert_eq!(id, updated_id);
+    assert_eq!(ug.edge_endpoints(id), Some((a, b)));
+    assert_eq!(ug.edge_weight(id), Some(&12.5));
+    assert_eq!(ug.edges().count(), 1);
+    assert_eq!(ug.out_degree(a), Some(1));
+    assert_eq!(ug.out_degree(b), Some(1));
+    assert_eq!(ug.neighbors(a).collect::<Vec<_>>(), vec![b]);
+    assert_eq!(ug.neighbors(b).collect::<Vec<_>>(), vec![a]);
 }
