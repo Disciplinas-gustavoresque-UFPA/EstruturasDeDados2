@@ -174,6 +174,49 @@ impl<N, E> Graph<N, E> {
         self.edges.clear();
     }
 
+    /// Retorna referencia imutavel ao peso do vertice `id`.
+    #[inline]
+    #[must_use]
+    pub fn node_weight(&self, id: NodeId) -> Option<&N> {
+        self.nodes.get(id.index()).map(|entry| &entry.weight)
+    }
+
+    /// Retorna referencia mutavel ao peso do vertice `id`.
+    #[inline]
+    #[must_use]
+    pub fn node_weight_mut(&mut self, id: NodeId) -> Option<&mut N> {
+        self.nodes
+            .get_mut(id.index())
+            .map(|entry| &mut entry.weight)
+    }
+
+    /// Retorna referencia imutavel ao peso da aresta `id`.
+    #[inline]
+    #[must_use]
+    pub fn edge_weight(&self, id: EdgeId) -> Option<&E> {
+        self.edges.get(id.index()).map(|entry| &entry.weight)
+    }
+
+    /// Retorna referencia mutavel ao peso da aresta `id`.
+    ///
+    /// Em grafos nao direcionados, a alteracao reflete automaticamente nos dois sentidos.
+    #[inline]
+    #[must_use]
+    pub fn edge_weight_mut(&mut self, id: EdgeId) -> Option<&mut E> {
+        self.edges
+            .get_mut(id.index())
+            .map(|entry| &mut entry.weight)
+    }
+
+    /// Retorna os extremos `(source, target)` da aresta `id`.
+    #[inline]
+    #[must_use]
+    pub fn edge_endpoints(&self, id: EdgeId) -> Option<(NodeId, NodeId)> {
+        self.edges
+            .get(id.index())
+            .map(|entry| (entry.source, entry.target))
+    }
+
     /// Busca o [`EdgeId`] da aresta que liga `source` a `target`.
     #[must_use]
     pub fn find_edge(&self, source: NodeId, target: NodeId) -> Option<EdgeId> {
