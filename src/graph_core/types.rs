@@ -56,6 +56,16 @@ pub struct EdgeRef<'a, E> {
 }
 
 impl<'a, E> EdgeRef<'a, E> {
+    #[inline]
+    pub(crate) const fn new(id: EdgeId, source: NodeId, target: NodeId, weight: &'a E) -> Self {
+        Self {
+            id,
+            source,
+            target,
+            weight,
+        }
+    }
+
     /// Identificador unico da aresta fisica.
     #[inline]
     pub const fn id(&self) -> EdgeId {

@@ -1,5 +1,5 @@
 use crate::graph_core::error::GraphError;
-use crate::graph_core::types::{EdgeId, NodeId};
+use crate::graph_core::types::{EdgeId, EdgeRef, NodeId};
 
 /// Define se o grafo e direcionado ou nao direcionado.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
@@ -255,6 +255,50 @@ impl<N, E> Graph<N, E> {
 
         let count = self.edges.iter().filter(|edge| edge.target == node).count();
         Some(count)
+    }
+
+    /// Itera sobre todos os [`NodeId`] do grafo em ordem crescente.
+    pub fn nodes(&self) -> impl Iterator<Item = NodeId> {
+        (0..self.nodes.len()).map(NodeId::new)
+    }
+
+    /// Itera sobre todas as arestas fisicas do grafo em ordem crescente.
+    ///
+    /// Em grafos nao direcionados, cada aresta e emitida exatamente uma vez.
+    pub fn edges(&self) -> impl Iterator<Item = EdgeRef<'_, E>> {
+        self.edges.iter().enumerate().map(|(idx, entry)| {
+            EdgeRef::new(EdgeId::new(idx), entry.source, entry.target, &entry.weight)
+        })
+    }
+
+    /// Itera sobre as arestas alcancaveis a partir de `node`.
+    ///
+    /// Em cada [`EdgeRef`] retornado, `source()` e `node` e `target()` e o vizinho.
+    /// Caso `node` nao exista, retorna um iterador vazio.
+    pub fn edges_from(&self, node: NodeId) -> impl Iterator<Item = EdgeRef<'_, E>> {
+        let adjacency = self
+            .nodes
+            .get(node.index())
+            .map(|entry| entry.adjacency.as_slice())
+            .unwrap_or(&[]);
+
+        adjacency.iter().map(move |adj| {
+            let weight = &self.edges[adj.edge.index()].weight;
+            EdgeRef::new(adj.edge, node, adj.target, weight)
+        })
+    }
+
+    /// Itera sobre os [`NodeId`] vizinhos alcancaveis a partir de `node`.
+    ///
+    /// Caso `node` nao exista, retorna um iterador vazio.
+    pub fn neighbors(&self, node: NodeId) -> impl Iterator<Item = NodeId> + '_ {
+        let adjacency = self
+            .nodes
+            .get(node.index())
+            .map(|entry| entry.adjacency.as_slice())
+            .unwrap_or(&[]);
+
+        adjacency.iter().map(|adj| adj.target)
     }
 
     fn validate_endpoints(&self, source: NodeId, target: NodeId) -> Result<(), GraphError> {
