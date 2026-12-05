@@ -234,6 +234,29 @@ impl<N, E> Graph<N, E> {
         self.find_edge(source, target).is_some()
     }
 
+    /// Retorna o grau de saida de `node` (equivalente ao grau total em grafos nao direcionados).
+    #[inline]
+    #[must_use]
+    pub fn out_degree(&self, node: NodeId) -> Option<usize> {
+        self.nodes
+            .get(node.index())
+            .map(|entry| entry.adjacency.len())
+    }
+
+    /// Retorna o grau de entrada de `node` (em grafos nao direcionados, equivale a `out_degree`).
+    #[must_use]
+    pub fn in_degree(&self, node: NodeId) -> Option<usize> {
+        if !self.contains_node(node) {
+            return None;
+        }
+        if !self.is_directed() {
+            return self.out_degree(node);
+        }
+
+        let count = self.edges.iter().filter(|edge| edge.target == node).count();
+        Some(count)
+    }
+
     fn validate_endpoints(&self, source: NodeId, target: NodeId) -> Result<(), GraphError> {
         if !self.contains_node(source) {
             return Err(GraphError::NodeNotFound(source));
