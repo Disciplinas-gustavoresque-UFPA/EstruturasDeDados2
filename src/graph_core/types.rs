@@ -5,6 +5,11 @@ use std::fmt;
 pub struct NodeId(usize);
 
 impl NodeId {
+    #[inline]
+    pub(crate) const fn new(index: usize) -> Self {
+        Self(index)
+    }
+
     /// Retorna o indice numerico do vertice (`0..graph.node_count()`).
     #[inline]
     pub const fn index(self) -> usize {
@@ -23,6 +28,11 @@ impl fmt::Display for NodeId {
 pub struct EdgeId(usize);
 
 impl EdgeId {
+    #[inline]
+    pub(crate) const fn new(index: usize) -> Self {
+        Self(index)
+    }
+
     /// Retorna o indice numerico da aresta (`0..graph.edge_count()`).
     #[inline]
     pub const fn index(self) -> usize {

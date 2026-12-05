@@ -1,3 +1,4 @@
+use crate::graph_core::error::GraphError;
 use crate::graph_core::types::{EdgeId, NodeId};
 
 /// Define se o grafo e direcionado ou nao direcionado.
@@ -114,5 +115,115 @@ impl<N, E> Graph<N, E> {
     #[must_use]
     pub fn contains_edge(&self, id: EdgeId) -> bool {
         id.index() < self.edges.len()
+    }
+
+    /// Insere um novo vertice com peso `weight` e retorna seu `NodeId`.
+    pub fn add_node(&mut self, weight: N) -> NodeId {
+        let id = NodeId::new(self.nodes.len());
+        self.nodes.push(NodeEntry {
+            weight,
+            adjacency: Vec::new(),
+        });
+        id
+    }
+
+    /// Insere uma aresta entre `source` e `target` com peso `weight`.
+    ///
+    /// # Erros
+    /// [`GraphError::NodeNotFound`] se `source` ou `target` nao existirem.
+    /// [`GraphError::SelfLoopNotAllowed`] se `source == target`.
+    /// [`GraphError::DuplicateEdge`] se ja existir aresta ligando `source` a `target`.
+    pub fn add_edge(
+        &mut self,
+        source: NodeId,
+        target: NodeId,
+        weight: E,
+    ) -> Result<EdgeId, GraphError> {
+        self.validate_endpoints(source, target)?;
+
+        if self.find_edge(source, target).is_some() {
+            return Err(GraphError::DuplicateEdge { source, target });
+        }
+
+        Ok(self.push_edge(source, target, weight))
+    }
+
+    /// Atualiza o peso da aresta `(source, target)` se ja existir, ou cria uma nova.
+    ///
+    /// # Erros
+    /// [`GraphError::NodeNotFound`] se `source` ou `target` nao existirem.
+    /// [`GraphError::SelfLoopNotAllowed`] se `source == target`.
+    pub fn update_edge(
+        &mut self,
+        source: NodeId,
+        target: NodeId,
+        weight: E,
+    ) -> Result<EdgeId, GraphError> {
+        self.validate_endpoints(source, target)?;
+        if let Some(edge_id) = self.find_edge(source, target) {
+            self.edges[edge_id.index()].weight = weight;
+            return Ok(edge_id);
+        }
+
+        Ok(self.push_edge(source, target, weight))
+    }
+
+    /// Remove todos os vertices e arestas do grafo.
+    pub fn clear(&mut self) {
+        self.nodes.clear();
+        self.edges.clear();
+    }
+
+    /// Busca o [`EdgeId`] da aresta que liga `source` a `target`.
+    #[must_use]
+    pub fn find_edge(&self, source: NodeId, target: NodeId) -> Option<EdgeId> {
+        let node = self.nodes.get(source.index())?;
+        node.adjacency
+            .iter()
+            .find(|adj| adj.target == target)
+            .map(|adj| adj.edge)
+    }
+
+    /// Retorna `true` se existe aresta ligando `source` a `target`.
+    #[inline]
+    #[must_use]
+    pub fn has_edge(&self, source: NodeId, target: NodeId) -> bool {
+        self.find_edge(source, target).is_some()
+    }
+
+    fn validate_endpoints(&self, source: NodeId, target: NodeId) -> Result<(), GraphError> {
+        if !self.contains_node(source) {
+            return Err(GraphError::NodeNotFound(source));
+        }
+        if !self.contains_node(target) {
+            return Err(GraphError::NodeNotFound(target));
+        }
+        if source == target {
+            return Err(GraphError::SelfLoopNotAllowed(source));
+        }
+        Ok(())
+    }
+
+    fn push_edge(&mut self, source: NodeId, target: NodeId, weight: E) -> EdgeId {
+        let edge_id = EdgeId::new(self.edges.len());
+        self.edges.push(EdgeEntry {
+            source,
+            target,
+            weight,
+        });
+
+        self.nodes[source.index()].adjacency.push(Adjacency {
+            edge: edge_id,
+            target,
+        });
+
+        if !self.is_directed() {
+            self.nodes[target.index()].adjacency.push(Adjacency {
+                edge: edge_id,
+                target: source,
+            });
+        }
+
+        edge_id
     }
 }
