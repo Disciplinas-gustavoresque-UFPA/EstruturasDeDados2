@@ -27,7 +27,8 @@ const NUM_SIZES: usize = 4;
 const SIZES: [usize; NUM_SIZES] = [10_000, 100_000, 1_000_000, 10_000_000];
 
 /// Quantas vezes cada medição é repetida (a mediana é a resposta).
-const REPETITIONS: usize = 5;
+/// Com 31 repetições, o ruído do sistema operacional pesa menos na mediana.
+const REPETITIONS: usize = 31;
 
 /// Padrão buscado e o seu tamanho.
 const PATTERN: &[u8] = b"consectetur adipiscing";
@@ -53,9 +54,14 @@ fn median(values: &mut [u128; REPETITIONS]) -> u128 {
 }
 
 /// Tempo mediano, em nanossegundos, de uma busca repetida `REPETITIONS` vezes.
+///
+/// Antes de medir, a busca roda uma vez sem ser contada (aquecimento): assim
+/// o texto já está no cache e a primeira medição não sai mais lenta que as
+/// outras.
 fn time_one(search: Search, text: &[u8], n: usize) -> u128 {
     let mut times = [0u128; REPETITIONS];
     let mut out = [0usize; 64];
+    search(text, n, PATTERN, PATTERN_LEN, &mut out, 64);
     let mut r = 0;
     while r < REPETITIONS {
         let start = Instant::now();

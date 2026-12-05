@@ -23,7 +23,8 @@ fn build_shift_table(pattern: &[u8], m: usize) -> [usize; 256] {
 ///
 /// # Parâmetros e resposta
 ///
-/// Iguais aos de `brute_force`: `text`/`n`, `pattern`/`m`, `out`/`cap`.
+/// Iguais aos de `brute_force`: `text`/`n`, `pattern`/`m`, `out`/`cap`, e os
+/// mesmos limites (`n`, `m` e `cap` não podem passar do tamanho dos vetores).
 /// Resposta `-1` para padrão vazio; senão, o número total de ocorrências, com
 /// as posições (em bytes) das primeiras `cap` em `out[0..]`.
 ///

@@ -8,7 +8,8 @@ const MAX_PATTERN: usize = 64;
 ///
 /// # Parâmetros e resposta
 ///
-/// Iguais aos de `brute_force`: `text`/`n`, `pattern`/`m`, `out`/`cap`.
+/// Iguais aos de `brute_force`: `text`/`n`, `pattern`/`m`, `out`/`cap`, e os
+/// mesmos limites (`n`, `m` e `cap` não podem passar do tamanho dos vetores).
 /// Resposta `-1` para padrão vazio ou com mais de 64 bytes (não cabe em um
 /// `u64`); senão, o número total de ocorrências, com as posições (do começo
 /// de cada ocorrência, em bytes) das primeiras `cap` em `out[0..]`.

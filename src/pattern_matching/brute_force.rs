@@ -9,6 +9,17 @@
 /// - `pattern` e `m`: o padrão e o seu tamanho em bytes;
 /// - `out` e `cap`: o vetor onde as posições são guardadas e a sua capacidade.
 ///
+/// # Limites (quem chama deve respeitar)
+///
+/// As funções não conferem os tamanhos recebidos. Se eles passarem dos
+/// vetores, o programa falha (`panic`) ao acessar uma posição que não existe:
+///
+/// - `n` não pode ser maior que o tamanho de `text`;
+/// - `m` não pode ser maior que o tamanho de `pattern`;
+/// - `cap` não pode ser maior que o tamanho de `out`. Por exemplo, com
+///   `cap = 2` e um `out` de uma posição, a segunda ocorrência tenta escrever
+///   em `out[1]` e falha.
+///
 /// # Resposta
 ///
 /// - `-1` se o padrão é vazio (`m == 0`);

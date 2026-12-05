@@ -6,7 +6,9 @@
 //! busca ou ordenação pronta, e não há pacotes externos.
 //!
 //! Por isso as funções recebem os tamanhos (`n` e `m`) e um vetor de saída
-//! (`out`) com sua capacidade (`cap`) como parâmetros.
+//! (`out`) com sua capacidade (`cap`) como parâmetros. Quem chama a função
+//! deve garantir que `n`, `m` e `cap` não passem do tamanho dos vetores; se
+//! passarem, o programa falha (`panic`) ao acessar uma posição inexistente.
 //!
 //! Resposta das funções de busca (um `isize`):
 //!
@@ -41,35 +43,52 @@ pub use text_gen::fill_lorem;
 mod tests {
     use super::{bmhs, brute_force, fill_lorem, shift_and};
 
+    /// Valor que nenhuma posição válida tem. Marca o que o algoritmo não escreveu.
+    const SENTINEL: usize = usize::MAX;
+
+    /// Volta todo o vetor de saída para o valor sentinela.
+    fn reset(out: &mut [usize; 64]) {
+        let mut k = 0;
+        while k < 64 {
+            out[k] = SENTINEL;
+            k += 1;
+        }
+    }
+
+    /// Confere as posições escritas por um algoritmo: as esperadas estão em
+    /// `out[0..]` e a posição seguinte continua com o valor sentinela, ou
+    /// seja, o algoritmo não escreveu nada a mais.
+    fn check_out(out: &[usize; 64], expected: &[usize]) {
+        let mut k = 0;
+        while k < expected.len() {
+            assert_eq!(out[k], expected[k]);
+            k += 1;
+        }
+        if expected.len() < 64 {
+            assert_eq!(out[expected.len()], SENTINEL);
+        }
+    }
+
     /// Confere se os três algoritmos acham exatamente as posições esperadas.
     fn check_all(text: &[u8], pattern: &[u8], expected: &[usize]) {
         let n = text.len();
         let m = pattern.len();
         let mut out = [0usize; 64];
 
+        reset(&mut out);
         let count = brute_force(text, n, pattern, m, &mut out, 64);
         assert_eq!(count, expected.len() as isize);
-        let mut k = 0;
-        while k < expected.len() {
-            assert_eq!(out[k], expected[k]);
-            k += 1;
-        }
+        check_out(&out, expected);
 
+        reset(&mut out);
         let count = bmhs(text, n, pattern, m, &mut out, 64);
         assert_eq!(count, expected.len() as isize);
-        let mut k = 0;
-        while k < expected.len() {
-            assert_eq!(out[k], expected[k]);
-            k += 1;
-        }
+        check_out(&out, expected);
 
+        reset(&mut out);
         let count = shift_and(text, n, pattern, m, &mut out, 64);
         assert_eq!(count, expected.len() as isize);
-        let mut k = 0;
-        while k < expected.len() {
-            assert_eq!(out[k], expected[k]);
-            k += 1;
-        }
+        check_out(&out, expected);
     }
 
     #[test]
