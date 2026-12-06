@@ -1,4 +1,6 @@
 use crate::graph_algorithms::error::SearchError;
+use crate::graph_algorithms::result::SearchPath;
+use crate::graph_core::EdgeId;
 
 /// Parametros de configuracao do algoritmo Ant Colony Optimization (ACO).
 #[derive(Debug, Clone, PartialEq)]
@@ -86,5 +88,58 @@ impl AcoConfig {
             ));
         }
         Ok(())
+    }
+}
+
+/// Resultado completo da execucao do ACO.
+#[derive(Debug, Clone)]
+pub struct AcoResult {
+    best_path: Option<SearchPath>,
+    pheromones: Vec<f64>,
+    iterations_run: usize,
+    best_cost_history: Vec<Option<f64>>,
+}
+
+impl AcoResult {
+    /// Retorna o melhor caminho encontrado pela colonia, se o destino foi alcancado.
+    #[inline]
+    #[must_use]
+    pub fn best_path(&self) -> Option<&SearchPath> {
+        self.best_path.as_ref()
+    }
+
+    /// Consome o resultado retornando o melhor caminho encontrado.
+    #[inline]
+    #[must_use]
+    pub fn into_best_path(self) -> Option<SearchPath> {
+        self.best_path
+    }
+
+    /// Retorna o vetor final de feromonios indexado por `EdgeId::index()`.
+    #[inline]
+    #[must_use]
+    pub fn pheromones(&self) -> &[f64] {
+        &self.pheromones
+    }
+
+    /// Retorna o nivel final de feromonio da aresta `edge`, se valida.
+    #[inline]
+    #[must_use]
+    pub fn pheromone(&self, edge: EdgeId) -> Option<f64> {
+        self.pheromones.get(edge.index()).copied()
+    }
+
+    /// Retorna quantas iteracoes foram executadas.
+    #[inline]
+    #[must_use]
+    pub fn iterations_run(&self) -> usize {
+        self.iterations_run
+    }
+
+    /// Retorna o historico do melhor custo acumulado ao fim de cada iteracao.
+    #[inline]
+    #[must_use]
+    pub fn best_cost_history(&self) -> &[Option<f64>] {
+        &self.best_cost_history
     }
 }
