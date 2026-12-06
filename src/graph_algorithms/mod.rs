@@ -1,3 +1,8 @@
+//! Biblioteca de algoritmos de busca sobre `graph_core`.
+//!
+//! Fornece tipos comuns de resultado e erro (`SearchPath`, `SearchError`)
+//! e implementacoes de algoritmos de caminhos em grafos.
+
 pub mod dijkstra;
 pub mod error;
 pub mod result;
