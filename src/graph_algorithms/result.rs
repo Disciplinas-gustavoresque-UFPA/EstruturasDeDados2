@@ -1,3 +1,4 @@
+use crate::graph_algorithms::error::SearchError;
 use crate::graph_core::{EdgeId, NodeId};
 
 /// Caminho encontrado por um algoritmo de busca entre dois vertices.
@@ -49,4 +50,48 @@ impl SearchPath {
     pub fn is_empty(&self) -> bool {
         self.nodes.is_empty()
     }
+}
+
+/// Valida se um peso de aresta e finito e nao negativo.
+pub(crate) fn validate_non_negative_weight(edge: EdgeId, weight: f64) -> Result<f64, SearchError> {
+    if weight.is_finite() && weight >= 0.0 {
+        Ok(weight)
+    } else {
+        Err(SearchError::InvalidWeight { edge, weight })
+    }
+}
+
+/// Reconstroi o caminho de `start` ate `target` usando os vetores de predecessores.
+pub(crate) fn reconstruct_path(
+    start: NodeId,
+    target: NodeId,
+    prev_node: &[Option<NodeId>],
+    prev_edge: &[Option<EdgeId>],
+    total_cost: f64,
+) -> Option<SearchPath> {
+    if !total_cost.is_finite() {
+        return None;
+    }
+
+    if start == target {
+        return Some(SearchPath::new(vec![start], Vec::new(), 0.0));
+    }
+
+    let mut nodes = vec![target];
+    let mut edges = Vec::new();
+    let mut current = target;
+
+    while current != start {
+        let parent = *prev_node.get(current.index())?;
+        let edge = *prev_edge.get(current.index())?;
+        let (parent, edge) = (parent?, edge?);
+        nodes.push(parent);
+        edges.push(edge);
+        current = parent;
+    }
+
+    nodes.reverse();
+    edges.reverse();
+
+    Some(SearchPath::new(nodes, edges, total_cost))
 }
