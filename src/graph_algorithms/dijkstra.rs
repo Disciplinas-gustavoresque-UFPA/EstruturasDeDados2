@@ -1,7 +1,9 @@
 use std::cmp::Ordering;
+use std::collections::BinaryHeap;
 
-use crate::graph_algorithms::result::{SearchPath, reconstruct_path};
-use crate::graph_core::{EdgeId, NodeId};
+use crate::graph_algorithms::error::SearchError;
+use crate::graph_algorithms::result::{SearchPath, reconstruct_path, validate_non_negative_weight};
+use crate::graph_core::{EdgeId, Graph, NodeId};
 
 #[derive(Copy, Clone, Debug)]
 struct HeapEntry {
@@ -71,4 +73,83 @@ impl DijkstraResult {
         let dist = self.distance(target)?;
         reconstruct_path(self.start, target, &self.prev_node, &self.prev_edge, dist)
     }
+}
+
+/// Executa o algoritmo de Dijkstra a partir de `start` em um grafo com pesos `f64`.
+pub fn dijkstra_all<N>(
+    graph: &Graph<N, f64>,
+    start: NodeId,
+) -> Result<DijkstraResult, SearchError> {
+    dijkstra_all_with(graph, start, |w| *w)
+}
+
+/// Executa o algoritmo de Dijkstra a partir de `start`, extraindo o custo de cada aresta com `weight_fn`.
+pub fn dijkstra_all_with<N, E, F>(
+    graph: &Graph<N, E>,
+    start: NodeId,
+    weight_fn: F,
+) -> Result<DijkstraResult, SearchError>
+where
+    F: Fn(&E) -> f64,
+{
+    run_dijkstra(graph, start, None, weight_fn)
+}
+
+fn run_dijkstra<N, E, F>(
+    graph: &Graph<N, E>,
+    start: NodeId,
+    stop_at: Option<NodeId>,
+    weight_fn: F,
+) -> Result<DijkstraResult, SearchError>
+where
+    F: Fn(&E) -> f64,
+{
+    if !graph.contains_node(start) {
+        return Err(SearchError::NodeNotFound(start));
+    }
+
+    let n = graph.node_count();
+    let mut distances = vec![f64::INFINITY; n];
+    let mut prev_node = vec![None; n];
+    let mut prev_edge = vec![None; n];
+    let mut heap = BinaryHeap::new();
+
+    distances[start.index()] = 0.0;
+    heap.push(HeapEntry {
+        cost: 0.0,
+        node: start,
+    });
+
+    while let Some(HeapEntry { cost, node }) = heap.pop() {
+        if cost > distances[node.index()] {
+            continue;
+        }
+
+        if stop_at == Some(node) {
+            break;
+        }
+
+        for edge in graph.edges_from(node) {
+            let weight = validate_non_negative_weight(edge.id(), weight_fn(edge.weight()))?;
+            let next = edge.target();
+            let next_cost = cost + weight;
+
+            if next_cost < distances[next.index()] {
+                distances[next.index()] = next_cost;
+                prev_node[next.index()] = Some(node);
+                prev_edge[next.index()] = Some(edge.id());
+                heap.push(HeapEntry {
+                    cost: next_cost,
+                    node: next,
+                });
+            }
+        }
+    }
+
+    Ok(DijkstraResult {
+        start,
+        distances,
+        prev_node,
+        prev_edge,
+    })
 }
