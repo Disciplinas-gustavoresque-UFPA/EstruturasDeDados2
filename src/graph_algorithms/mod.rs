@@ -8,7 +8,7 @@ pub mod dijkstra;
 pub mod error;
 pub mod result;
 
-pub use aco::{AcoConfig, AcoResult};
+pub use aco::{AcoConfig, AcoResult, aco_search, aco_search_with};
 pub use dijkstra::{
     DijkstraResult, dijkstra_all, dijkstra_all_with, dijkstra_path, dijkstra_path_with,
 };

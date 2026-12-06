@@ -1,6 +1,11 @@
+use rand::rngs::StdRng;
+use rand::{Rng, SeedableRng};
+
 use crate::graph_algorithms::error::SearchError;
-use crate::graph_algorithms::result::SearchPath;
-use crate::graph_core::EdgeId;
+use crate::graph_algorithms::result::{SearchPath, validate_non_negative_weight};
+use crate::graph_core::{EdgeId, Graph, NodeId};
+
+const MIN_COST_EPSILON: f64 = 1e-9;
 
 /// Parametros de configuracao do algoritmo Ant Colony Optimization (ACO).
 #[derive(Debug, Clone, PartialEq)]
@@ -142,4 +147,194 @@ impl AcoResult {
     pub fn best_cost_history(&self) -> &[Option<f64>] {
         &self.best_cost_history
     }
+}
+
+/// Executa o ACO entre `start` e `target` em um grafo com pesos `f64`, retornando o resultado completo.
+pub fn aco_search<N>(
+    graph: &Graph<N, f64>,
+    start: NodeId,
+    target: NodeId,
+    config: &AcoConfig,
+) -> Result<AcoResult, SearchError> {
+    aco_search_with(graph, start, target, config, |w| *w)
+}
+
+/// Executa o ACO entre `start` e `target` extraindo o custo de cada aresta com `weight_fn`.
+pub fn aco_search_with<N, E, F>(
+    graph: &Graph<N, E>,
+    start: NodeId,
+    target: NodeId,
+    config: &AcoConfig,
+    weight_fn: F,
+) -> Result<AcoResult, SearchError>
+where
+    F: Fn(&E) -> f64,
+{
+    config.validate()?;
+
+    if !graph.contains_node(start) {
+        return Err(SearchError::NodeNotFound(start));
+    }
+    if !graph.contains_node(target) {
+        return Err(SearchError::NodeNotFound(target));
+    }
+
+    let edge_count = graph.edge_count();
+    let mut costs = vec![0.0_f64; edge_count];
+    for edge in graph.edges() {
+        let weight = validate_non_negative_weight(edge.id(), weight_fn(edge.weight()))?;
+        costs[edge.id().index()] = weight;
+    }
+
+    let mut pheromones = vec![config.initial_pheromone; edge_count];
+
+    if start == target {
+        return Ok(AcoResult {
+            best_path: Some(SearchPath::new(vec![start], Vec::new(), 0.0)),
+            pheromones,
+            iterations_run: 0,
+            best_cost_history: Vec::new(),
+        });
+    }
+
+    let mut rng = match config.seed {
+        Some(seed) => StdRng::seed_from_u64(seed),
+        None => StdRng::from_entropy(),
+    };
+
+    let mut best_path: Option<SearchPath> = None;
+    let mut best_cost_history = Vec::with_capacity(config.iterations);
+    let mut deposits = vec![0.0_f64; edge_count];
+
+    for _ in 0..config.iterations {
+        deposits.fill(0.0);
+
+        for _ in 0..config.num_ants {
+            if let Some(path) = construct_ant_path(
+                graph,
+                start,
+                target,
+                &costs,
+                &pheromones,
+                config.alpha,
+                config.beta,
+                &mut rng,
+            ) {
+                let deposit = config.q / path.total_cost.max(MIN_COST_EPSILON);
+                for &edge_id in &path.edges {
+                    deposits[edge_id.index()] += deposit;
+                }
+
+                let is_better = best_path
+                    .as_ref()
+                    .is_none_or(|best| path.total_cost < best.total_cost);
+                if is_better {
+                    best_path = Some(path);
+                }
+            }
+        }
+
+        // Evaporacao global e aplicacao dos depositos da iteracao
+        let keep_factor = 1.0 - config.evaporation_rate;
+        for idx in 0..edge_count {
+            let updated = pheromones[idx] * keep_factor + deposits[idx];
+            pheromones[idx] = updated.max(config.min_pheromone);
+        }
+
+        best_cost_history.push(best_path.as_ref().map(|p| p.total_cost));
+    }
+
+    Ok(AcoResult {
+        best_path,
+        pheromones,
+        iterations_run: config.iterations,
+        best_cost_history,
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn construct_ant_path<N, E>(
+    graph: &Graph<N, E>,
+    start: NodeId,
+    target: NodeId,
+    costs: &[f64],
+    pheromones: &[f64],
+    alpha: f64,
+    beta: f64,
+    rng: &mut StdRng,
+) -> Option<SearchPath> {
+    let n = graph.node_count();
+    let mut visited = vec![false; n];
+    let mut nodes = vec![start];
+    let mut edges = Vec::new();
+    let mut total_cost = 0.0_f64;
+    let mut current = start;
+    visited[start.index()] = true;
+
+    let mut candidates: Vec<(EdgeId, NodeId, f64, f64)> = Vec::new();
+
+    for _ in 0..n {
+        if current == target {
+            return Some(SearchPath::new(nodes, edges, total_cost));
+        }
+
+        candidates.clear();
+        let mut total_score = 0.0_f64;
+
+        for edge in graph.edges_from(current) {
+            let next = edge.target();
+            if visited[next.index()] {
+                continue;
+            }
+
+            let edge_idx = edge.id().index();
+            let cost = costs[edge_idx];
+            let tau = pheromones[edge_idx].powf(alpha);
+            let eta = (1.0 / cost.max(MIN_COST_EPSILON)).powf(beta);
+            let score = tau * eta;
+
+            if score.is_finite() && score > 0.0 {
+                total_score += score;
+                candidates.push((edge.id(), next, cost, score));
+            }
+        }
+
+        if candidates.is_empty() {
+            return None;
+        }
+
+        let (chosen_edge, chosen_node, chosen_cost) =
+            select_candidate(&candidates, total_score, rng);
+
+        visited[chosen_node.index()] = true;
+        nodes.push(chosen_node);
+        edges.push(chosen_edge);
+        total_cost += chosen_cost;
+        current = chosen_node;
+    }
+
+    if current == target {
+        Some(SearchPath::new(nodes, edges, total_cost))
+    } else {
+        None
+    }
+}
+
+fn select_candidate(
+    candidates: &[(EdgeId, NodeId, f64, f64)],
+    total_score: f64,
+    rng: &mut StdRng,
+) -> (EdgeId, NodeId, f64) {
+    let pick = rng.gen_range(0.0..total_score);
+    let mut acc = 0.0_f64;
+
+    for &(edge_id, node_id, cost, score) in candidates {
+        acc += score;
+        if acc >= pick {
+            return (edge_id, node_id, cost);
+        }
+    }
+
+    let last = candidates[candidates.len() - 1];
+    (last.0, last.1, last.2)
 }
