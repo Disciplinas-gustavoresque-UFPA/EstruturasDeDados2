@@ -252,6 +252,31 @@ where
     })
 }
 
+/// Encontra um caminho entre `start` e `target` via ACO em um grafo com pesos `f64`.
+pub fn aco_path<N>(
+    graph: &Graph<N, f64>,
+    start: NodeId,
+    target: NodeId,
+    config: &AcoConfig,
+) -> Result<Option<SearchPath>, SearchError> {
+    aco_path_with(graph, start, target, config, |w| *w)
+}
+
+/// Encontra um caminho entre `start` e `target` via ACO extraindo custos com `weight_fn`.
+pub fn aco_path_with<N, E, F>(
+    graph: &Graph<N, E>,
+    start: NodeId,
+    target: NodeId,
+    config: &AcoConfig,
+    weight_fn: F,
+) -> Result<Option<SearchPath>, SearchError>
+where
+    F: Fn(&E) -> f64,
+{
+    let result = aco_search_with(graph, start, target, config, weight_fn)?;
+    Ok(result.into_best_path())
+}
+
 #[allow(clippy::too_many_arguments)]
 fn construct_ant_path<N, E>(
     graph: &Graph<N, E>,
