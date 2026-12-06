@@ -3,10 +3,12 @@
 //! Fornece tipos comuns de resultado e erro (`SearchPath`, `SearchError`)
 //! e implementacoes de algoritmos de caminhos em grafos.
 
+pub mod aco;
 pub mod dijkstra;
 pub mod error;
 pub mod result;
 
+pub use aco::AcoConfig;
 pub use dijkstra::{
     DijkstraResult, dijkstra_all, dijkstra_all_with, dijkstra_path, dijkstra_path_with,
 };
