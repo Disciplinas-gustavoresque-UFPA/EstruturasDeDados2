@@ -12,8 +12,11 @@ use std::time::Instant;
 
 use super::{kmp_search, naive_search};
 
-/// Diretório padrão onde os arquivos CSV e SVG do benchmark são salvos.
-pub const DEFAULT_OUTPUT_DIR: &str = "src/searching/string_matching/benchmarking";
+/// Diretório padrão para exportação dos resultados em CSV.
+pub const DEFAULT_CSV_DIR: &str = "outputs/csv";
+
+/// Diretório padrão para exportação dos gráficos vetoriais SVG.
+pub const DEFAULT_SVG_DIR: &str = "outputs/svgs";
 
 /// Resultado consolidado de um algoritmo em um cenário específico.
 #[derive(Debug, Clone)]
@@ -62,7 +65,7 @@ pub fn generate_overlapping_case(n: usize, m: usize) -> (String, String) {
 
 /// Gera texto e padrão pseudoaleatórios em alfabeto reduzido (DNA: A, C, G, T).
 pub fn generate_random_dna(n: usize, m: usize, seed: u64) -> (String, String) {
-    const ALPHABET: [u8; 4] = [b'A', b'C', b'G', b'T'];
+    const ALPHABET: [u8; 4] = *b"ACGT";
     let mut rng = Xorshift64(seed);
 
     let mut text = String::with_capacity(n);
@@ -93,7 +96,6 @@ where
 {
     assert!(runs > 0, "runs deve ser maior que zero");
 
-    // Warm-up para aquecer caches antes da medição
     let warmup_res = search_fn(black_box(text), black_box(pattern));
     let matches = black_box(warmup_res).len();
 
@@ -135,7 +137,6 @@ pub fn run_default_benchmarks(sizes: &[usize], runs: usize) -> Vec<BenchmarkResu
     let mut results = Vec::new();
 
     for &n in sizes {
-        // 1. Pior caso repetitivo (m = 500 ou n/4 para entradas pequenas)
         let m_worst = 500.min((n / 4).max(2));
         let (text, pattern) = generate_worst_case_repetitive(n, m_worst);
         let r_naive = measure_algorithm(
@@ -161,20 +162,22 @@ pub fn run_default_benchmarks(sizes: &[usize], runs: usize) -> Vec<BenchmarkResu
         results.push(r_naive);
         results.push(r_kmp);
 
-        // 2. Ocorrências sobrepostas (m = 50 ou n/4)
         let m_overlap = 50.min((n / 4).max(2));
         let (text, pattern) = generate_overlapping_case(n, m_overlap);
         let r_naive =
             measure_algorithm("overlapping", "naive", &text, &pattern, runs, naive_search);
         let r_kmp = measure_algorithm("overlapping", "kmp", &text, &pattern, runs, kmp_search);
-        assert_eq!(r_naive.matches, r_kmp.matches, "Divergência em overlapping");
+        assert_eq!(
+            r_naive.matches, r_kmp.matches,
+            "Divergência em overlapping"
+        );
         results.push(r_naive);
         results.push(r_kmp);
 
-        // 3. Texto pseudoaleatório em alfabeto de DNA (m = 16 ou n/4)
         let m_dna = 16.min((n / 4).max(2));
         let (text, pattern) = generate_random_dna(n, m_dna, 0x2545_F491_4F6C_DD1D ^ n as u64);
-        let r_naive = measure_algorithm("random_dna", "naive", &text, &pattern, runs, naive_search);
+        let r_naive =
+            measure_algorithm("random_dna", "naive", &text, &pattern, runs, naive_search);
         let r_kmp = measure_algorithm("random_dna", "kmp", &text, &pattern, runs, kmp_search);
         assert_eq!(r_naive.matches, r_kmp.matches, "Divergência em random_dna");
         results.push(r_naive);
@@ -205,10 +208,10 @@ pub fn results_to_csv_string(results: &[BenchmarkResult]) -> String {
 }
 
 fn ensure_parent_dir(path: &Path) -> io::Result<()> {
-    if let Some(parent) = path.parent() {
-        if !parent.as_os_str().is_empty() {
-            fs::create_dir_all(parent)?;
-        }
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)?;
     }
     Ok(())
 }
@@ -233,7 +236,7 @@ fn scenario_title(scenario: &str) -> &str {
 }
 
 fn format_n(n: usize) -> String {
-    if n >= 1_000 && n % 1_000 == 0 {
+    if n >= 1_000 && n.is_multiple_of(1_000) {
         format!("{}k", n / 1_000)
     } else {
         n.to_string()
@@ -273,11 +276,18 @@ pub fn scenario_to_svg_string(results: &[BenchmarkResult], scenario: &str) -> St
         .collect();
     kmp_pts.sort_by_key(|r| r.text_len);
 
-    let all_pts: Vec<&BenchmarkResult> = naive_pts.iter().chain(kmp_pts.iter()).copied().collect();
+    let all_pts: Vec<&BenchmarkResult> = naive_pts
+        .iter()
+        .chain(kmp_pts.iter())
+        .copied()
+        .collect();
 
     let min_n = all_pts.iter().map(|r| r.text_len).min().unwrap_or(0);
     let max_n = all_pts.iter().map(|r| r.text_len).max().unwrap_or(1);
-    let raw_max_y = all_pts.iter().map(|r| r.median_us).fold(0.0_f64, f64::max);
+    let raw_max_y = all_pts
+        .iter()
+        .map(|r| r.median_us)
+        .fold(0.0_f64, f64::max);
     let max_y = if raw_max_y > 0.0 {
         raw_max_y * 1.12
     } else {
@@ -299,13 +309,11 @@ pub fn scenario_to_svg_string(results: &[BenchmarkResult], scenario: &str) -> St
     ));
     svg.push('\n');
 
-    // Fundo branco
     svg.push_str(&format!(
         r##"  <rect x="0" y="0" width="{width}" height="{height}" fill="#ffffff" />"##
     ));
     svg.push('\n');
 
-    // Título e subtítulo com atributos explícitos para renderização universal
     svg.push_str(&format!(
         r##"  <text x="{left}" y="28" font-family="sans-serif" font-size="16" font-weight="bold" fill="#111827">String Matching: Naive vs KMP — {}</text>"##,
         scenario_title(scenario)
@@ -316,7 +324,6 @@ pub fn scenario_to_svg_string(results: &[BenchmarkResult], scenario: &str) -> St
     ));
     svg.push('\n');
 
-    // Legenda alinhada à direita na linha do subtítulo
     let leg_x = width - right - 175.0;
     svg.push_str(&format!(
         r##"  <line x1="{leg_x}" y1="46" x2="{}" y2="46" stroke="#dc2626" stroke-width="3" />"##,
@@ -346,7 +353,6 @@ pub fn scenario_to_svg_string(results: &[BenchmarkResult], scenario: &str) -> St
     ));
     svg.push('\n');
 
-    // Grade horizontal e ticks do eixo Y (5 divisões)
     let y_steps = 5;
     for i in 0..=y_steps {
         let frac = i as f64 / y_steps as f64;
@@ -365,7 +371,6 @@ pub fn scenario_to_svg_string(results: &[BenchmarkResult], scenario: &str) -> St
         svg.push('\n');
     }
 
-    // Eixos principais X e Y
     let axis_bottom = top + plot_h;
     let axis_right = left + plot_w;
     svg.push_str(&format!(
@@ -376,7 +381,6 @@ pub fn scenario_to_svg_string(results: &[BenchmarkResult], scenario: &str) -> St
     ));
     svg.push('\n');
 
-    // Ticks do eixo X (tamanhos n únicos)
     let mut unique_ns: Vec<usize> = all_pts.iter().map(|r| r.text_len).collect();
     unique_ns.sort_unstable();
     unique_ns.dedup();
@@ -395,7 +399,6 @@ pub fn scenario_to_svg_string(results: &[BenchmarkResult], scenario: &str) -> St
         svg.push('\n');
     }
 
-    // Rótulos dos eixos
     svg.push_str(&format!(
         r##"  <text x="{:.1}" y="{:.1}" text-anchor="middle" font-family="sans-serif" font-size="12" font-weight="bold" fill="#374151">Tamanho do texto (n)</text>"##,
         left + plot_w / 2.0,
@@ -408,7 +411,6 @@ pub fn scenario_to_svg_string(results: &[BenchmarkResult], scenario: &str) -> St
     ));
     svg.push('\n');
 
-    // Função auxiliar para desenhar polyline e pontos de cada série
     let draw_series = |svg: &mut String, pts: &[&BenchmarkResult], color: &str, label: &str| {
         if pts.is_empty() {
             return;
@@ -485,7 +487,6 @@ mod tests {
     #[test]
     fn test_benchmark_smoke_and_csv_format() {
         let results = run_default_benchmarks(&[100], 2);
-        // 3 cenários x 2 algoritmos = 6 linhas de dados
         assert_eq!(results.len(), 6);
 
         let csv = results_to_csv_string(&results);
@@ -506,9 +507,7 @@ mod tests {
         let content = std::fs::read_to_string(&path).expect("Falha ao ler CSV temporário");
         let _ = std::fs::remove_file(&path);
 
-        assert!(
-            content.starts_with("scenario,algorithm,n,m,matches,runs,mean_us,median_us,min_us\n")
-        );
+        assert!(content.starts_with("scenario,algorithm,n,m,matches,runs,mean_us,median_us,min_us\n"));
         assert_eq!(content.lines().count(), 7);
     }
 
@@ -536,8 +535,8 @@ mod tests {
         let _ = std::fs::remove_dir(&tmp_dir);
     }
 
-    /// Executa a bateria completa em modo `--release` e salva o CSV e os 3 SVGs
-    /// dentro de `src/searching/string_matching/benchmarking/`.
+    /// Executa a bateria completa em modo `--release` e salva os resultados em
+    /// `outputs/csv/` e `outputs/svgs/`.
     ///
     /// Comando para executar:
     /// `cargo test --release run_full_benchmark -- --ignored --nocapture`
@@ -546,13 +545,12 @@ mod tests {
     fn run_full_benchmark() {
         let sizes = [1_000, 5_000, 10_000, 25_000, 50_000];
         let runs = 10;
-        let output_dir = Path::new(DEFAULT_OUTPUT_DIR);
-        let csv_path = output_dir.join("string_matching_benchmark.csv");
+        let csv_path = Path::new(DEFAULT_CSV_DIR).join("string_matching_benchmark.csv");
+        let svg_dir = Path::new(DEFAULT_SVG_DIR);
 
         let results = run_default_benchmarks(&sizes, runs);
         export_csv(&results, &csv_path).expect("Falha ao salvar string_matching_benchmark.csv");
-        let svg_paths =
-            export_all_svgs(&results, output_dir).expect("Falha ao salvar gráficos SVG");
+        let svg_paths = export_all_svgs(&results, svg_dir).expect("Falha ao salvar gráficos SVG");
 
         println!("\nBenchmark concluído!");
         println!("- CSV: {}", csv_path.display());
