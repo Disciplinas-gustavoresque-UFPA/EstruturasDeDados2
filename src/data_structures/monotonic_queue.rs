@@ -120,3 +120,7 @@ impl<T: Ord> Extend<T> for MonotonicQueue<T> {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "monotonic_queue_tests.rs"]
+mod tests;
