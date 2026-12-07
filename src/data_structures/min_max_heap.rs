@@ -310,3 +310,7 @@ impl<T: Ord> Extend<T> for MinMaxHeap<T> {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "min_max_heap_tests.rs"]
+mod tests;
