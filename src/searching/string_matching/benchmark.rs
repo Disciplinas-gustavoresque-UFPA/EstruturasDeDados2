@@ -167,17 +167,13 @@ pub fn run_default_benchmarks(sizes: &[usize], runs: usize) -> Vec<BenchmarkResu
         let r_naive =
             measure_algorithm("overlapping", "naive", &text, &pattern, runs, naive_search);
         let r_kmp = measure_algorithm("overlapping", "kmp", &text, &pattern, runs, kmp_search);
-        assert_eq!(
-            r_naive.matches, r_kmp.matches,
-            "Divergência em overlapping"
-        );
+        assert_eq!(r_naive.matches, r_kmp.matches, "Divergência em overlapping");
         results.push(r_naive);
         results.push(r_kmp);
 
         let m_dna = 16.min((n / 4).max(2));
         let (text, pattern) = generate_random_dna(n, m_dna, 0x2545_F491_4F6C_DD1D ^ n as u64);
-        let r_naive =
-            measure_algorithm("random_dna", "naive", &text, &pattern, runs, naive_search);
+        let r_naive = measure_algorithm("random_dna", "naive", &text, &pattern, runs, naive_search);
         let r_kmp = measure_algorithm("random_dna", "kmp", &text, &pattern, runs, kmp_search);
         assert_eq!(r_naive.matches, r_kmp.matches, "Divergência em random_dna");
         results.push(r_naive);
@@ -276,18 +272,11 @@ pub fn scenario_to_svg_string(results: &[BenchmarkResult], scenario: &str) -> St
         .collect();
     kmp_pts.sort_by_key(|r| r.text_len);
 
-    let all_pts: Vec<&BenchmarkResult> = naive_pts
-        .iter()
-        .chain(kmp_pts.iter())
-        .copied()
-        .collect();
+    let all_pts: Vec<&BenchmarkResult> = naive_pts.iter().chain(kmp_pts.iter()).copied().collect();
 
     let min_n = all_pts.iter().map(|r| r.text_len).min().unwrap_or(0);
     let max_n = all_pts.iter().map(|r| r.text_len).max().unwrap_or(1);
-    let raw_max_y = all_pts
-        .iter()
-        .map(|r| r.median_us)
-        .fold(0.0_f64, f64::max);
+    let raw_max_y = all_pts.iter().map(|r| r.median_us).fold(0.0_f64, f64::max);
     let max_y = if raw_max_y > 0.0 {
         raw_max_y * 1.12
     } else {
@@ -507,7 +496,9 @@ mod tests {
         let content = std::fs::read_to_string(&path).expect("Falha ao ler CSV temporário");
         let _ = std::fs::remove_file(&path);
 
-        assert!(content.starts_with("scenario,algorithm,n,m,matches,runs,mean_us,median_us,min_us\n"));
+        assert!(
+            content.starts_with("scenario,algorithm,n,m,matches,runs,mean_us,median_us,min_us\n")
+        );
         assert_eq!(content.lines().count(), 7);
     }
 
