@@ -1,10 +1,12 @@
 /// Pontuação e colunas de um alinhamento global.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Alignment {
     pub score: i64,
     pub first: Vec<Option<u8>>,
     pub second: Vec<Option<u8>>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Scoring {
     pub match_score: i32,
     pub mismatch_score: i32,
