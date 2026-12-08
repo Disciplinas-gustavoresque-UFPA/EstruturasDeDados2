@@ -2,4 +2,4 @@ mod needleman_wunsch;
 mod smith_waterman;
 
 pub use needleman_wunsch::{Alignment, Scoring, needleman_wunsch, needleman_wunsch_score};
-pub use smith_waterman::smith_waterman_score;
+pub use smith_waterman::{LocalAlignment, smith_waterman, smith_waterman_score};
