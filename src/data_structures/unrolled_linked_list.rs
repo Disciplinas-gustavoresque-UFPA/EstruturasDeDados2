@@ -446,3 +446,7 @@ impl<'a, T> IntoIterator for &'a UnrolledLinkedList<T> {
         self.iter()
     }
 }
+
+#[cfg(test)]
+#[path = "unrolled_linked_list_tests.rs"]
+mod tests;
