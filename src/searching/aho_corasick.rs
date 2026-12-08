@@ -14,6 +14,22 @@ pub struct Ocorrencia {
     pub fim: usize,
 }
 
+/// Autômato de Aho-Corasick para buscar vários padrões de uma vez.
+///
+/// # Exemplo
+///
+/// ```
+/// use estruturas_de_dados_2::searching::aho_corasick::AhoCorasick;
+///
+/// let ac = AhoCorasick::new(&["ele", "ela", "la"]);
+/// let encontrados: Vec<&str> = ac
+///     .buscar("ela e ele")
+///     .iter()
+///     .map(|o| &"ela e ele"[o.inicio..o.fim])
+///     .collect();
+///
+/// assert_eq!(encontrados, vec!["ela", "la", "ele"]);
+/// ```
 pub struct AhoCorasick {
     /// transicoes[no][byte] = próximo nó.
     transicoes: Vec<[usize; ALFABETO]>,
@@ -99,13 +115,14 @@ impl AhoCorasick {
         let mut falha = vec![0; self.transicoes.len()];
         let mut fila = VecDeque::new();
 
-        // Filhos da raiz falham para a raiz; transições ausentes da raiz voltam para ela.
-        for c in 0..ALFABETO {
-            let filho = self.transicoes[0][c];
-            if filho != 0 {
-                fila.push_back(filho);
-            }
-        }
+        // Filhos da raiz falham para a raiz; transições ausentes da raiz já valem 0,
+        // ou seja, voltam para ela.
+        fila.extend(
+            self.transicoes[0]
+                .iter()
+                .copied()
+                .filter(|&filho| filho != 0),
+        );
 
         while let Some(no) = fila.pop_front() {
             // Herda as saídas do link de falha (padrões que são sufixos deste caminho).
