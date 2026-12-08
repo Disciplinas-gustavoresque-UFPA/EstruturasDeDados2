@@ -537,3 +537,7 @@ impl<'a, K: Ord, V> IntoIterator for &'a BTree<K, V> {
         self.iter()
     }
 }
+
+#[cfg(test)]
+#[path = "b_tree_tests.rs"]
+mod tests;
