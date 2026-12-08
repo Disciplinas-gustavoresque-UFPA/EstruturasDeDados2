@@ -1,10 +1,12 @@
 /// Pontuação e colunas de um alinhamento global.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Alignment {
     pub score: i64,
     pub first: Vec<Option<u8>>,
     pub second: Vec<Option<u8>>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Scoring {
     pub match_score: i32,
     pub mismatch_score: i32,
@@ -12,7 +14,34 @@ pub struct Scoring {
 }
 
 pub fn needleman_wunsch_score(first: &[u8], second: &[u8], scoring: &Scoring) -> i64 {
-    score_matrix(first, second, scoring)[first.len()][second.len()]
+    // A pontuação é simétrica, então a menor sequência pode ficar nas colunas.
+    let (rows, columns) = if first.len() >= second.len() {
+        (first, second)
+    } else {
+        (second, first)
+    };
+    let gap = i64::from(scoring.gap_score);
+    let mut previous = vec![0; columns.len() + 1];
+    let mut current = vec![0; columns.len() + 1];
+
+    for column in 1..=columns.len() {
+        previous[column] = previous[column - 1] + gap;
+    }
+
+    for &row_symbol in rows {
+        current[0] = previous[0] + gap;
+        for (index, &column_symbol) in columns.iter().enumerate() {
+            let column = index + 1;
+            let diagonal =
+                previous[column - 1] + substitution_score(row_symbol, column_symbol, scoring);
+            let above = previous[column] + gap;
+            let left = current[column - 1] + gap;
+            current[column] = diagonal.max(above).max(left);
+        }
+        std::mem::swap(&mut previous, &mut current);
+    }
+
+    previous[columns.len()]
 }
 
 pub fn needleman_wunsch(first: &[u8], second: &[u8], scoring: &Scoring) -> Alignment {
@@ -138,6 +167,31 @@ mod tests {
             needleman_wunsch_score(b"AC", b"AC", &scoring),
             2 * i64::from(i32::MAX)
         );
+    }
+
+    // Compara a pontuação de duas linhas com a da matriz completa em ambas as ordens.
+    #[test]
+    fn score_matches_full_matrix() {
+        let sequences: [&[u8]; 5] = [b"", b"A", b"TG", b"ACGTG", b"TTAGCTA"];
+        let scores = [
+            SCORING,
+            Scoring {
+                mismatch_score: -5,
+                ..SCORING
+            },
+        ];
+
+        for scoring in &scores {
+            for first in sequences {
+                for second in sequences {
+                    assert_eq!(
+                        needleman_wunsch_score(first, second, scoring),
+                        needleman_wunsch(first, second, scoring).score,
+                        "pontuação diferente para {first:?} e {second:?} com {scoring:?}"
+                    );
+                }
+            }
+        }
     }
 
     // Confere as colunas retornadas e a lacuna em qualquer uma das entradas.
