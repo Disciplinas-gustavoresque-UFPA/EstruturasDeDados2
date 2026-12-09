@@ -6,11 +6,7 @@ use std::{cmp::max, collections::HashMap};
     PartialOrd, 
     Ord
 )]
-pub enum BM{
-    BadCharRule,
-    GoodSuffixRule
-}
-
+pub struct BMBadCharRule;
 pub struct BMH;
 pub struct BMHS;
 
@@ -40,8 +36,8 @@ pub fn to_str_idx(
     res  
 }
 
-impl BM {
-    fn bad_char_rule_table(pattern: &Vec<char>) -> HashMap<char, i64> {
+impl BMBadCharRule {
+    fn table(pattern: &Vec<char>) -> HashMap<char, i64> {
         let mut table = HashMap::new();
         
         for ch in pattern {
@@ -56,7 +52,7 @@ impl BM {
         table
     }
 
-    fn bad_char_rule_search(
+    pub fn search(
         txt: &str, 
         pattern: &str
     ) -> Vec<usize>{
@@ -70,7 +66,7 @@ impl BM {
         let txt: Vec<char> = txt.chars().collect();
         let pattern: Vec<char> = pattern.chars().collect(); 
 
-        let table = Self::bad_char_rule_table(&pattern);
+        let table = Self::table(&pattern);
         let mut start = 0;
 
         while start + pattern.len() <= txt.len() {
@@ -105,24 +101,6 @@ impl BM {
         to_str_idx(res, &txt)
     }
 
-
-    fn good_suffix_rule_search(
-        txt: &str, 
-        pattern: &str
-    ) -> Vec<usize>{
-        vec![]
-    }
-
-    pub fn search(
-        &self,
-        txt: &str, 
-        pattern: &str
-    ) -> Vec<usize>{
-        match self {
-            Self::BadCharRule => Self::bad_char_rule_search(txt, pattern),
-            Self::GoodSuffixRule => Self::good_suffix_rule_search(txt, pattern)
-        }
-    }
 }
 
 impl BMH{
@@ -279,7 +257,7 @@ mod tests {
     use super::*;
 
     fn buscar_bm_ocorrencia(txt: &str, pattern: &str) -> Vec<usize> {
-        BM::BadCharRule.search(txt, pattern)
+        BMBadCharRule::search(txt, pattern)
     }
 
     fn caso_exemplo_base(busca: fn(&str, &str) -> Vec<usize>) {
