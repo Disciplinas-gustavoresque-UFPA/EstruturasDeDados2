@@ -1,7 +1,10 @@
+mod find;
 mod max;
 mod min;
-mod find;
+mod quickselect;
 
+pub use find::find;
 pub use max::max;
 pub use min::min;
-pub use find::find;
+pub use quickselect::quickselect;
+pub mod kd_tree;
