@@ -55,10 +55,10 @@ impl<T: Ord + Eq + Clone> AvlNode<T>{
         let mut right = 0;
 
         if let Some(ref lnode) = self.left {
-            left = lnode.get_height();
+            left = lnode.height;
         }
         if let Some(ref rnode) = self.right {
-            right = rnode.get_height();
+            right = rnode.height;
         }
 
         cmp::max(left, right) + 1
