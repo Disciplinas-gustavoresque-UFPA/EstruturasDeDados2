@@ -2,14 +2,18 @@
 //!
 //! (em construção)
 
+mod analysis;
 mod simple;
 mod student_t;
+mod table;
 
+pub use analysis::{Analysis, AnalysisError, AnalysisWarning, VariableResult, regress_on_each};
 pub use simple::{
     Coefficient, CorrelationTest, FittedModel, RegressionError, SimpleRegression,
     simple_linear_regression,
 };
 pub use student_t::{t_critical_value, t_two_sided_p_value};
+pub use table::{DataTable, TableError};
 
 #[cfg(test)]
 pub(crate) mod test_support {
