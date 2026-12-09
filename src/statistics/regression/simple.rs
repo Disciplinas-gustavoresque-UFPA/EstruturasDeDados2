@@ -239,7 +239,7 @@ impl fmt::Display for RegressionError {
 ///
 /// # Contas seguras com números enormes ou minúsculos
 ///
-/// Como na [`correlation`](crate::statistics::correlation), cada lista é
+/// Como na [`correlation()`](crate::statistics::correlation()), cada lista é
 /// dividida pelo seu maior valor absoluto antes de elevar ao quadrado. Assim
 /// as somas não estouram (valores como 10³⁰⁰) nem somem (valores como
 /// 10⁻³⁰⁰). No fim, a divisão é desfeita: a inclinação e os erros-padrão são

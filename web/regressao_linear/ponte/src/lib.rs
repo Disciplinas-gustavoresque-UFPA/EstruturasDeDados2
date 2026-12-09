@@ -206,7 +206,12 @@ fn analise_json(a: &Analysis) -> String {
         if i > 0 {
             json.push(',');
         }
-        write!(json, "{{\"explicativa\":{},", string(&resultado.explanatory)).unwrap();
+        write!(
+            json,
+            "{{\"explicativa\":{},",
+            string(&resultado.explanatory)
+        )
+        .unwrap();
         match &resultado.outcome {
             Err(erro) => write!(
                 json,

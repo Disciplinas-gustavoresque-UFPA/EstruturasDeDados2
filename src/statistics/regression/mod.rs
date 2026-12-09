@@ -1,6 +1,25 @@
 //! # Regressão linear simples
 //!
-//! (em construção)
+//! Responde a perguntas do tipo "quando x aumenta, y tende a aumentar (ou
+//! diminuir) junto?". Primeiro testa se a relação linear entre x e y é forte
+//! o bastante para não ser acaso (teste da correlação, com o p-valor da t de
+//! Student); se for, ajusta a reta `ŷ = β̂₀ + β̂₁·x` pelo método dos mínimos
+//! quadrados.
+//!
+//! Com uma tabela de várias colunas, a variável resposta (y) é cruzada com
+//! cada outra coluna, uma de cada vez ([`regress_on_each`]).
+//!
+//! | Arquivo | O que tem |
+//! |---|---|
+//! | `student_t.rs` | o p-valor e o valor crítico da t de Student, calculados à mão |
+//! | `simple.rs` | a regressão de um par (x, y): teste, reta, erros-padrão e intervalos |
+//! | `table.rs` | a tabela de dados (o "data frame"), lida de um texto de planilha |
+//! | `analysis.rs` | a resposta contra cada outra coluna, com os avisos |
+//! | `plot.rs` | os gráficos de dispersão e de resíduos em SVG |
+//!
+//! O guia completo, com um exemplo feito à mão, a lista das situações
+//! especiais e a página no navegador, está em
+//! `docs/estatistica/regressao_linear_simples.md`.
 
 mod analysis;
 mod plot;
