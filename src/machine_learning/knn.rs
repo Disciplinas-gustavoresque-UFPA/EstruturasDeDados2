@@ -1,6 +1,6 @@
-use std::fmt;
+use std::{cmp::Ordering, fmt};
 
-/// Erro na preparação de um classificador k-NN.
+/// Erro na criação ou na consulta de um classificador k-NN.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum KnnError {
     EmptyTrainingSet,
@@ -49,7 +49,6 @@ pub struct KnnClassifier {
 }
 
 impl KnnClassifier {
-
     pub fn new(samples: Vec<(Vec<f64>, bool)>, k: usize) -> Result<Self, KnnError> {
         let (first_features, _) = samples.first().ok_or(KnnError::EmptyTrainingSet)?;
         let dimensions = first_features.len();
@@ -114,6 +113,30 @@ impl KnnClassifier {
             .collect())
     }
 
+    /// Classifica a consulta pela maioria dos votos dos `k` vizinhos mais próximos.
+    ///
+    /// Em caso de empate, retorna a classe do primeiro vizinho na ordem de distância.
+    /// Vizinhos com a mesma distância mantêm a ordem dos exemplos de treino.
+    ///
+    /// # Erros
+    ///
+    /// Propaga os erros da seleção de vizinhos, como dimensão incompatível,
+    /// atributos não finitos e distância fora do intervalo de `f64`.
+    pub fn predict(&self, query: &[f64]) -> Result<bool, KnnError> {
+        let neighbors = self.nearest_neighbors(query)?;
+        let positive_votes = neighbors
+            .iter()
+            .filter(|&&index| self.samples[index].1)
+            .count();
+        let negative_votes = neighbors.len() - positive_votes;
+
+        Ok(match positive_votes.cmp(&negative_votes) {
+            Ordering::Greater => true,
+            Ordering::Less => false,
+            Ordering::Equal => self.samples[neighbors[0]].1,
+        })
+    }
+
     /// Devolve os exemplos e rótulos na ordem em que foram recebidos.
     pub fn training_data(&self) -> &[(Vec<f64>, bool)] {
         &self.samples
@@ -128,16 +151,6 @@ impl KnnClassifier {
 #[cfg(test)]
 mod tests {
     use super::{KnnClassifier, KnnError};
-
-    // Confere que o classificador mantém os exemplos e aceita k igual ao total.
-    #[test]
-    fn stores_labeled_samples_in_order() {
-        let samples = vec![(vec![1.0, 2.0], false), (vec![3.0, 4.0], true)];
-        let classifier = KnnClassifier::new(samples.clone(), 2).unwrap();
-
-        assert_eq!(classifier.training_data(), samples);
-        assert_eq!(classifier.k(), 2);
-    }
 
     // Confere a rejeição de um conjunto vazio e de exemplos sem atributos.
     #[test]
@@ -209,30 +222,61 @@ mod tests {
         assert_eq!(classifier.nearest_neighbors(&[0.0]).unwrap(), [2, 0]);
     }
 
-    // Confere a validação da dimensão e dos atributos da consulta.
+    // Confere erros de dimensão, atributos não finitos e distância infinita.
     #[test]
     fn rejects_invalid_queries() {
         let classifier = KnnClassifier::new(vec![(vec![1.0, 2.0], true)], 1).unwrap();
-        assert_eq!(
-            classifier.nearest_neighbors(&[1.0]),
-            Err(KnnError::DimensionMismatch {
-                expected: 2,
-                actual: 1
-            })
-        );
-        assert_eq!(
-            classifier.nearest_neighbors(&[f64::NAN, 2.0]),
-            Err(KnnError::NonFiniteFeature)
-        );
+        let cases: [(&[f64], KnnError); 3] = [
+            (
+                &[1.0],
+                KnnError::DimensionMismatch {
+                    expected: 2,
+                    actual: 1,
+                },
+            ),
+            (&[f64::NAN, 2.0], KnnError::NonFiniteFeature),
+            (&[f64::MAX, 2.0], KnnError::NonFiniteDistance),
+        ];
+
+        for (query, error) in cases {
+            assert_eq!(classifier.nearest_neighbors(query), Err(error.clone()));
+            assert_eq!(classifier.predict(query), Err(error));
+        }
     }
 
-    // Confere o erro quando entradas finitas produzem uma distância infinita.
+    // Confere que apenas os k vizinhos mais próximos votam.
     #[test]
-    fn rejects_a_distance_that_overflows() {
-        let classifier = KnnClassifier::new(vec![(vec![0.0], true)], 1).unwrap();
-        assert_eq!(
-            classifier.nearest_neighbors(&[f64::MAX]),
-            Err(KnnError::NonFiniteDistance)
-        );
+    fn predicts_the_majority_of_the_selected_neighbors() {
+        let samples = vec![
+            (vec![0.0], true),
+            (vec![1.0], false),
+            (vec![2.0], false),
+            (vec![3.0], true),
+        ];
+        let classifier = KnnClassifier::new(samples, 3).unwrap();
+
+        assert!(!classifier.predict(&[0.0]).unwrap());
+    }
+
+    // Confere o armazenamento dos exemplos e o voto com k igual ao total.
+    #[test]
+    fn predicts_with_all_training_samples() {
+        let samples = vec![(vec![0.0], false), (vec![1.0], true), (vec![-2.0], true)];
+        let classifier = KnnClassifier::new(samples.clone(), 3).unwrap();
+
+        assert_eq!(classifier.training_data(), samples);
+        assert_eq!(classifier.k(), 3);
+        assert!(classifier.predict(&[0.0]).unwrap());
+    }
+
+    // Confere o desempate pelo vizinho mais próximo e, à mesma distância, pela ordem de treino.
+    #[test]
+    fn breaks_vote_ties_by_distance_then_training_order() {
+        let samples = vec![(vec![4.0], true), (vec![0.0], false)];
+        let classifier = KnnClassifier::new(samples, 2).unwrap();
+
+        assert!(!classifier.predict(&[0.0]).unwrap());
+        assert!(classifier.predict(&[5.0]).unwrap());
+        assert!(classifier.predict(&[2.0]).unwrap());
     }
 }
