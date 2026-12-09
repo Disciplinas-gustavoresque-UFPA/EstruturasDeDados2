@@ -16,7 +16,7 @@ Esta pasta tem a regressão linear simples do projeto: um teste de correlação 
 | `plot.rs` | `scatter_plot_svg` e `residual_plot_svg`: os gráficos em SVG |
 | `*_tests.rs` | os testes de cada arquivo |
 
-Ela reaproveita `mean` e `correlation`, do módulo de estatística descritiva (`src/statistics/`).
+Ela reaproveita `mean` e `correlation`, do módulo de estatística descritiva (`src/statistics/`). A lista completa do que vem de outras partes do projeto está na seção "Código reaproveitado" do guia.
 
 ## Como rodar
 

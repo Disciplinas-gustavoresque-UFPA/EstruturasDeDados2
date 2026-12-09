@@ -2,7 +2,7 @@
 
 Este guia explica a regressão linear simples do projeto: o que ela responde, como cada número é calculado (com um exemplo feito à mão), como usar o código e a página no navegador, e o que acontece nas situações estranhas. Não é preciso saber estatística para acompanhar.
 
-O código está em `src/statistics/regression/`. Ele reaproveita a média e a correlação do módulo de estatística descritiva (`src/statistics/`).
+O código está em `src/statistics/regression/`. Ele reaproveita a média e a correlação do módulo de estatística descritiva (`src/statistics/`); a seção "Código reaproveitado" lista tudo o que vem de outras partes do projeto.
 
 ## Para que serve
 
@@ -235,7 +235,7 @@ cd web/regressao_linear
 python3 gerar_pagina.py
 ```
 
-O script compila a ponte (`ponte/src/lib.rs`) e gera `regressao_linear.html`, que abre com dois cliques. A página:
+O script compila a ponte (`ponte/src/lib.rs`) e gera `regressao_linear.html`, que abre com dois cliques. Esse arquivo é gerado (leva o WebAssembly embutido) e, por isso, não fica no repositório: quem quiser ver a página roda o script. A página:
 
 1. recebe a tabela (colada ou de um exemplo, como as notas fictícias e o quarteto de Anscombe);
 2. deixa escolher a resposta e o α;
@@ -349,6 +349,19 @@ Esta versão faz de propósito o mínimo necessário para o teste e a reta. **N�
 - **multicolinearidade** e **regressão múltipla**: cada explicativa é olhada sozinha.
 
 O **quarteto de Anscombe**, que está nos exemplos da página, mostra por que isso importa. São quatro conjuntos com a mesma correlação (0,816), a mesma reta (ŷ ≈ 3 + 0,5x) e o mesmo p-valor, mas com formas completamente diferentes no gráfico. Os números sozinhos não bastam: é preciso olhar os gráficos e, numa próxima versão, analisar os resíduos.
+
+## Código reaproveitado
+
+| De onde | O quê | Como é usado |
+|---|---|---|
+| Estatística descritiva, `src/statistics/` (PR #53) | `mean` e `correlation` | a regressão chama as duas diretamente: a média de x e de y, e o r |
+| Ordenação, `src/sorting/merge_sort.rs` (emanumc, PR #5) | `merge_sort` | usado pelo módulo de estatística (mediana e quantis); a regressão não o chama, mas ele entra na compilação da página, porque a ponte inclui o módulo de estatística inteiro |
+| Busca, `src/searching/min.rs` (emanumc, PR #5) e `src/searching/quickselect.rs` (PR #53) | `min` e `quickselect` | o mesmo caso do `merge_sort` |
+
+Ideias aproveitadas, sem copiar código:
+
+- **Gráficos em SVG montados como texto, só com a biblioteca padrão:** a mesma técnica dos gráficos do benchmark de busca em texto do PR #115 (artoriuos). As funções de lá são próprias para aquele benchmark, então os gráficos daqui foram escritos do zero.
+- **A organização deste guia:** o exemplo resolvido numa tabela e a tabela de custos seguem o guia de contagem de inversões (PR #119, henriquemascarenhas7); a parte de como usar e como rodar segue o guia do Rabin–Karp (PR #110, Motaromc); testes, limitações e referências seguem os guias de criptografia em `docs/criptografia/` (tiagoguerreirodev).
 
 ## Referências
 
