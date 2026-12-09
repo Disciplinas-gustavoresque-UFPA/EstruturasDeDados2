@@ -8,6 +8,7 @@ pub enum KnnError {
     InvalidK { k: usize, sample_count: usize },
     DimensionMismatch { expected: usize, actual: usize },
     NonFiniteFeature,
+    NonFiniteDistance,
 }
 
 impl fmt::Display for KnnError {
@@ -30,6 +31,10 @@ impl fmt::Display for KnnError {
                 )
             }
             Self::NonFiniteFeature => write!(formatter, "todos os atributos precisam ser finitos"),
+            Self::NonFiniteDistance => write!(
+                formatter,
+                "a distância ao quadrado excedeu o intervalo de f64"
+            ),
         }
     }
 }
@@ -44,12 +49,7 @@ pub struct KnnClassifier {
 }
 
 impl KnnClassifier {
-    /// Cria um classificador a partir de pares de atributos numéricos e rótulos.
-    ///
-    /// # Erros
-    ///
-    /// Retorna um erro se o conjunto estiver vazio, se `k` estiver fora do intervalo
-    /// permitido ou se os atributos tiverem dimensões incompatíveis ou valores não finitos.
+
     pub fn new(samples: Vec<(Vec<f64>, bool)>, k: usize) -> Result<Self, KnnError> {
         let (first_features, _) = samples.first().ok_or(KnnError::EmptyTrainingSet)?;
         let dimensions = first_features.len();
@@ -76,6 +76,42 @@ impl KnnClassifier {
         }
 
         Ok(Self { samples, k })
+    }
+
+    pub fn nearest_neighbors(&self, query: &[f64]) -> Result<Vec<usize>, KnnError> {
+        let expected = self.samples[0].0.len();
+        if query.len() != expected {
+            return Err(KnnError::DimensionMismatch {
+                expected,
+                actual: query.len(),
+            });
+        }
+        if query.iter().any(|value| !value.is_finite()) {
+            return Err(KnnError::NonFiniteFeature);
+        }
+
+        let mut distances = Vec::with_capacity(self.samples.len());
+        for (index, (features, _)) in self.samples.iter().enumerate() {
+            let distance: f64 = query
+                .iter()
+                .zip(features)
+                .map(|(a, b)| {
+                    let difference = a - b;
+                    difference * difference
+                })
+                .sum();
+            if !distance.is_finite() {
+                return Err(KnnError::NonFiniteDistance);
+            }
+            distances.push((index, distance));
+        }
+
+        distances.sort_by(|(_, left), (_, right)| left.total_cmp(right));
+        Ok(distances
+            .into_iter()
+            .take(self.k)
+            .map(|(index, _)| index)
+            .collect())
     }
 
     /// Devolve os exemplos e rótulos na ordem em que foram recebidos.
@@ -149,5 +185,54 @@ mod tests {
                 KnnError::NonFiniteFeature
             );
         }
+    }
+
+    // Confere que a busca usa todos os atributos e retorna o exemplo mais próximo.
+    #[test]
+    fn finds_the_nearest_sample() {
+        let samples = vec![
+            (vec![0.0, 4.0], false),
+            (vec![2.0, 2.0], true),
+            (vec![1.0, 3.0], true),
+        ];
+        let classifier = KnnClassifier::new(samples, 1).unwrap();
+
+        assert_eq!(classifier.nearest_neighbors(&[0.0, 0.0]).unwrap(), [1]);
+    }
+
+    // Confere o desempate pela ordem de treino quando o corte de k cai no empate.
+    #[test]
+    fn preserves_training_order_at_a_distance_tie() {
+        let samples = vec![(vec![-2.0], false), (vec![2.0], true), (vec![0.5], true)];
+        let classifier = KnnClassifier::new(samples, 2).unwrap();
+
+        assert_eq!(classifier.nearest_neighbors(&[0.0]).unwrap(), [2, 0]);
+    }
+
+    // Confere a validação da dimensão e dos atributos da consulta.
+    #[test]
+    fn rejects_invalid_queries() {
+        let classifier = KnnClassifier::new(vec![(vec![1.0, 2.0], true)], 1).unwrap();
+        assert_eq!(
+            classifier.nearest_neighbors(&[1.0]),
+            Err(KnnError::DimensionMismatch {
+                expected: 2,
+                actual: 1
+            })
+        );
+        assert_eq!(
+            classifier.nearest_neighbors(&[f64::NAN, 2.0]),
+            Err(KnnError::NonFiniteFeature)
+        );
+    }
+
+    // Confere o erro quando entradas finitas produzem uma distância infinita.
+    #[test]
+    fn rejects_a_distance_that_overflows() {
+        let classifier = KnnClassifier::new(vec![(vec![0.0], true)], 1).unwrap();
+        assert_eq!(
+            classifier.nearest_neighbors(&[f64::MAX]),
+            Err(KnnError::NonFiniteDistance)
+        );
     }
 }
