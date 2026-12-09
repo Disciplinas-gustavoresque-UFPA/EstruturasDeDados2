@@ -30,15 +30,6 @@ impl RadixNode{
             let mut match_all_chars = false;
 
             for idx in 0..child.key.len() {
-                if key_idx >= key.len() {
-                    let mut new_root = RadixNode::new(key.to_vec(), true);
-                    let mut remainder = RadixNode::new(child.key[key_idx..].to_vec(), child.is_final);
-                    remainder.children = child.children.clone();
-                    new_root.children.push(remainder);
-                    let _ = replace(child, new_root);
-                    return;
-                }
-
                 if 
                     child.key[idx] != key[key_idx] 
                 {
@@ -58,10 +49,16 @@ impl RadixNode{
 
                     break;
                 }
-
+                match_all_chars = idx == child.key.len() - 1;
                 key_idx += 1;
-
-                if key_idx >= key.len() {
+                // A palavra inserida já está dentro da árvore
+                if match_all_chars && key_idx == key.len() {
+                    // O nó pode existir dentro da árvore, mas não ser um nó final.
+                    // Para isso, então, deve-se promovê-lo.
+                    if !child.is_final {child.is_final = true;}
+                    return;
+                }    
+                else if key_idx == key.len() {
                     let mut new_root = RadixNode::new(key.to_vec(), true);
                     let mut remainder = RadixNode::new(child.key[key_idx..].to_vec(), child.is_final);
                     remainder.children = child.children.clone();
@@ -69,12 +66,10 @@ impl RadixNode{
                     let _ = replace(child, new_root);
                     return;
                 }
-
-                match_all_chars = idx == child.key.len() - 1;
+            
             }
 
-            if match_all_chars && key_idx == key.len() {return;}
-            else if match_all_chars {
+            if match_all_chars {
                 child.insert(&key[key_idx..]);
                 return;
             } 
@@ -105,7 +100,7 @@ impl RadixNode{
                 return child.is_final;
             }
             else if match_all_chars {
-                return child.search(&key[key_idx..].to_vec())
+                return child.search(&key[key_idx..])
             }
         }
 
@@ -296,6 +291,43 @@ mod test{
         assert!(tree.search(String::from("árvore")));
         assert!(tree.search(String::from("área")));
         assert!(!tree.search(String::from("ár")));
+    }
+
+    #[test]
+    fn test_insert_exact_existing_internal_node_and_preserve_children() {
+        // Cria o nó interno "roman" (is_final = false) com os filhos "e" e "us"
+        let mut tree = radix_tree!("romane", "romanus");
+        assert!(!tree.search(String::from("roman")));
+
+        // Insere exatamente a chave do nó interno já existente
+        tree.insert(String::from("roman"));
+
+        assert!(
+            tree.search(String::from("roman")),
+            "O nó interno 'roman' deveria passar a ser final após sua inserção"
+        );
+        assert!(
+            tree.search(String::from("romane")),
+            "A palavra descendente 'romane' não pode ser perdida após inserir 'roman'"
+        );
+        assert!(
+            tree.search(String::from("romanus")),
+            "A palavra descendente 'romanus' não pode ser perdida após inserir 'roman'"
+        );
+
+        // Reinsere uma palavra que já é nó pai com filhos existentes
+        let mut tree_dup = radix_tree!("car", "cart", "care");
+        tree_dup.insert(String::from("car"));
+
+        assert!(tree_dup.search(String::from("car")));
+        assert!(
+            tree_dup.search(String::from("cart")),
+            "Reinserir 'car' não pode invalidar o filho 'cart'"
+        );
+        assert!(
+            tree_dup.search(String::from("care")),
+            "Reinserir 'car' não pode invalidar o filho 'care'"
+        );
     }
 }
 
