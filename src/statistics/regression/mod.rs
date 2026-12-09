@@ -3,11 +3,13 @@
 //! (em construção)
 
 mod analysis;
+mod plot;
 mod simple;
 mod student_t;
 mod table;
 
 pub use analysis::{Analysis, AnalysisError, AnalysisWarning, VariableResult, regress_on_each};
+pub use plot::{MAX_POINTS, PlotLabels, residual_plot_svg, scatter_plot_svg};
 pub use simple::{
     Coefficient, CorrelationTest, FittedModel, RegressionError, SimpleRegression,
     simple_linear_regression,
