@@ -2,16 +2,42 @@ use super::{Alignment, Scoring};
 use std::ops::Range;
 
 /// Alinhamento local e intervalos de bytes nas duas sequências originais.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LocalAlignment {
-    /// Pontuação e colunas alinhadas. `None` representa uma lacuna.
+    /// Pontuação e colunas alinhadas. none representa uma lacuna.
     pub alignment: Alignment,
     pub first_range: Range<usize>,
     pub second_range: Range<usize>,
 }
 
 pub fn smith_waterman_score(first: &[u8], second: &[u8], scoring: &Scoring) -> i64 {
-    let (matrix, (row, column)) = score_matrix(first, second, scoring);
-    matrix[row][column]
+    // A pontuação é simétrica, então a menor sequência pode ficar nas colunas.
+    let (rows, columns) = if first.len() >= second.len() {
+        (first, second)
+    } else {
+        (second, first)
+    };
+    let gap = i64::from(scoring.gap_score);
+    let mut previous = vec![0; columns.len() + 1];
+    let mut current = vec![0; columns.len() + 1];
+    let mut best_score = 0;
+
+    // A coluna zero permanece zerada nas duas linhas.
+    for &row_symbol in rows {
+        for (index, &column_symbol) in columns.iter().enumerate() {
+            let column = index + 1;
+            let diagonal =
+                previous[column - 1] + substitution_score(row_symbol, column_symbol, scoring);
+            let above = previous[column] + gap;
+            let left = current[column - 1] + gap;
+            let score = diagonal.max(above).max(left).max(0);
+            current[column] = score;
+            best_score = best_score.max(score);
+        }
+        std::mem::swap(&mut previous, &mut current);
+    }
+
+    best_score
 }
 
 pub fn smith_waterman(first: &[u8], second: &[u8], scoring: &Scoring) -> LocalAlignment {
@@ -129,6 +155,35 @@ mod tests {
         assert_eq!(smith_waterman_score(b"", b"ACG", &SCORING), 0);
         assert_eq!(smith_waterman_score(b"ACG", b"", &SCORING), 0);
         assert_eq!(smith_waterman_score(b"", b"", &SCORING), 0);
+    }
+
+    // Compara a pontuação de duas linhas com a da matriz completa em ambas as ordens.
+    #[test]
+    fn score_matches_full_matrix() {
+        let sequences: [&[u8]; 7] = [b"", b"A", b"CCC", b"TACG", b"GACGT", b"AACGG", b"AAGG"];
+        let scores = [
+            SCORING,
+            Scoring {
+                gap_score: 0,
+                ..SCORING
+            },
+            Scoring {
+                gap_score: 1,
+                ..SCORING
+            },
+        ];
+
+        for scoring in &scores {
+            for first in sequences {
+                for second in sequences {
+                    assert_eq!(
+                        smith_waterman_score(first, second, scoring),
+                        smith_waterman(first, second, scoring).alignment.score,
+                        "pontuação diferente para {first:?} e {second:?} com {scoring:?}"
+                    );
+                }
+            }
+        }
     }
 
     // Confere que o empate preserva a primeira posição de pontuação máxima.
