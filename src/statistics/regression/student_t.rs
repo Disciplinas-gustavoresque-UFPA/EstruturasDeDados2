@@ -84,15 +84,34 @@ use std::f64::consts::PI;
 /// - `t` infinito → p-valor 0.
 /// - `t` negativo → o mesmo p-valor de `−t` (a curva é simétrica).
 /// - `t` = `NaN` ou gl = 0 → `None` (não existe resposta).
-/// - p-valores menores que uns 10⁻¹⁵ são só ruído de arredondamento (podem
-///   até aparecer como 0): o `f64` guarda uns 16 dígitos, e `1 − A` com A
-///   quase igual a 1 perde os últimos. Para decidir um teste com α = 0,05,
-///   isso não faz diferença: leia como "p-valor praticamente zero".
+///
+/// # P-valores muito pequenos (a "cauda")
+///
+/// A conta `1 − A` tem um defeito: quando A é quase 1, o `f64` (uns 16 dígitos)
+/// perde os dígitos de `1 − A`. Por exemplo, para t = 12 e gl = 1000, a conta
+/// daria 0 ou ruído, e o p-valor certo é 4,3 × 10⁻³¹.
+///
+/// Por isso, quando `1 − A` dá menos de 0,001, o código troca de caminho. A
+/// soma entre colchetes, se continuasse para sempre, daria exatamente 1 ÷ sen θ
+/// (gl par) ou o ângulo complementar (gl ímpar). Então o que `1 − A` quer
+/// calcular é **a parte da soma que foi cortada**: as parcelas que vêm depois
+/// da última. Somar essas parcelas, que são todas positivas, não subtrai
+/// nada, e nenhum dígito se perde:
+///
+/// ```text
+/// gl par:          p = sen θ·[ parcelas que faltam ]
+/// gl ímpar ≥ 3:    p = (2/π)·sen θ·cos θ·[ parcelas que faltam ]
+/// gl = 1:          p = (2/π)·arco-tangente(√1 ÷ t)
+/// ```
+///
+/// As parcelas diminuem rápido quando t é grande, e o mesmo atalho de cima
+/// decide quando parar. Se o p-valor verdadeiro é menor que o menor número
+/// que o `f64` guarda (uns 10⁻³⁰⁸), a resposta é 0.
 ///
 /// # Complexidade
 ///
-/// - Tempo: O(gl) no pior caso (uma parcela por vez, até gl/2 parcelas);
-///   em geral bem menos, por causa do atalho.
+/// - Tempo: O(gl) no pior caso (uma parcela por vez, até gl/2 parcelas; na
+///   cauda, mais algumas parcelas até o atalho parar); em geral bem menos.
 /// - Espaço: O(1).
 pub fn t_two_sided_p_value(t: f64, degrees_of_freedom: u64) -> Option<f64> {
     if t.is_nan() || degrees_of_freedom == 0 {
@@ -140,7 +159,85 @@ pub fn t_two_sided_p_value(t: f64, degrees_of_freedom: u64) -> Option<f64> {
 
     // O arredondamento pode deixar A um tiquinho acima de 1; o p-valor nunca
     // é negativo.
-    Some((1.0 - middle_area).clamp(0.0, 1.0))
+    let direct = (1.0 - middle_area).clamp(0.0, 1.0);
+    if direct >= TAIL_THRESHOLD {
+        return Some(direct);
+    }
+    // P-valor pequeno: "1 − A" perderia dígitos. Soma-se direto a cauda.
+    Some(far_tail_p_value(
+        t,
+        degrees_of_freedom,
+        sin_squared,
+        cos_squared,
+    ))
+}
+
+/// A partir de que p-valor (calculado como "1 − A") o código passa a somar a
+/// cauda direto. "1 − A" erra uns 10⁻¹³ em valor absoluto (medido até gl =
+/// 100 000); com p-valor de 0,001 ou mais, isso dá erro relativo de uns 10⁻¹⁰.
+/// Abaixo disso, a cauda é mais exata e custa só um pouco mais.
+const TAIL_THRESHOLD: f64 = 1e-3;
+
+/// O p-valor somando direto as parcelas que a soma finita deixou de fora (veja
+/// "P-valores muito pequenos" em [`t_two_sided_p_value`]). Vale para qualquer
+/// `t > 0` e qualquer gl, mas só compensa quando o p-valor é pequeno.
+fn far_tail_p_value(t: f64, degrees_of_freedom: u64, sin_squared: f64, cos_squared: f64) -> f64 {
+    if degrees_of_freedom == 1 {
+        // gl = 1: p = (2/π)·arco-tangente(1 ÷ t), sem subtração nenhuma.
+        return 2.0 / PI * 1.0_f64.atan2(t);
+    }
+    let even = degrees_of_freedom.is_multiple_of(2);
+    // Quantas parcelas a soma finita já usou (contando o 1 do começo).
+    let used = if even {
+        degrees_of_freedom / 2
+    } else {
+        (degrees_of_freedom - 1) / 2
+    };
+    let ratio = |k: u64| {
+        if even {
+            (2 * k - 1) as f64 / (2 * k) as f64
+        } else {
+            (2 * k) as f64 / (2 * k + 1) as f64
+        }
+    };
+
+    // A primeira parcela que faltou é a de número `used`. Ela pode ser
+    // minúscula (10⁻²⁰⁰ ou menos): para não "zerar" no meio da conta, a parcela
+    // é multiplicada por 10¹⁵⁰ sempre que fica abaixo de 10⁻¹⁵⁰, e o número de
+    // vezes é guardado em `rescales` para desfazer no fim.
+    const BIG: f64 = 1e150;
+    const SMALL: f64 = 1e-150;
+    let mut term = 1.0;
+    let mut rescales = 0;
+    for k in 1..=used {
+        term *= ratio(k) * cos_squared;
+        if term < SMALL {
+            term *= BIG;
+            rescales += 1;
+        }
+    }
+
+    // Somar as parcelas seguintes. Depois de uma parcela `term`, tudo o que
+    // falta é menor que `term · cos² ÷ (1 − cos²)`; quando isso fica abaixo de
+    // 10⁻¹⁷ da soma, a conta para (mesmo atalho de `finite_series`).
+    let mut sum = 0.0;
+    let mut k = used;
+    loop {
+        sum += term;
+        if term * cos_squared <= 1e-17 * sum * sin_squared {
+            break;
+        }
+        k += 1;
+        term *= ratio(k) * cos_squared;
+    }
+
+    let scale = SMALL.powi(rescales);
+    let sin = sin_squared.sqrt();
+    if even {
+        sin * (sum * scale)
+    } else {
+        2.0 / PI * sin * cos_squared.sqrt() * (sum * scale)
+    }
 }
 
 /// A soma `1 + c·f(1) + c²·f(1)·f(2) + …`, com `terms` parcelas depois do 1.
@@ -312,14 +409,70 @@ mod tests {
             let mut anterior = p(0.0, gl);
             for passo in 1..=200 {
                 let atual = p(passo as f64 * 0.1, gl);
-                // Tolerância de 10⁻¹⁴: abaixo disso o p-valor é só ruído de
-                // arredondamento (veja "Casos especiais" na documentação).
                 assert!(
-                    atual <= anterior + 1e-14,
+                    atual <= anterior,
                     "gl = {gl}: p subiu de {anterior} para {atual}"
                 );
                 anterior = atual;
             }
+        }
+    }
+
+    #[test]
+    fn test_p_value_in_the_far_tail_keeps_its_digits() {
+        // (t, gl, p bilateral): valores muito pequenos, onde calcular "1 − área
+        // do meio" perderia todos os dígitos. Conferidos com uma tabela de referência.
+        let casos = [
+            (10.0, 10, 1.589_553_175_596_41e-6),
+            (20.0, 10, 2.146_062_317_204_246e-9),
+            (50.0, 10, 2.474_310_329_302_688e-13),
+            (30.0, 3, 8.135_280_427_163_967e-5),
+            (100.0, 3, 2.204_521_923_184_911e-6),
+            (8.0, 7, 9.114_921_170_875_36e-5),
+            (40.0, 7, 1.590_217_998_485_037e-9),
+            (15.0, 4, 1.150_870_843_292_216e-4),
+            (60.0, 4, 4.621_068_727_635_135e-7),
+            (12.0, 1000, 4.324_057_386_774_565e-31),
+            (31.6, 1000, 1.561_257_428_822_652e-152),
+            (100_000.0, 5, 1.898_033_447_078_872e-24),
+            (1e8, 6, 6.749_999_999_999_946e-47),
+            (40.0, 98, 1.663_387_720_368_574e-62),
+            (8.0, 1_000_000, 1.245_506_343_320_253e-15),
+            (1000.0, 2, 9.999_985_000_025e-7),
+        ];
+        for (t, gl, esperado) in casos {
+            assert_rel(p(t, gl), esperado, 1e-9);
+        }
+    }
+
+    #[test]
+    fn test_p_value_decreases_strictly_in_the_far_tail() {
+        for gl in [1, 2, 3, 4, 9, 10, 30, 101] {
+            let mut anterior = p(1.0, gl);
+            for passo in 2..=120 {
+                let atual = p(passo as f64, gl);
+                assert!(
+                    atual < anterior || atual == 0.0,
+                    "gl = {gl}, t = {passo}: p foi de {anterior} para {atual}"
+                );
+                anterior = atual;
+            }
+        }
+    }
+
+    #[test]
+    fn test_p_value_that_is_really_below_the_smallest_float_is_zero() {
+        assert_eq!(p(1e300, 1000), 0.0);
+        assert_eq!(p(1e10, 400), 0.0);
+    }
+
+    #[test]
+    fn test_critical_value_for_tiny_alpha() {
+        // O valor crítico de um α minúsculo tem de devolver, ao ser usado de
+        // volta no p-valor, o próprio α.
+        for (alfa, gl) in [(1e-12, 10), (1e-20, 5), (1e-30, 1000), (1e-9, 3)] {
+            let critico = t_critical_value(alfa, gl).expect("deveria haver valor crítico");
+            assert_rel(p(critico, gl), alfa, 1e-6);
         }
     }
 

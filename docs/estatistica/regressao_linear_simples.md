@@ -169,7 +169,7 @@ p-valor = 1 − 0,999357 = 0,000643
 Dois cuidados do código, explicados na documentação de `student_t.rs`:
 
 - **Um atalho seguro:** com muitos graus de liberdade, as parcelas ficam minúsculas. A soma para quando tudo o que falta somar já não muda nenhum dígito do resultado.
-- **O limite da precisão:** p-valores menores que uns 10⁻¹⁵ são só ruído de arredondamento. Leia como "praticamente zero" (a página mostra "< 0,0001").
+- **P-valores muito pequenos:** a conta `1 − A` perderia todos os dígitos quando A é quase 1. Por isso, quando o p-valor é menor que 0,001, o código soma direto as parcelas que a soma finita deixou de fora, todas positivas, sem subtração. O resultado fica exato até os menores números que o computador guarda (conferido contra valores de referência de 10⁻³⁰⁰ até 1, com 1 a 100 000 graus de liberdade). A página mostra "< 0,0001" só para facilitar a leitura.
 
 O **valor crítico** t\* (usado nos intervalos de confiança) é achado "de trás para a frente", por bissecção: o código procura o t cujo p-valor é exatamente α, cortando o intervalo de busca ao meio até não poder mais.
 
@@ -221,7 +221,8 @@ Rust não tem um "data frame" pronto sem pacotes externos, então o módulo traz
 
 - a **primeira linha** tem os nomes; as outras, os valores;
 - o **separador** é descoberto sozinho: tabulação (ao copiar células de uma planilha), ponto e vírgula com **vírgula decimal** (`70,5;1,75`, o padrão brasileiro) ou vírgula com **ponto decimal** (`70.5,1.75`);
-- espaços, aspas em volta dos nomes, linhas em branco e o fim de linha do Windows são ignorados.
+- espaços, aspas em volta dos nomes ou dos valores, linhas em branco e o fim de linha do Windows são ignorados;
+- um campo **entre aspas** pode ter o separador dentro: `"nota, final"` é um nome só, e duas aspas seguidas valem uma aspa. Aspas abertas e nunca fechadas dão erro com o número da linha, e um campo entre aspas não pode ocupar mais de uma linha.
 
 Uma tabela criada sem erro sempre tem nomes únicos, colunas do mesmo tamanho e só números finitos.
 
@@ -267,6 +268,7 @@ A turma sempre pergunta "e se for tudo zero?". Esta é a lista completa do que a
 | valor faltando | Linha 3: falta o valor da coluna "y". |
 | texto no lugar de número | Linha 3: o valor "quatro" não é um número. |
 | `NaN` ou infinito | Linha 3: a coluna tem um valor infinito ou NaN. |
+| aspas abertas e nunca fechadas | Linha 3: há aspas abertas e não fechadas. |
 | resposta inexistente | A variável resposta não está na tabela. |
 | só a coluna da resposta | É preciso pelo menos mais uma coluna. |
 | menos de 3 linhas | A regressão precisa de pelo menos 3 (gl = n − 2). |
@@ -311,13 +313,13 @@ Com n linhas, k colunas explicativas e gl = n − 2:
 
 ## Testes e validação
 
-- **71 testes automáticos** em `src/statistics/regression/`, organizados assim:
+- **81 testes automáticos** em `src/statistics/regression/`, organizados assim:
 
   | Arquivo | Testes | O que conferem |
   |---|---|---|
-  | `student_t.rs` | 10 | p-valores e valores críticos contra uma tabela de referência |
+  | `student_t.rs` | 14 | p-valores (inclusive os minúsculos, até 10⁻¹⁵²) e valores críticos contra uma tabela de referência |
   | `simple_tests.rs` | 22 | o exemplo deste guia, o quarteto de Anscombe e cada erro |
-  | `table_tests.rs` | 16 | cada formato de texto e cada erro de leitura |
+  | `table_tests.rs` | 22 | cada formato de texto (inclusive campos entre aspas) e cada erro de leitura |
   | `analysis_tests.rs` | 14 | a ordem dos resultados, os avisos e uma tabela de 100 mil linhas |
   | `plot_tests.rs` | 9 | um círculo por ponto e os pontos de uma reta perfeita desenhados sobre a reta |
 

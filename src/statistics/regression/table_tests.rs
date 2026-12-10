@@ -210,3 +210,58 @@ fn test_error_messages_point_to_the_place() {
         "{msg}"
     );
 }
+
+#[test]
+fn test_quoted_name_may_contain_the_separator() {
+    // Nome entre aspas com vírgula dentro, num texto separado por vírgula.
+    let t = ler("\"nota, final\",horas\n7,10\n8,12\n");
+    assert_eq!(t.column_names(), vec!["nota, final", "horas"]);
+    assert_eq!(t.column("nota, final"), Some(&[7.0, 8.0][..]));
+    // O mesmo com ponto e vírgula e com tabulação.
+    let t = ler("\"nota; final\";horas\n7,5;10\n8;12\n");
+    assert_eq!(t.column_names(), vec!["nota; final", "horas"]);
+    let t = ler("\"nota\tfinal\"\thoras\n7\t10\n8\t12\n");
+    assert_eq!(t.column_names(), vec!["nota\tfinal", "horas"]);
+}
+
+#[test]
+fn test_separator_inside_quotes_does_not_choose_the_separator() {
+    // O ";" está entre aspas: o separador da tabela continua sendo a vírgula
+    // (e o ponto é o decimal).
+    let t = ler("\"a;b\",c\n1.5,2\n3,4\n");
+    assert_eq!(t.column_names(), vec!["a;b", "c"]);
+    assert_eq!(t.column("a;b"), Some(&[1.5, 3.0][..]));
+}
+
+#[test]
+fn test_doubled_quotes_become_one_quote() {
+    let t = ler("\"altura \"\"m\"\"\",peso\n1.7,70\n1.8,80\n");
+    assert_eq!(t.column_names(), vec!["altura \"m\"", "peso"]);
+}
+
+#[test]
+fn test_quoted_values_are_read_as_numbers() {
+    let t = ler("a,b\n\"7.5\",\"10\"\n8,12\n");
+    assert_eq!(t.column("a"), Some(&[7.5, 8.0][..]));
+    assert_eq!(t.column("b"), Some(&[10.0, 12.0][..]));
+}
+
+#[test]
+fn test_quote_in_the_middle_of_a_name_is_just_a_character() {
+    let t = ler("altura \"m\",peso\n1.7,70\n1.8,80\n");
+    assert_eq!(t.column_names(), vec!["altura \"m\"", "peso"]);
+}
+
+#[test]
+fn test_unclosed_quote_is_an_error_with_the_line() {
+    assert_eq!(
+        erro("\"nota,horas\n7,10\n8,12\n"),
+        TableError::UnclosedQuote { line: 1 }
+    );
+    assert_eq!(
+        erro("a,b\n1,\"2\n3,4\n"),
+        TableError::UnclosedQuote { line: 2 }
+    );
+    let mensagem = erro("a,b\n1,\"2\n").to_string();
+    assert!(mensagem.contains("Linha 2"), "{mensagem}");
+}

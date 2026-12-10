@@ -85,6 +85,11 @@ pub enum TableError {
         /// O nome da coluna.
         column: String,
     },
+    /// Aspas abertas e nunca fechadas.
+    UnclosedQuote {
+        /// O número da linha no texto.
+        line: usize,
+    },
     /// Uma coluna passada por código com tamanho diferente das outras.
     DifferentLength {
         /// O nome da coluna.
@@ -136,6 +141,10 @@ impl fmt::Display for TableError {
                 "Linha {line}: a coluna \"{column}\" tem um valor infinito ou NaN \
                  (\"não é um número\")."
             ),
+            TableError::UnclosedQuote { line } => write!(
+                f,
+                "Linha {line}: há aspas abertas e não fechadas. Feche as aspas ou tire-as."
+            ),
             TableError::DifferentLength {
                 name,
                 expected,
@@ -169,15 +178,18 @@ impl DataTable {
     ///
     ///   Com tabulação ou ponto e vírgula, tanto `1,75` quanto `1.75` são
     ///   aceitos.
-    /// - Espaços em volta dos valores, aspas em volta dos nomes, linhas em
-    ///   branco e o fim de linha do Windows (`\r\n`) são ignorados.
+    /// - Espaços em volta dos valores, aspas em volta dos nomes ou dos valores,
+    ///   linhas em branco e o fim de linha do Windows (`\r\n`) são ignorados.
+    /// - Um campo **entre aspas** pode ter o separador dentro: `"nota, final"`
+    ///   é um nome só. Duas aspas seguidas dentro dele valem uma aspa. Um
+    ///   campo entre aspas não pode ocupar mais de uma linha.
     /// - Números podem ter sinal e notação científica (`-4e2` = −400).
     ///
     /// # O que não é aceito (e vira erro, com o número da linha)
     ///
     /// Valores faltando, textos que não são números, `NaN` e infinito,
     /// linhas com número de valores diferente do número de colunas, nomes
-    /// vazios ou repetidos e uma primeira linha só com números. Também não há
+    /// vazios ou repetidos, aspas abertas e uma primeira linha só com números. Também não há
     /// suporte a separador de milhar (`1.234,5`): escreva `1234,5`.
     ///
     /// # Complexidade
@@ -202,7 +214,8 @@ impl DataTable {
         let header = lines[0].1;
         let separator = detect_separator(header);
         let decimal_comma = separator != ',';
-        let names = split_fields(header, separator);
+        let names = split_fields(header, separator)
+            .ok_or(TableError::UnclosedQuote { line: lines[0].0 })?;
         let mut all_numbers = true;
         for name in &names {
             if parse_number(name, decimal_comma).is_none() {
@@ -229,7 +242,8 @@ impl DataTable {
         // Passo 3: as linhas de valores, conferindo cada valor.
         let mut columns: Vec<Vec<f64>> = vec![Vec::with_capacity(lines.len() - 1); names.len()];
         for &(line_number, line) in &lines[1..] {
-            let fields = split_fields(line, separator);
+            let fields = split_fields(line, separator)
+                .ok_or(TableError::UnclosedQuote { line: line_number })?;
             if fields.len() != names.len() {
                 return Err(TableError::WrongNumberOfValues {
                     line: line_number,
@@ -324,29 +338,84 @@ impl DataTable {
 }
 
 /// Descobre o separador pela linha dos nomes: tabulação, ponto e vírgula ou
-/// vírgula, nessa ordem de preferência.
+/// vírgula, nessa ordem de preferência. O que está **entre aspas** não conta:
+/// em `"nota; final",horas`, o separador é a vírgula.
 fn detect_separator(header: &str) -> char {
-    if header.contains('\t') {
+    let mut has_tab = false;
+    let mut has_semicolon = false;
+    let mut inside_quotes = false;
+    for character in header.chars() {
+        match character {
+            '"' => inside_quotes = !inside_quotes,
+            '\t' if !inside_quotes => has_tab = true,
+            ';' if !inside_quotes => has_semicolon = true,
+            _ => {}
+        }
+    }
+    if has_tab {
         '\t'
-    } else if header.contains(';') {
+    } else if has_semicolon {
         ';'
     } else {
         ','
     }
 }
 
-/// Separa uma linha nos seus campos, tirando espaços e aspas das pontas.
-fn split_fields(line: &str, separator: char) -> Vec<String> {
+/// Separa uma linha nos seus campos, tirando os espaços das pontas.
+///
+/// Segue a regra comum das planilhas (RFC 4180):
+///
+/// - um campo que **começa** com aspas (depois de espaços) vai até as aspas que
+///   o fecham, e o separador dentro dele **não separa**: `"nota, final"` é um
+///   campo só;
+/// - duas aspas seguidas dentro de um campo entre aspas viram uma aspa;
+/// - aspas no meio de um campo sem aspas (`altura "m"`) são só um caractere.
+///
+/// Devolve `None` se as aspas de algum campo ficarem abertas.
+fn split_fields(line: &str, separator: char) -> Option<Vec<String>> {
     let mut fields = Vec::new();
-    for field in line.split(separator) {
-        let field = field.trim();
-        let field = field
-            .strip_prefix('"')
-            .and_then(|inner| inner.strip_suffix('"'))
-            .unwrap_or(field);
-        fields.push(field.trim().to_string());
+    let mut field = String::new();
+    let mut quoted = false; // o campo atual começou com aspas
+    let mut inside_quotes = false; // estamos entre as aspas
+    let mut started = false; // já apareceu algo que não é espaço
+    let mut characters = line.chars().peekable();
+    while let Some(character) = characters.next() {
+        if inside_quotes {
+            if character == '"' {
+                if characters.peek() == Some(&'"') {
+                    field.push('"');
+                    characters.next();
+                } else {
+                    inside_quotes = false;
+                }
+            } else {
+                field.push(character);
+            }
+        } else if character == separator {
+            fields.push(field.trim().to_string());
+            field.clear();
+            quoted = false;
+            started = false;
+        } else if character == '"' && !started {
+            quoted = true;
+            inside_quotes = true;
+            started = true;
+        } else {
+            if !character.is_whitespace() {
+                started = true;
+            }
+            // Depois de fechar as aspas só se esperam espaços; qualquer outra
+            // coisa é mantida como texto.
+            if !(quoted && character.is_whitespace()) {
+                field.push(character);
+            }
+        }
     }
-    fields
+    if inside_quotes {
+        return None;
+    }
+    fields.push(field.trim().to_string());
+    Some(fields)
 }
 
 /// Lê um número escrito como texto. Com vírgula decimal, troca "," por ".".
