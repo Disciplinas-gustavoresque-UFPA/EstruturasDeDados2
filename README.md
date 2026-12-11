@@ -19,7 +19,7 @@ O projeto reúne as contribuições das duas turmas na construção de uma bibli
 
 ## Estado do projeto
 
-O repositório está em fase de organização inicial e ainda não contém implementações nem um arquivo `Cargo.toml`. A estrutura da biblioteca e as orientações de contribuição serão adicionadas ao longo do desenvolvimento.
+O repositório está em desenvolvimento e já contém `Cargo.toml`, implementações e testes de estruturas de dados e algoritmos. O pacote expõe uma biblioteca em `src/lib.rs` e mantém outros módulos em `src/main.rs`; a função principal está vazia. Os testes e exemplos executáveis demonstram as implementações.
 
 ## Preparação do ambiente: instalação do Rust e do Cargo
 
@@ -140,9 +140,15 @@ O Cargo acompanha a atualização do Rust. Consulte a seção sobre gerenciament
 
 ```text
 EstruturasDeDados2/
-├── .gitignore    # Regras para ignorar arquivos gerados e temporários
+├── Cargo.toml    # Configuração do pacote e dependências
+├── Cargo.lock    # Versões das dependências
+├── src/          # Módulos e testes
+├── examples/     # Programas de demonstração e experimentos
+├── benches/      # Benchmarks do pacote
+├── docs/         # Documentação dos algoritmos
+├── .gitignore    # Arquivos gerados e temporários ignorados
 ├── LICENSE       # Licença Apache 2.0
-└── README.md     # Apresentação e orientações do projeto
+└── README.md     # Apresentação e preparação do ambiente
 ```
 
 ## Como obter o projeto
@@ -154,7 +160,23 @@ git clone https://github.com/Disciplinas-gustavoresque-UFPA/EstruturasDeDados2.g
 cd EstruturasDeDados2
 ```
 
-**Neste estágio, ainda não é possível compilar esta biblioteca**, pois o arquivo `Cargo.toml` e os códigos-fonte ainda serão adicionados. O teste com `verificacao_rust` descrito acima pode ser realizado independentemente disso.
+Depois de instalar as ferramentas e clonar o projeto, execute os testes na raiz do repositório:
+
+```text
+cargo test
+cargo test --release
+```
+
+## Busca com Rabin–Karp
+
+A função `searching::rabin_karp` encontra todas as ocorrências de um padrão, incluindo sobreposições, e retorna posições em bytes UTF-8. O hash deslizante seleciona candidatos e a comparação dos bytes confirma os resultados, inclusive quando há colisões de hash.
+
+```text
+cargo run --example rabin_karp -- "banana" "ana"
+cargo run --release --example rabin_karp_bench -- 100000 5
+```
+
+Consulte [a documentação de Rabin–Karp](docs/busca/rabin_karp.md) para conhecer o contrato, a análise de complexidade, os testes e o experimento com saída CSV.
 
 ## Materiais para começar
 
@@ -165,7 +187,6 @@ cd EstruturasDeDados2
 ## Licença
 
 Este projeto está licenciado sob a **Apache License 2.0**. Consulte o arquivo [LICENSE](LICENSE) para mais detalhes.
-
 
 ## 🚀 Contribuição (Pós-Graduação): Charles C. A. Lima
 
