@@ -27,6 +27,8 @@ mod std_dev;
 mod summary;
 mod variance;
 
+pub mod regression;
+
 pub use coefficient_of_variation::coefficient_of_variation;
 pub use correlation::correlation;
 pub use covariance::covariance;
