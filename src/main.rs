@@ -9,5 +9,6 @@ pub mod avl_tree;
 pub mod trie;
 pub mod statistics;
 pub mod trees;
+pub mod graphs;
 
 fn main() {}
