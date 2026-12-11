@@ -1,0 +1,16 @@
+# Ponte entre a biblioteca (Rust) e a página do navegador (WebAssembly).
+# Pacote separado e sem nenhuma dependência externa: inclui só os módulos
+# necessários da biblioteca, por caminho (#[path]).
+[package]
+name = "ponte_regressao"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[profile.release]
+opt-level = 3
+
+# Pacote independente do projeto principal.
+[workspace]

@@ -23,3 +23,5 @@ Ela reaproveita `mean` e `correlation`, do módulo de estatística descritiva (`
 ```text
 cargo test regression
 ```
+
+**A página no navegador:** veja `web/regressao_linear/` e a seção "A página no navegador" do guia.
