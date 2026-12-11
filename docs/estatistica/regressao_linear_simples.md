@@ -1,6 +1,6 @@
 # Regressão linear simples
 
-Este guia explica a regressão linear simples do projeto: o que ela responde, como cada número é calculado (com um exemplo feito à mão), como usar o código e a página no navegador, e o que acontece nas situações estranhas. Não é preciso saber estatística para acompanhar.
+Este guia explica a regressão linear simples do projeto: o que ela responde, como cada número é calculado (com um exemplo feito à mão), como usar o código, e o que acontece nas situações estranhas. Não é preciso saber estatística para acompanhar.
 
 O código está em `src/statistics/regression/`. Ele reaproveita a média e a correlação do módulo de estatística descritiva (`src/statistics/`); a seção "Código reaproveitado" lista tudo o que vem de outras partes do projeto.
 
@@ -226,32 +226,6 @@ Rust não tem um "data frame" pronto sem pacotes externos, então o módulo traz
 
 Uma tabela criada sem erro sempre tem nomes únicos, colunas do mesmo tamanho e só números finitos.
 
-## A página no navegador
-
-A pasta `web/regressao_linear/` tem uma página que roda a análise no navegador. O código Rust é compilado para **WebAssembly**, sem nenhum pacote externo:
-
-```text
-rustup target add wasm32-unknown-unknown    (uma vez só)
-cd web/regressao_linear
-python3 gerar_pagina.py
-```
-
-O script compila a ponte (`ponte/src/lib.rs`) e gera `regressao_linear.html`, que abre com dois cliques. Esse arquivo é gerado (leva o WebAssembly embutido) e, por isso, não fica no repositório: quem quiser ver a página roda o script. A página:
-
-1. recebe a tabela (colada ou de um exemplo, como as notas fictícias e o quarteto de Anscombe);
-2. deixa escolher a resposta e o α;
-3. mostra uma linha por variável explicativa (r, t, p-valor, decisão, reta e R²) e, para a variável escolhida:
-   - o veredito numa frase e uma "régua" que mostra onde o p-valor cai em relação ao α;
-   - a equação, a leitura de cada número em palavras e a tabela dos parâmetros;
-   - um campo para prever y, que avisa quando o x está fora da faixa observada;
-   - os gráficos de dispersão (com a reta) e de resíduos.
-
-O menu "Testar uma situação especial" carrega de uma vez cada caso da seção a seguir.
-
-**Como a ponte funciona:** o navegador só troca números com o WebAssembly. A página escreve os textos (a tabela, o nome da resposta) num espaço de memória que a ponte reserva, chama a função e lê a resposta em formato JSON. Todas as contas são da biblioteca; a página só mostra.
-
-A ponte é um pacote separado porque a biblioteca inteira ainda não compila para o navegador: o `src/utils` usa o pacote `rand`, que precisa de um ajuste para rodar no navegador. A ponte inclui só os módulos de que precisa.
-
 ## Situações especiais
 
 A turma sempre pergunta "e se for tudo zero?". Esta é a lista completa do que acontece.
@@ -331,7 +305,6 @@ Com n linhas, k colunas explicativas e gl = n − 2:
     - **retas exatas:** este código deu r = ±1 e erro-padrão 0, enquanto a referência deu ruído de arredondamento;
     - **n = 3 com reta quase perfeita:** este código acertou o t exato (por exemplo, −8,09·10⁷), e a referência, que calcula t a partir de r, perdeu os dígitos.
   - **Onde o ruído é deste código:** num conjunto com r exatamente 0, ele deu r = 3·10⁻¹⁶. Isso não muda nada: o p-valor fica perto de 1 e não há modelo.
-- **No navegador:** cada situação especial da tabela acima foi aberta no Chrome, assim como as interações (clicar em outra variável, prever, trocar o α, colar texto com vírgula decimal).
 
 Para rodar:
 
@@ -350,14 +323,14 @@ Esta versão faz de propósito o mínimo necessário para o teste e a reta. **N�
 - **comparações múltiplas**: só avisa, sem correção como a de Bonferroni;
 - **multicolinearidade** e **regressão múltipla**: cada explicativa é olhada sozinha.
 
-O **quarteto de Anscombe**, que está nos exemplos da página, mostra por que isso importa. São quatro conjuntos com a mesma correlação (0,816), a mesma reta (ŷ ≈ 3 + 0,5x) e o mesmo p-valor, mas com formas completamente diferentes no gráfico. Os números sozinhos não bastam: é preciso olhar os gráficos e, numa próxima versão, analisar os resíduos.
+O **quarteto de Anscombe** mostra por que isso importa. São quatro conjuntos com a mesma correlação (0,816), a mesma reta (ŷ ≈ 3 + 0,5x) e o mesmo p-valor, mas com formas completamente diferentes no gráfico. Os números sozinhos não bastam: é preciso olhar os gráficos e, numa próxima versão, analisar os resíduos.
 
 ## Código reaproveitado
 
 | De onde | O quê | Como é usado |
 |---|---|---|
 | Estatística descritiva, `src/statistics/` (PR #53) | `mean` e `correlation` | a regressão chama as duas diretamente: a média de x e de y, e o r |
-| Ordenação, `src/sorting/merge_sort.rs` (emanumc, PR #5) | `merge_sort` | usado pelo módulo de estatística (mediana e quantis); a regressão não o chama, mas ele entra na compilação da página, porque a ponte inclui o módulo de estatística inteiro |
+| Ordenação, `src/sorting/merge_sort.rs` (emanumc, PR #5) | `merge_sort` | usado pelo módulo de estatística (mediana e quantis); a regressão não o chama |
 | Busca, `src/searching/min.rs` (emanumc, PR #5) e `src/searching/quickselect.rs` (PR #53) | `min` e `quickselect` | o mesmo caso do `merge_sort` |
 
 Ideias aproveitadas, sem copiar código:
