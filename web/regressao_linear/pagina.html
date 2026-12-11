@@ -1,0 +1,604 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Regressão linear simples</title>
+<style>
+  :root {
+    --papel: #f5f5f7;
+    --superficie: #ffffff;
+    --tinta: #1d1d1f;
+    --tinta-2: #6e6e73;
+    --linha: #d2d2d7;
+    --azul: #0071e3;
+    --azul-claro: #e8f1fc;
+    --vermelho-reta: #ff3b30;
+    --verde: #1e7f3c;
+    --verde-claro: #e6f4ea;
+    --erro: #c4141f;
+    --erro-claro: #fff1f1;
+    --aviso: #8a5a00;
+    --aviso-claro: #fff8e5;
+    --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+    --serifa: ui-serif, "New York", "Iowan Old Style", Georgia, serif;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--papel);
+    color: var(--tinta);
+    font: 17px/1.5 var(--sans);
+    font-variant-numeric: tabular-nums;
+  }
+  main { max-width: 1080px; margin: 0 auto; padding: 56px 24px 80px; }
+  @media (max-width: 640px) { main { padding: 32px 16px 64px; } }
+
+  /* Abertura */
+  .abertura h1 {
+    font-size: clamp(34px, 6vw, 56px);
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    font-weight: 700;
+    margin: 0 0 14px;
+  }
+  .abertura p { margin: 0; max-width: 62ch; color: var(--tinta-2); font-size: 19px; }
+  .formula {
+    font-family: var(--serifa);
+    font-style: italic;
+    font-size: 22px;
+    color: var(--tinta);
+    margin-top: 18px;
+  }
+
+  /* Passos: a numeração existe porque é uma sequência de verdade */
+  .passo { margin-top: 56px; display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 0 20px; }
+  .passo > div { min-width: 0; }
+  .passo > .numero {
+    font-size: 44px; line-height: 1; font-weight: 300; color: #b0b0b5;
+    padding-top: 2px;
+  }
+  .passo h2 { margin: 0 0 6px; font-size: 26px; letter-spacing: -0.01em; }
+  .passo .guia { margin: 0 0 18px; color: var(--tinta-2); max-width: 70ch; }
+  @media (max-width: 640px) {
+    .passo { grid-template-columns: minmax(0, 1fr); }
+    .passo > .numero { font-size: 32px; margin-bottom: 6px; }
+  }
+
+  /* Dados */
+  .exemplos { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+  button, select, input, textarea { font: inherit; color: inherit; }
+  .chip {
+    border: 1px solid var(--linha); background: var(--superficie);
+    border-radius: 999px; padding: 6px 14px; font-size: 15px; cursor: pointer;
+  }
+  .chip:hover { border-color: var(--azul); }
+  .chip[aria-pressed="true"] { background: var(--azul-claro); border-color: var(--azul); color: #00468c; }
+  select.chip { padding-right: 30px; }
+  textarea {
+    width: 100%; min-height: 220px; resize: vertical;
+    font: 14px/1.55 var(--mono);
+    background: var(--superficie); border: 1px solid var(--linha); border-radius: 12px;
+    padding: 14px 16px;
+  }
+  .leitura { margin-top: 8px; font-size: 15px; color: var(--tinta-2); min-height: 1.5em; }
+  .leitura.ruim { color: var(--erro); }
+
+  /* Análise */
+  .controles { display: flex; flex-wrap: wrap; gap: 20px 28px; align-items: flex-end; }
+  .campo label { display: block; font-size: 15px; color: var(--tinta-2); margin-bottom: 6px; }
+  .campo select, .campo input {
+    background: var(--superficie); border: 1px solid var(--linha); border-radius: 10px;
+    padding: 9px 12px; min-width: 220px;
+  }
+  .campo input { min-width: 0; width: 110px; }
+  .acao {
+    background: var(--azul); color: #fff; border: 0; border-radius: 999px;
+    padding: 11px 26px; font-weight: 600; cursor: pointer;
+  }
+  .acao:hover { background: #0062c4; }
+  :focus-visible { outline: 3px solid #7fb5f2; outline-offset: 2px; }
+
+  /* Resultado */
+  .vazio { color: var(--tinta-2); }
+  .falha {
+    background: var(--erro-claro); border-left: 4px solid var(--erro);
+    padding: 16px 20px; border-radius: 4px 12px 12px 4px;
+  }
+  .falha strong { display: block; color: var(--erro); font-size: 19px; margin-bottom: 4px; }
+  .falha p { margin: 0; }
+  .falha .dica { margin-top: 8px; color: var(--tinta-2); }
+  .avisos { list-style: none; padding: 0; margin: 0 0 24px; }
+  .avisos li {
+    background: var(--aviso-claro); color: #5c3c00; padding: 10px 14px;
+    border-radius: 10px; margin-bottom: 8px; font-size: 15px;
+  }
+  .tabela-rolagem { overflow-x: auto; background: var(--superficie); border-radius: 14px; border: 1px solid var(--linha); }
+  table { border-collapse: collapse; width: 100%; font-size: 15px; }
+  th, td { text-align: left; padding: 11px 14px; border-bottom: 1px solid #ececf0; white-space: nowrap; }
+  th { font-weight: 600; color: var(--tinta-2); font-size: 13px; }
+  td.num, th.num { text-align: right; }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover { background: #fafafc; }
+  tbody tr[aria-selected="true"] { background: var(--azul-claro); }
+  tbody tr:last-child td { border-bottom: 0; }
+  .marca { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 8px; vertical-align: 1px; }
+  .marca.sim { background: var(--verde); }
+  .marca.nao { background: #b0b0b5; }
+  .marca.erro { background: var(--erro); }
+  .eq-curta { font-family: var(--serifa); font-style: italic; }
+
+  /* Detalhe da variável escolhida */
+  .detalhe { margin-top: 40px; }
+  .veredito { font-size: clamp(24px, 3.4vw, 34px); line-height: 1.2; letter-spacing: -0.01em; font-weight: 650; margin: 0 0 10px; max-width: 30ch; }
+  .veredito.sim { color: var(--verde); }
+  .veredito.nao { color: var(--tinta); }
+  .explicacao { margin: 0 0 18px; color: var(--tinta-2); max-width: 70ch; }
+  .regua { width: 100%; max-width: 760px; height: auto; display: block; margin: 4px 0 30px; }
+  .equacao {
+    font-family: var(--serifa); font-size: clamp(26px, 4vw, 40px); font-style: italic;
+    margin: 6px 0 4px; overflow-wrap: anywhere;
+  }
+  .equacao-nota { color: var(--tinta-2); font-size: 15px; margin: 0 0 22px; }
+  .leituras { margin: 0 0 26px; padding-left: 20px; max-width: 72ch; }
+  .leituras li { margin-bottom: 6px; }
+  .coef { max-width: 820px; margin-bottom: 26px; }
+  .prever { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 34px; font-size: 16px; }
+  .prever input { width: 120px; background: var(--superficie); border: 1px solid var(--linha); border-radius: 10px; padding: 7px 10px; }
+  .prever .saida { font-weight: 600; }
+  .prever .cuidado { color: var(--aviso); font-size: 14px; flex-basis: 100%; }
+  .graficos { display: grid; grid-template-columns: 1fr; gap: 22px; max-width: 760px; }
+  .graficos figure { margin: 0; background: var(--superficie); border: 1px solid var(--linha); border-radius: 14px; padding: 6px; }
+  .graficos svg { width: 100%; height: auto; display: block; }
+  .graficos figcaption { font-size: 14px; color: var(--tinta-2); padding: 4px 10px 8px; }
+  details.limites { margin-top: 40px; max-width: 72ch; color: var(--tinta-2); }
+  details.limites summary { cursor: pointer; color: var(--tinta); font-weight: 600; }
+  footer { margin-top: 64px; font-size: 14px; color: var(--tinta-2); }
+  @media (prefers-reduced-motion: no-preference) {
+    .detalhe.novo { animation: surgir 240ms ease-out; }
+    @keyframes surgir { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header class="abertura">
+    <h1>Regressão linear simples</h1>
+    <p>Escolha a variável resposta. Cada outra coluna é testada sozinha contra ela; quando o teste mostra relação, a reta é ajustada. As contas rodam em Rust, compilado para WebAssembly, aqui no seu navegador.</p>
+    <div class="formula" aria-label="y igual a beta zero mais beta um vezes x mais erro">y = β₀ + β₁·x + erro</div>
+  </header>
+
+  <section class="passo" aria-labelledby="t-dados">
+    <div class="numero" aria-hidden="true">1</div>
+    <div>
+      <h2 id="t-dados">Dados</h2>
+      <p class="guia">Cole uma tabela (a primeira linha com os nomes das colunas) ou escolha um exemplo. Vale copiar células de uma planilha, separar por vírgula ou por ponto e vírgula com vírgula decimal.</p>
+      <div class="exemplos" role="group" aria-label="Exemplos">
+        <button class="chip" data-exemplo="notas">Notas de uma turma (fictício)</button>
+        <button class="chip" data-exemplo="anscombe-1">Anscombe I</button>
+        <button class="chip" data-exemplo="anscombe-2">Anscombe II</button>
+        <button class="chip" data-exemplo="anscombe-3">Anscombe III</button>
+        <button class="chip" data-exemplo="anscombe-4">Anscombe IV</button>
+        <select class="chip" id="especiais" aria-label="Testar uma situação especial">
+          <option value="">Testar uma situação especial…</option>
+        </select>
+      </div>
+      <textarea id="texto" spellcheck="false" aria-describedby="leitura" placeholder="peso;altura&#10;70,5;1,75&#10;82;1,80&#10;…"></textarea>
+      <div id="leitura" class="leitura" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <section class="passo" aria-labelledby="t-analise">
+    <div class="numero" aria-hidden="true">2</div>
+    <div>
+      <h2 id="t-analise">Análise</h2>
+      <p class="guia">A variável resposta (y) é a que você quer explicar. O nível de significância α é o risco aceito de ver uma relação que não existe; 0,05 é o usual.</p>
+      <div class="controles">
+        <div class="campo">
+          <label for="resposta">Variável resposta (y)</label>
+          <select id="resposta"></select>
+        </div>
+        <div class="campo">
+          <label for="alfa">Nível de significância α</label>
+          <input id="alfa" value="0,05" inputmode="decimal">
+        </div>
+        <button class="acao" id="analisar">Analisar</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="passo" aria-labelledby="t-resultado">
+    <div class="numero" aria-hidden="true">3</div>
+    <div id="resultado" aria-live="polite">
+      <h2 id="t-resultado">Resultado</h2>
+      <p class="vazio">Os resultados aparecem aqui depois de clicar em Analisar.</p>
+    </div>
+  </section>
+
+  <details class="limites">
+    <summary>O que esta versão não verifica</summary>
+    <p>Os pressupostos da regressão (erros com distribuição normal, variância constante e observações independentes), a análise formal dos resíduos, a multicolinearidade e a regressão múltipla ficam para versões futuras. O gráfico de resíduos está aqui só para olhar. Com várias colunas, cada uma é testada separadamente ao nível α, sem correção para comparações múltiplas.</p>
+  </details>
+
+  <footer>Módulo <code>statistics::regression</code> do projeto EstruturasDeDados2 (UFPA). Nenhum dado sai do seu computador.</footer>
+</main>
+
+<script>
+"use strict";
+// ---------------------------------------------------------------------------
+// 1. O WebAssembly (o código Rust compilado), embutido em base64 pelo
+//    gerar_pagina.py. Abrir a página por arquivo (file://) não permite
+//    baixar o .wasm separado; por isso ele vai dentro da própria página.
+// ---------------------------------------------------------------------------
+const WASM_BASE64 = "%WASM_BASE64%";
+let rust = null;
+
+async function carregarRust() {
+  const bytes = Uint8Array.from(atob(WASM_BASE64), c => c.charCodeAt(0));
+  const { instance } = await WebAssembly.instantiate(bytes, {});
+  rust = instance.exports;
+}
+
+// Escreve vários textos na memória do Rust e devolve [início, tamanho] de cada um.
+function escrever(textos) {
+  const enc = new TextEncoder();
+  const partes = textos.map(t => enc.encode(t));
+  const total = partes.reduce((s, p) => s + p.length, 0);
+  const ptr = rust.reservar(total);
+  const mem = new Uint8Array(rust.memory.buffer, ptr, total);
+  const posicoes = [];
+  let inicio = 0;
+  for (const p of partes) { mem.set(p, inicio); posicoes.push(inicio, p.length); inicio += p.length; }
+  return posicoes;
+}
+function lerSaida(tamanho) {
+  const bytes = new Uint8Array(rust.memory.buffer, rust.saida(), tamanho);
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+const chamarColunas = texto => lerSaida(rust.colunas(...escrever([texto])));
+const chamarAnalisar = (texto, resposta, alfa) => lerSaida(rust.analisar(...escrever([texto, resposta]), alfa));
+const chamarGraficos = (texto, resposta, explicativa, alfa) =>
+  lerSaida(rust.graficos(...escrever([texto, resposta, explicativa]), alfa));
+
+// ---------------------------------------------------------------------------
+// 2. Exemplos
+// ---------------------------------------------------------------------------
+const ANSCOMBE_X = [10, 8, 13, 9, 11, 14, 6, 4, 12, 7, 5];
+const anscombe = (x, y) => "x,y\n" + x.map((v, i) => v + "," + y[i]).join("\n");
+const EXEMPLOS = {
+  "notas": { resposta: "nota", texto: "%NOTAS_CSV%" },
+  "anscombe-1": { resposta: "y", texto: anscombe(ANSCOMBE_X, [8.04, 6.95, 7.58, 8.81, 8.33, 9.96, 7.24, 4.26, 10.84, 4.82, 5.68]) },
+  "anscombe-2": { resposta: "y", texto: anscombe(ANSCOMBE_X, [9.14, 8.14, 8.74, 8.77, 9.26, 8.10, 6.13, 3.10, 9.13, 7.26, 4.74]) },
+  "anscombe-3": { resposta: "y", texto: anscombe(ANSCOMBE_X, [7.46, 6.77, 12.74, 7.11, 7.81, 8.84, 6.08, 5.39, 8.15, 6.42, 5.73]) },
+  "anscombe-4": { resposta: "y", texto: anscombe([8, 8, 8, 8, 8, 8, 8, 19, 8, 8, 8], [6.58, 5.76, 7.71, 8.84, 8.47, 7.04, 5.25, 12.50, 5.56, 7.91, 6.89]) },
+};
+// Situações especiais: o que a turma costuma perguntar ("e se for tudo zero?").
+const ESPECIAIS = [
+  ["tudo-zero", "Tudo zero", "a,b,c\n0,0,0\n0,0,0\n0,0,0\n0,0,0\n0,0,0", "b"],
+  ["resposta-um", "Resposta constante (tudo 1)", "x,y\n1,1\n2,1\n3,1\n4,1\n5,1", "y"],
+  ["duas-linhas", "Só duas linhas", "x,y\n1,2\n2,4", "y"],
+  ["faltando", "Valor faltando", "x,y\n1,2\n2,\n3,5\n4,7", "y"],
+  ["texto", "Texto no lugar de número", "x,y\n1,2\n2,quatro\n3,5\n4,7", "y"],
+  ["sem-nomes", "Primeira linha sem nomes", "1,2\n2,4\n3,5\n4,7", "y"],
+  ["repetidos", "Nomes repetidos", "x,y,x\n1,2,3\n2,4,5\n3,5,6\n4,7,8", "y"],
+  ["linhas-tortas", "Linha com valores a menos", "x,y,z\n1,2,3\n2,4\n3,5,6", "y"],
+  ["aspas-abertas", "Aspas abertas", "x,y\n1,2\n2,\"4\n3,5", "y"],
+  ["nome-com-virgula", "Nome com vírgula (entre aspas)", "\"x, em metros\",y\n1,2\n2,4.1\n3,5.9\n4,8.2\n5,9.9\n6,12.1\n7,14\n8,16.2", "y"],
+  ["coluna-constante", "Uma coluna constante entre outras", "y,x,turma\n2,1,1\n4,2,1\n5,3,1\n7,4,1\n8,5,1\n9,6,1\n12,7,1\n13,8,1\n15,9,1\n16,10,1", "y"],
+  ["perfeita", "Reta perfeita (y = 2x + 1)", "x,y\n1,3\n2,5\n3,7\n4,9\n5,11\n6,13\n7,15\n8,17\n9,19\n10,21\n11,23\n12,25", "y"],
+  ["curva", "Relação curva (r = 0)", "x,y\n-5,25\n-4,16\n-3,9\n-2,4\n-1,1\n0,0\n1,1\n2,4\n3,9\n4,16\n5,25", "y"],
+  ["enormes", "Números enormes (10³⁰⁰)", "x,y\n1e300,2e300\n2e300,4.1e300\n3e300,5.9e300\n4e300,8.2e300\n5e300,9.9e300\n6e300,12.1e300\n7e300,14e300\n8e300,16.2e300\n9e300,17.8e300\n1e301,2.01e301", "y"],
+  ["escalas", "Escalas extremas (10⁻²⁰⁰ e 10²⁰⁰)", "x,y\n1e-200,2e200\n2e-200,4.1e200\n3e-200,5.9e200\n4e-200,8.2e200\n5e-200,9.9e200\n6e-200,12.1e200\n7e-200,14e200\n8e-200,16.2e200\n9e-200,17.8e200\n1e-199,2.01e201", "y"],
+  ["grande", "Muitas linhas (100 mil)", null, "y"],
+];
+function exemploGrande() {
+  // 100 mil linhas sorteadas com semente fixa: y = 10 + 4·x1 + ruído; x2 sem relação.
+  let s = 2026n;
+  const sorteio = () => { s = (s * 6364136223846793005n + 1442695040888963407n) & ((1n << 64n) - 1n); return Number(s >> 11n) / 2 ** 53; };
+  const linhas = ["y,x1,x2"];
+  for (let i = 0; i < 100000; i++) {
+    const x1 = sorteio(), x2 = sorteio(), ruido = sorteio() - 0.5;
+    linhas.push((10 + 4 * x1 + ruido).toFixed(4) + "," + x1.toFixed(4) + "," + x2.toFixed(4));
+  }
+  return linhas.join("\n");
+}
+
+// ---------------------------------------------------------------------------
+// 3. Números em português
+// ---------------------------------------------------------------------------
+function num(v, casas) {
+  if (v === "inf") return "∞";
+  if (v === "-inf") return "−∞";
+  if (v === null || v === undefined) return "—";
+  const a = Math.abs(v);
+  // Notação científica só para números enormes, ou minúsculos quando não há
+  // número de casas fixo (com casas fixas, 4,5 × 10⁻¹⁷ vira 0,000).
+  if (a >= 1e9 || (casas === undefined && a !== 0 && a < 1e-4)) {
+    const [m, e] = v.toExponential(3).split("e");
+    return m.replace(".", ",").replace("-", "−") + " × 10" + sobrescrito(Number(e));
+  }
+  const s = v.toLocaleString("pt-BR", casas === undefined
+    ? { maximumSignificantDigits: 4 } : { minimumFractionDigits: casas, maximumFractionDigits: casas });
+  // Um número que arredonda para zero não leva sinal ("−0,000" vira "0,000").
+  return /^-0(,0*)?$/.test(s) ? s.slice(1) : s.replace("-", "−");
+}
+// Estimativas com a precisão do seu erro-padrão (2 algarismos significativos
+// no erro-padrão): 3,0001 com EP 1,1 vira "3,0"; 0,50009 com EP 0,12 vira "0,50".
+function casasPeloEp(ep) {
+  if (!(ep > 0) || !Number.isFinite(ep)) return undefined;
+  return Math.min(10, Math.max(0, 1 - Math.floor(Math.log10(ep))));
+}
+const est = (v, ep) => num(v, casasPeloEp(ep));
+function sobrescrito(n) {
+  const mapa = { "-": "⁻", "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹" };
+  return String(n).split("").map(c => mapa[c]).join("");
+}
+function pval(p) {
+  if (p === null || p === undefined) return "—";
+  if (p < 0.0001) return "< 0,0001";
+  return p.toLocaleString("pt-BR", { minimumFractionDigits: 4, maximumFractionDigits: 4 });
+}
+const pct = v => (v * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "%";
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+// ---------------------------------------------------------------------------
+// 4. Interface
+// ---------------------------------------------------------------------------
+const $ = id => document.getElementById(id);
+let ultimo = null;          // a última análise (JSON da ponte)
+let textoAnalisado = "";    // o texto usado nela
+
+function lerColunas() {
+  const r = chamarColunas($("texto").value);
+  const sel = $("resposta");
+  const anterior = sel.value;
+  sel.innerHTML = "";
+  if (!r.ok) {
+    $("leitura").textContent = r.erro;
+    $("leitura").className = "leitura ruim";
+    return;
+  }
+  for (const nome of r.nomes) {
+    const o = document.createElement("option");
+    o.value = o.textContent = nome;
+    sel.appendChild(o);
+  }
+  if (r.nomes.includes(anterior)) sel.value = anterior;
+  $("leitura").textContent = `${r.linhas.toLocaleString("pt-BR")} linha(s) e ${r.nomes.length} coluna(s) lidas.`;
+  $("leitura").className = "leitura";
+}
+
+function lerAlfa() {
+  return Number(String($("alfa").value).trim().replace(",", "."));
+}
+
+function carregarExemplo(chave) {
+  const ex = EXEMPLOS[chave];
+  if (!ex) return;
+  $("texto").value = ex.texto;
+  document.querySelectorAll("[data-exemplo]").forEach(b => b.setAttribute("aria-pressed", b.dataset.exemplo === chave));
+  $("especiais").value = "";
+  lerColunas();
+  if (ex.resposta && [...$("resposta").options].some(o => o.value === ex.resposta)) $("resposta").value = ex.resposta;
+}
+
+function analisar() {
+  const texto = $("texto").value;
+  const resposta = $("resposta").value;
+  const alfa = lerAlfa();
+  const caixa = $("resultado");
+  const r = chamarAnalisar(texto, resposta, alfa);
+  ultimo = r;
+  textoAnalisado = texto;
+  if (!r.ok) {
+    caixa.innerHTML = `<h2 id="t-resultado">Resultado</h2>
+      <div class="falha" role="alert"><strong>A análise não rodou</strong><p>${esc(r.erro)}</p>${r.erro.includes("conjunto de dados") ? "" : `<p class="dica">${esc(r.dica)}</p>`}</div>`;
+    return;
+  }
+  const avisos = r.avisos.length
+    ? `<ul class="avisos">${r.avisos.map(a => `<li>${esc(a.texto)}</li>`).join("")}</ul>` : "";
+  const linhas = r.resultados.map((v, i) => linhaTabela(v, i, r)).join("");
+  caixa.innerHTML = `<h2 id="t-resultado">Resultado</h2>
+    <p class="guia">${esc(r.resposta)} contra cada outra coluna, com n = ${r.n.toLocaleString("pt-BR")} e α = ${num(r.alfa)}. Clique numa linha para ver os detalhes.</p>
+    ${avisos}
+    <div class="tabela-rolagem"><table>
+      <thead><tr><th>Variável explicativa</th><th class="num">r</th><th class="num">t</th><th class="num">p-valor</th><th>Decisão</th><th>Reta ajustada</th><th class="num">R²</th></tr></thead>
+      <tbody>${linhas}</tbody></table></div>
+    <div id="detalhe" class="detalhe"></div>`;
+  caixa.querySelectorAll("tbody tr").forEach(tr => {
+    tr.addEventListener("click", () => mostrarDetalhe(Number(tr.dataset.i)));
+    tr.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); mostrarDetalhe(Number(tr.dataset.i)); } });
+  });
+  // Mostra primeiro a variável com relação mais forte; senão, a primeira.
+  let escolhido = 0, menor = Infinity;
+  r.resultados.forEach((v, i) => { if (v.ok && v.teste.p < menor) { menor = v.teste.p; escolhido = i; } });
+  mostrarDetalhe(escolhido);
+}
+
+function linhaTabela(v, i, r) {
+  const nome = esc(v.explicativa);
+  if (!v.ok) {
+    return `<tr data-i="${i}" tabindex="0"><td>${nome}</td><td class="num">—</td><td class="num">—</td><td class="num">—</td>
+      <td><span class="marca erro"></span>Não calculável</td><td>—</td><td class="num">—</td></tr>`;
+  }
+  const t = v.teste, m = v.modelo;
+  const decisao = t.significativo
+    ? `<span class="marca sim"></span>Há evidência` : `<span class="marca nao"></span>Sem evidência`;
+  const reta = m ? `<span class="eq-curta">ŷ = ${est(m.b0.est, m.b0.ep)} ${sinal(m.b1.est)} ${est(Math.abs(m.b1.est), m.b1.ep)}·x</span>` : "—";
+  return `<tr data-i="${i}" tabindex="0"><td>${nome}</td><td class="num">${num(t.r, 3)}</td><td class="num">${num(t.t, 2)}</td>
+    <td class="num">${pval(t.p)}</td><td>${decisao}</td><td>${reta}</td><td class="num">${m ? num(m.r2, 3) : "—"}</td></tr>`;
+}
+const sinal = v => (v < 0 ? "−" : "+");
+
+function mostrarDetalhe(i) {
+  const r = ultimo, v = r.resultados[i];
+  document.querySelectorAll("tbody tr").forEach(tr => tr.setAttribute("aria-selected", Number(tr.dataset.i) === i));
+  const caixa = $("detalhe");
+  caixa.classList.remove("novo"); void caixa.offsetWidth; caixa.classList.add("novo");
+  const x = esc(v.explicativa), y = esc(r.resposta);
+  if (!v.ok) {
+    caixa.innerHTML = `<p class="veredito nao">Não deu para analisar ${x}.</p><p class="explicacao">${esc(v.erro)}</p>`;
+    return;
+  }
+  const t = v.teste, m = v.modelo;
+  let html = "";
+  if (t.significativo) {
+    html += `<p class="veredito sim">Há evidência de relação linear entre ${x} e ${y}.</p>
+      <p class="explicacao">p-valor ${pval(t.p)} é menor que α = ${num(r.alfa)}: uma relação deste tamanho dificilmente apareceria só por acaso. (r = ${num(t.r, 3)}, t = ${num(t.t, 2)}, ${t.gl.toLocaleString("pt-BR")} graus de liberdade.)</p>`;
+  } else {
+    html += `<p class="veredito nao">Sem evidência de relação linear entre ${x} e ${y}.</p>
+      <p class="explicacao">p-valor ${pval(t.p)} não é menor que α = ${num(r.alfa)}. Isso não prova que não exista relação: pode faltar amostra, ou a relação pode ser curva (olhe o gráfico). Por isso a reta não foi ajustada. (r = ${num(t.r, 3)}, t = ${num(t.t, 2)}, ${t.gl.toLocaleString("pt-BR")} graus de liberdade.)</p>`;
+  }
+  html += regua(t.p, r.alfa);
+  if (m) html += blocoModelo(m, v.explicativa, r.resposta, t);
+  html += `<div class="graficos" id="graficos"></div>`;
+  caixa.innerHTML = html;
+  if (m) ligarPrevisao(m);
+  desenharGraficos(v.explicativa, r.resposta, r.alfa, Boolean(m));
+}
+
+// A régua do p-valor: escala logarítmica de 1 até 0,000001, com α marcado.
+function regua(p, alfa) {
+  const W = 760, H = 110, esq = 20, dir = W - 44, y0 = 50;
+  const menor = -6;
+  const pos = v => esq + (Math.min(0, Math.max(menor, Math.log10(Math.max(v, 1e-300)))) / menor) * (dir - esq);
+  const xa = pos(alfa), xp = pos(p);
+  const marcas = [0, -1, -2, -3, -4, -5, -6].map(k => {
+    const xx = esq + (k / menor) * (dir - esq);
+    const rot = k === 0 ? "1" : "0," + "0".repeat(-k - 1) + "1";
+    return `<line x1="${xx}" y1="${y0 + 8}" x2="${xx}" y2="${y0 + 14}" stroke="#86868b"/>
+      <text x="${xx}" y="${y0 + 30}" font-size="12" fill="#6e6e73" text-anchor="middle">${rot}</text>`;
+  }).join("");
+  const rotuloP = p < 1e-6 ? "p < 0,000001" : "p = " + pval(p);
+  const ancora = xp > W - 120 ? "end" : xp < 120 ? "start" : "middle";
+  return `<svg class="regua" viewBox="0 0 ${W} ${H}" role="img" aria-label="Régua do p-valor: ${esc(rotuloP)}, α = ${num(alfa)}">
+    <rect x="${xa}" y="${y0 - 6}" width="${dir - xa}" height="14" rx="3" fill="#e6f4ea"/>
+    <line x1="${esq}" y1="${y0 + 1}" x2="${dir}" y2="${y0 + 1}" stroke="#86868b" stroke-width="1.5"/>
+    ${marcas}
+    <line x1="${xa}" y1="${y0 - 14}" x2="${xa}" y2="${y0 + 14}" stroke="#1e7f3c" stroke-width="2"/>
+    <text x="${xa}" y="${y0 - 20}" font-size="12" fill="#1e7f3c" text-anchor="middle">α = ${num(alfa)}</text>
+    <text x="${(xa + dir) / 2}" y="${y0 + 46}" font-size="12" fill="#1e7f3c" text-anchor="middle">zona de evidência (p-valor menor que α)</text>
+    <circle cx="${xp}" cy="${y0 + 1}" r="7" fill="#0071e3" stroke="#fff" stroke-width="2"/>
+    <text x="${xp}" y="${y0 - 20 - (Math.abs(xp - xa) < 90 ? 18 : 0)}" font-size="13" font-weight="600" fill="#0071e3" text-anchor="${ancora}">${esc(rotuloP)}</text>
+  </svg>`;
+}
+
+function blocoModelo(m, x, y, t) {
+  const nivel = Math.round(m.nivel * 100);
+  const b0 = m.b0, b1 = m.b1;
+  const linhaCoef = (nome, sim, c) => `<tr><td>${nome} <span class="eq-curta">${sim}</span></td>
+    <td class="num">${est(c.est, c.ep)}</td><td class="num">${num(c.ep)}</td><td class="num">${c.t === null ? "—" : num(c.t, 2)}</td>
+    <td class="num">${pval(c.p)}</td><td class="num">${est(c.li, c.ep)} a ${est(c.ls, c.ep)}</td></tr>`;
+  const direcao = b1.est >= 0 ? "aumenta" : "diminui";
+  let leituras = `<li>Quando <strong>${esc(x)}</strong> aumenta 1 unidade, <strong>${esc(y)}</strong> ${direcao}, em média, ${est(Math.abs(b1.est), b1.ep)} (intervalo de ${nivel}%: de ${est(b1.li, b1.ep)} a ${est(b1.ls, b1.ep)}).</li>
+    <li>A reta explica ${pct(m.r2)} da variação de ${esc(y)} (R² = ${num(m.r2, 3)}).</li>
+    <li>A distância típica de um ponto até a reta é de ${num(m.s)} unidade(s) de ${esc(y)} (erro-padrão residual).</li>
+    <li>Quando ${esc(x)} = 0, a reta prevê ${esc(y)} = ${est(b0.est, b0.ep)}. Se o zero estiver longe dos dados, este número serve só para posicionar a reta.</li>`;
+  if (m.perfeito) {
+    leituras += `<li>Todos os pontos estão exatamente sobre a reta: os erros-padrão são zero e os testes dos parâmetros não se aplicam.</li>`;
+  }
+  return `<p class="equacao">previsão de ${esc(y)} = ${est(b0.est, b0.ep)} ${sinal(b1.est)} ${est(Math.abs(b1.est), b1.ep)} × ${esc(x)}</p>
+    <p class="equacao-nota">Na notação dos livros: ŷ = β̂₀ + β̂₁·x, com β̂₀ = ${est(b0.est, b0.ep)} (intercepto) e β̂₁ = ${est(b1.est, b1.ep)} (inclinação). Os números estão arredondados pela precisão do erro-padrão.</p>
+    <ul class="leituras">${leituras}</ul>
+    <div class="tabela-rolagem coef"><table>
+      <thead><tr><th>Parâmetro</th><th class="num">Estimativa</th><th class="num">Erro-padrão</th><th class="num">t</th><th class="num">p-valor</th><th class="num">Intervalo de ${nivel}%</th></tr></thead>
+      <tbody>${linhaCoef("Intercepto", "β̂₀", b0)}${linhaCoef("Inclinação", "β̂₁", b1)}</tbody></table></div>
+    <div class="prever"><label for="x-novo">Prever ${esc(y)} para ${esc(x)} =</label><input id="x-novo" inputmode="decimal" placeholder="um valor">
+      <span class="saida" id="y-novo" aria-live="polite"></span><span class="cuidado" id="extrapola"></span></div>`;
+}
+
+function ligarPrevisao(m) {
+  const entrada = $("x-novo");
+  const coluna = colunaNumerica(textoAnalisado, ultimo.resultados.find(v => v.modelo === m)?.explicativa);
+  entrada.addEventListener("input", () => {
+    const x = Number(entrada.value.trim().replace(",", "."));
+    if (entrada.value.trim() === "" || !Number.isFinite(x)) { $("y-novo").textContent = ""; $("extrapola").textContent = ""; return; }
+    // A mesma conta do FittedModel::predict: ŷ = β̂₀ + β̂₁·x.
+    $("y-novo").textContent = "→ " + num(m.b0.est + m.b1.est * x);
+    const fora = coluna && (x < coluna.min || x > coluna.max);
+    $("extrapola").textContent = fora
+      ? `Cuidado: ${num(x)} está fora da faixa observada (de ${num(coluna.min)} a ${num(coluna.max)}). Fora dela, a reta não foi testada.` : "";
+  });
+}
+// A faixa observada de uma coluna (só para o aviso de extrapolação).
+function colunaNumerica(texto, nome) {
+  if (!nome) return null;
+  const linhas = texto.split("\n").map(l => l.replace("\r", "")).filter(l => l.trim() !== "");
+  const sep = linhas[0].includes("\t") ? "\t" : linhas[0].includes(";") ? ";" : ",";
+  const nomes = linhas[0].split(sep).map(s => s.trim().replace(/^"|"$/g, "").trim());
+  const k = nomes.indexOf(nome);
+  if (k < 0) return null;
+  let min = Infinity, max = -Infinity;
+  for (const l of linhas.slice(1)) {
+    let campo = l.split(sep)[k].trim();
+    if (sep !== ",") campo = campo.replace(",", ".");
+    const v = Number(campo);
+    if (Number.isFinite(v)) { min = Math.min(min, v); max = Math.max(max, v); }
+  }
+  return { min, max };
+}
+
+function desenharGraficos(x, y, alfa, comModelo) {
+  const g = chamarGraficos(textoAnalisado, y, x, alfa);
+  const area = $("graficos");
+  if (!g.ok) { area.innerHTML = ""; return; }
+  let html = `<figure>${g.dispersao}<figcaption>${comModelo
+    ? "Cada ponto é uma linha da tabela; a linha vermelha é a reta ajustada."
+    : "Cada ponto é uma linha da tabela. Sem relação linear significativa, a reta não é desenhada."}</figcaption></figure>`;
+  if (g.residuos) {
+    html += `<figure>${g.residuos}<figcaption>Resíduo = observado − previsto. Pontos espalhados ao acaso em volta do zero são o esperado; uma curva ou um funil indicam que a reta não descreve bem os dados.</figcaption></figure>`;
+  }
+  area.innerHTML = html;
+}
+
+// ---------------------------------------------------------------------------
+// 5. Início
+// ---------------------------------------------------------------------------
+async function iniciar() {
+  await carregarRust();
+  const sel = $("especiais");
+  for (const [chave, nome, texto, resposta] of ESPECIAIS) {
+    const o = document.createElement("option");
+    o.value = chave; o.textContent = nome;
+    sel.appendChild(o);
+    EXEMPLOS["especial-" + chave] = { texto, resposta };
+  }
+  sel.addEventListener("change", () => {
+    if (!sel.value) return;
+    const chave = "especial-" + sel.value;
+    if (EXEMPLOS[chave].texto === null) EXEMPLOS[chave].texto = exemploGrande();
+    const valor = sel.value;
+    carregarExemplo(chave);
+    sel.value = valor;
+    document.querySelectorAll("[data-exemplo]").forEach(b => b.setAttribute("aria-pressed", "false"));
+    analisar();
+  });
+  document.querySelectorAll("[data-exemplo]").forEach(b => b.addEventListener("click", () => { carregarExemplo(b.dataset.exemplo); analisar(); }));
+  let espera = null;
+  $("texto").addEventListener("input", () => { clearTimeout(espera); espera = setTimeout(lerColunas, 250); });
+  $("analisar").addEventListener("click", analisar);
+  $("alfa").addEventListener("keydown", e => { if (e.key === "Enter") analisar(); });
+
+  // Endereço com #exemplo=... (ou #especial=...) abre um exemplo já analisado.
+  const pedido = new URLSearchParams(location.hash.slice(1));
+  if (pedido.get("especial")) {
+    sel.value = pedido.get("especial");
+    sel.dispatchEvent(new Event("change"));
+  } else {
+    carregarExemplo(pedido.get("exemplo") || "notas");
+    if (pedido.get("exemplo")) analisar();
+  }
+  if (pedido.get("variavel") && ultimo && ultimo.ok) {
+    const i = ultimo.resultados.findIndex(v => v.explicativa === pedido.get("variavel"));
+    if (i >= 0) mostrarDetalhe(i);
+  }
+  document.body.dataset.pronto = "sim";
+}
+iniciar().catch(e => {
+  $("resultado").innerHTML = `<div class="falha"><strong>Não foi possível iniciar</strong><p>${esc(e)}</p></div>`;
+});
+</script>
+</body>
+</html>
