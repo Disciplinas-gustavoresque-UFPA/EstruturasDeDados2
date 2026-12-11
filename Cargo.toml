@@ -1,14 +1,29 @@
 [package]
-name = "EstruturasDeDados2"
+name = "estruturas_de_dados_2"
 version = "0.1.0"
 edition = "2024"
+authors = ["Charles C. A. Lima <limacca1978>"]
+description = "Biblioteca de algoritmos e estruturas de dados em Rust"
 
 [dependencies]
+rand = "0.8"
 
 [dev-dependencies]
+criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
+rand = "0.8"
 des = "0.8.1"
 twofish = "0.7.1"
-criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
+cipher = "0.4.4"
+blowfish = "0.9.1"
+aes = "0.8.4"
+
+[[bench]]
+name = "kdtree_benchmark"
+harness = false
+
+[[bench]]
+name = "sorting_benchmark"
+harness = false
 
 [[bench]]
 name = "encryption"
