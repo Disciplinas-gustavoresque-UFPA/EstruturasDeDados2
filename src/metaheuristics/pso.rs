@@ -1,115 +1,238 @@
 use rand::Rng;
-use std::f64::consts::PI;
 
-const DIMENSOES: usize = 5;
-const NUM_PARTICULAS: usize = 50;
-const MAX_ITERACOES: usize = 500;
-
-const MIN_LIMITE: f64 = -5.12;
-const MAX_LIMITE: f64 = 5.12;
-
-// Hiperparâmetros do PSO
-const W: f64 = 0.72;  // Inércia: mantém parte da velocidade anterior
-const C1: f64 = 1.49; // Coeficiente cognitivo: atração para o melhor pessoal (pbest)
-const C2: f64 = 1.49; // Coeficiente social: atração para o melhor global (gbest)
-
-struct Particula {
-    posicao: Vec<f64>,
-    velocidade: Vec<f64>,
-    melhor_posicao: Vec<f64>,
-    melhor_valor: f64,
+/// Configuração de hiperparâmetros e domínio para o Particle Swarm Optimization (PSO).
+#[derive(Debug, Clone)]
+pub struct PsoConfig {
+    pub dimensions: usize,
+    pub num_particles: usize,
+    pub max_iterations: usize,
+    pub min_bound: f64,
+    pub max_bound: f64,
+    /// Fator de inércia (w): mantém parte da velocidade anterior.
+    pub w: f64,
+    /// Coeficiente cognitivo (c1): atração para o melhor pessoal (pbest).
+    pub c1: f64,
+    /// Coeficiente social (c2): atração para o melhor global (gbest).
+    pub c2: f64,
 }
 
-impl Particula {
-    fn nova<R: Rng>(rng: &mut R) -> Self {
-        let posicao: Vec<f64> = (0..DIMENSOES)
-            .map(|_| rng.gen_range(MIN_LIMITE..=MAX_LIMITE))
+impl Default for PsoConfig {
+    fn default() -> Self {
+        Self {
+            dimensions: 5,
+            num_particles: 50,
+            max_iterations: 500,
+            min_bound: -5.12,
+            max_bound: 5.12,
+            w: 0.72,
+            c1: 1.49,
+            c2: 1.49,
+        }
+    }
+}
+
+/// Resultado retornado pela otimização via PSO.
+#[derive(Debug, Clone)]
+pub struct PsoResult {
+    pub best_position: Vec<f64>,
+    pub best_value: f64,
+}
+
+struct Particle {
+    position: Vec<f64>,
+    velocity: Vec<f64>,
+    best_position: Vec<f64>,
+    best_value: f64,
+}
+
+impl Particle {
+    fn new<F, R>(config: &PsoConfig, objective: &F, rng: &mut R) -> Self
+    where
+        F: Fn(&[f64]) -> f64,
+        R: Rng,
+    {
+        let position: Vec<f64> = (0..config.dimensions)
+            .map(|_| rng.gen_range(config.min_bound..=config.max_bound))
             .collect();
 
-        let velocidade: Vec<f64> = (0..DIMENSOES)
+        let velocity: Vec<f64> = (0..config.dimensions)
             .map(|_| rng.gen_range(-1.0..=1.0))
             .collect();
 
-        let valor_inicial = funcao_objetivo(&posicao);
+        let initial_value = objective(&position);
 
         Self {
-            melhor_posicao: posicao.clone(),
-            melhor_valor: valor_inicial,
-            posicao,
-            velocidade,
+            best_position: position.clone(),
+            best_value: initial_value,
+            position,
+            velocity,
         }
     }
 }
 
-/// Função de Rastrigin (minimização). Mínimo global = 0.0 em x = [0.0, ..., 0.0].
-fn funcao_objetivo(x: &[f64]) -> f64 {
-    let a = 10.0;
-    let soma: f64 = x
-        .iter()
-        .map(|&xi| xi * xi - a * (2.0 * PI * xi).cos())
-        .sum();
-    a * (x.len() as f64) + soma
+/// Minimiza uma função objetivo utilizando PSO com o gerador de números aleatórios padrão.
+pub fn optimize<F>(objective: F, config: &PsoConfig) -> PsoResult
+where
+    F: Fn(&[f64]) -> f64,
+{
+    let mut rng = rand::thread_rng();
+    optimize_with_rng(objective, config, &mut rng)
 }
 
-fn main() {
-    let mut rng = rand::thread_rng();
+/// Minimiza uma função objetivo utilizando PSO com um RNG customizado (útil para testes determinísticos).
+pub fn optimize_with_rng<F, R>(objective: F, config: &PsoConfig, rng: &mut R) -> PsoResult
+where
+    F: Fn(&[f64]) -> f64,
+    R: Rng,
+{
+    assert!(config.dimensions > 0, "dimensions deve ser maior que 0");
+    assert!(config.num_particles > 0, "num_particles deve ser maior que 0");
+    assert!(
+        config.min_bound < config.max_bound,
+        "min_bound deve ser menor que max_bound"
+    );
 
     // 1. Inicialização do enxame
-    let mut enxame: Vec<Particula> = (0..NUM_PARTICULAS)
-        .map(|_| Particula::nova(&mut rng))
+    let mut swarm: Vec<Particle> = (0..config.num_particles)
+        .map(|_| Particle::new(config, &objective, rng))
         .collect();
 
     // 2. Identificação do melhor global inicial (gbest)
-    let mut gbest_posicao = enxame[0].melhor_posicao.clone();
-    let mut gbest_valor = enxame[0].melhor_valor;
+    let mut gbest_position = swarm[0].best_position.clone();
+    let mut gbest_value = swarm[0].best_value;
 
-    for p in &enxame {
-        if p.melhor_valor < gbest_valor {
-            gbest_valor = p.melhor_valor;
-            gbest_posicao = p.melhor_posicao.clone();
+    for p in &swarm {
+        if p.best_value < gbest_value {
+            gbest_value = p.best_value;
+            gbest_position = p.best_position.clone();
         }
     }
 
-    // 3. Loop principal de otimização
-    for iter in 0..=MAX_ITERACOES {
-        for p in enxame.iter_mut() {
-            for d in 0..DIMENSOES {
-                let r1: f64 = rng.gen();
-                let r2: f64 = rng.gen();
+    // 3. Loop principal de otimização (exatamente max_iterations iterações)
+    for _ in 0..config.max_iterations {
+        for p in swarm.iter_mut() {
+            for d in 0..config.dimensions {
+                let r1: f64 = rng.gen_range(0.0..1.0);
+                let r2: f64 = rng.gen_range(0.0..1.0);
 
-                // Equação de atualização da velocidade
-                let inercia = W * p.velocidade[d];
-                let cognitivo = C1 * r1 * (p.melhor_posicao[d] - p.posicao[d]);
-                let social = C2 * r2 * (gbest_posicao[d] - p.posicao[d]);
+                let inertia = config.w * p.velocity[d];
+                let cognitive = config.c1 * r1 * (p.best_position[d] - p.position[d]);
+                let social = config.c2 * r2 * (gbest_position[d] - p.position[d]);
 
-                p.velocidade[d] = inercia + cognitivo + social;
-
-                // Atualização da posição respeitando os limites do domínio
-                p.posicao[d] = (p.posicao[d] + p.velocidade[d]).clamp(MIN_LIMITE, MAX_LIMITE);
+                p.velocity[d] = inertia + cognitive + social;
+                p.position[d] =
+                    (p.position[d] + p.velocity[d]).clamp(config.min_bound, config.max_bound);
             }
 
-            // Avaliação da nova posição
-            let valor_atual = funcao_objetivo(&p.posicao);
+            let current_value = objective(&p.position);
 
-            // Atualiza melhor pessoal (pbest)
-            if valor_atual < p.melhor_valor {
-                p.melhor_valor = valor_atual;
-                p.melhor_posicao = p.posicao.clone();
+            if current_value < p.best_value {
+                p.best_value = current_value;
+                p.best_position = p.position.clone();
 
-                // Atualiza melhor global (gbest)
-                if valor_atual < gbest_valor {
-                    gbest_valor = valor_atual;
-                    gbest_posicao = p.posicao.clone();
+                if current_value < gbest_value {
+                    gbest_value = current_value;
+                    gbest_position = p.position.clone();
                 }
             }
         }
-
-        if iter % 50 == 0 || iter == MAX_ITERACOES {
-            println!("Iteração {:>3} | Melhor valor (gbest): {:.8}", iter, gbest_valor);
-        }
     }
 
-    println!("\nResultado final:");
-    println!("Melhor valor encontrado: {:.10}", gbest_valor);
-    println!("Melhor posição: {:.6?}", gbest_posicao);
+    PsoResult {
+        best_position: gbest_position,
+        best_value: gbest_value,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rand::rngs::StdRng;
+    use rand::SeedableRng;
+    use std::f64::consts::PI;
+
+    fn sphere(x: &[f64]) -> f64 {
+        x.iter().map(|&xi| xi * xi).sum()
+    }
+
+    fn rastrigin(x: &[f64]) -> f64 {
+        let a = 10.0;
+        let sum: f64 = x
+            .iter()
+            .map(|&xi| xi * xi - a * (2.0 * PI * xi).cos())
+            .sum();
+        a * (x.len() as f64) + sum
+    }
+
+    #[test]
+    fn test_pso_converges_on_sphere() {
+        let config = PsoConfig {
+            dimensions: 3,
+            num_particles: 40,
+            max_iterations: 300,
+            min_bound: -10.0,
+            max_bound: 10.0,
+            ..Default::default()
+        };
+
+        let mut rng = StdRng::seed_from_u64(42);
+        let result = optimize_with_rng(sphere, &config, &mut rng);
+
+        assert_eq!(result.best_position.len(), config.dimensions);
+        assert!(
+            result.best_value < 1e-6,
+            "Esperado valor próximo de 0 na Esfera, obtido: {}",
+            result.best_value
+        );
+    }
+
+    #[test]
+    fn test_pso_converges_on_rastrigin() {
+        let config = PsoConfig {
+            dimensions: 2,
+            num_particles: 60,
+            max_iterations: 500,
+            min_bound: -5.12,
+            max_bound: 5.12,
+            ..Default::default()
+        };
+
+        let mut rng = StdRng::seed_from_u64(123);
+        let result = optimize_with_rng(rastrigin, &config, &mut rng);
+
+        assert_eq!(result.best_position.len(), config.dimensions);
+        assert!(
+            result.best_value < 1e-4,
+            "Esperado valor próximo de 0 na Rastrigin, obtido: {}",
+            result.best_value
+        );
+    }
+
+    #[test]
+    fn test_pso_respects_domain_bounds() {
+        let config = PsoConfig {
+            dimensions: 4,
+            num_particles: 30,
+            max_iterations: 150,
+            min_bound: 2.0,
+            max_bound: 5.0,
+            ..Default::default()
+        };
+
+        // Função linear cujo mínimo irrestrito seria -infinito, forçando partículas contra min_bound
+        let linear = |x: &[f64]| x.iter().sum::<f64>();
+
+        let mut rng = StdRng::seed_from_u64(7);
+        let result = optimize_with_rng(linear, &config, &mut rng);
+
+        for &coord in &result.best_position {
+            assert!(
+                (config.min_bound..=config.max_bound).contains(&coord),
+                "Coordenada {} fora dos limites [{}, {}]",
+                coord,
+                config.min_bound,
+                config.max_bound
+            );
+        }
+    }
 }
