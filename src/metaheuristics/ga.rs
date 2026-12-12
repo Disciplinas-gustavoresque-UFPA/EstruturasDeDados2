@@ -110,10 +110,7 @@ pub fn optimize_with_rng<R: Rng>(config: &GaConfig, rng: &mut R) -> GaResult {
         config.tam_populacao > 0,
         "tam_populacao deve ser maior que zero"
     );
-    assert!(
-        !config.alfabeto.is_empty(),
-        "alfabeto não pode estar vazio"
-    );
+    assert!(!config.alfabeto.is_empty(), "alfabeto não pode estar vazio");
     assert!(
         config.tam_torneio > 0,
         "tam_torneio deve ser maior que zero"
@@ -134,7 +131,7 @@ pub fn optimize_with_rng<R: Rng>(config: &GaConfig, rng: &mut R) -> GaResult {
 
     loop {
         // 2. Ordena do maior fitness para o menor
-        populacao.sort_by(|a, b| b.fitness.cmp(&a.fitness));
+        populacao.sort_by_key(|a| std::cmp::Reverse(a.fitness));
 
         let melhor = &populacao[0];
         let atingiu_alvo = melhor.fitness == alvo_bytes.len();
