@@ -1,6 +1,7 @@
 use super::Scoring;
 use std::collections::HashMap;
 use std::fmt;
+use std::ops::Range;
 
 /// Erro de validação nos parâmetros do algoritmo BLAST.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -124,9 +125,84 @@ fn find_hits(first: &[u8], second: &[u8], word_size: usize) -> Vec<(usize, usize
     hits
 }
 
+#[allow(dead_code)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Hsp {
+    score: i64,
+    first_range: Range<usize>,
+    second_range: Range<usize>,
+}
+
+#[allow(dead_code)]
+fn substitution_score(first: u8, second: u8, scoring: &Scoring) -> i64 {
+    i64::from(if first == second {
+        scoring.match_score
+    } else {
+        scoring.mismatch_score
+    })
+}
+
+#[allow(dead_code)]
+fn extend_hit(first: &[u8], second: &[u8], hit: (usize, usize), config: &BlastConfig) -> Hsp {
+    let (first_start, second_start) = hit;
+    let word_size = config.word_size();
+    let scoring = config.scoring();
+    let x_drop = config.x_drop();
+    let first_end = first_start + word_size;
+    let second_end = second_start + word_size;
+
+    let seed_score: i64 = first[first_start..first_end]
+        .iter()
+        .zip(&second[second_start..second_end])
+        .map(|(&a, &b)| substitution_score(a, b, &scoring))
+        .sum();
+
+    let mut best_left_score = 0;
+    let mut current_left_score = 0;
+    let mut best_left_offset = 0;
+    let max_left = first_start.min(second_start);
+    for offset in 1..=max_left {
+        current_left_score += substitution_score(
+            first[first_start - offset],
+            second[second_start - offset],
+            &scoring,
+        );
+        if current_left_score > best_left_score {
+            best_left_score = current_left_score;
+            best_left_offset = offset;
+        } else if best_left_score - current_left_score > x_drop {
+            break;
+        }
+    }
+
+    let mut best_right_score = 0;
+    let mut current_right_score = 0;
+    let mut best_right_offset = 0;
+    let max_right = (first.len() - first_end).min(second.len() - second_end);
+    for offset in 0..max_right {
+        current_right_score += substitution_score(
+            first[first_end + offset],
+            second[second_end + offset],
+            &scoring,
+        );
+        if current_right_score > best_right_score {
+            best_right_score = current_right_score;
+            best_right_offset = offset + 1;
+        } else if best_right_score - current_right_score > x_drop {
+            break;
+        }
+    }
+
+    Hsp {
+        score: seed_score + best_left_score + best_right_score,
+        first_range: (first_start - best_left_offset)..(first_end + best_right_offset),
+        second_range: (second_start - best_left_offset)..(second_end + best_right_offset),
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{BlastConfig, BlastError, Scoring, find_hits, index_seeds};
+    use super::{BlastConfig, BlastError, Hsp, Scoring, extend_hit, find_hits, index_seeds};
 
     const SCORING: Scoring = Scoring {
         match_score: 2,
@@ -206,6 +282,78 @@ mod tests {
         assert_eq!(
             find_hits(b"AAA", b"AAA", 2),
             vec![(0, 0), (1, 0), (0, 1), (1, 1)]
+        );
+    }
+
+    // Confere a extensão bidirecional completa até as bordas das sequências.
+    #[test]
+    fn extends_hit_bidirectionally_to_sequence_bounds() {
+        let config = BlastConfig::new(3, 0, 1, SCORING).unwrap();
+        let hsp = extend_hit(b"TTACGCC", b"TTACGCC", (2, 2), &config);
+
+        assert_eq!(
+            hsp,
+            Hsp {
+                score: 14,
+                first_range: 0..7,
+                second_range: 0..7,
+            }
+        );
+    }
+
+    // Confere que caudas negativas exploradas dentro do x_drop são recortadas.
+    #[test]
+    fn trims_negative_tails_after_peak() {
+        let config = BlastConfig::new(3, 2, 1, SCORING).unwrap();
+        let hsp = extend_hit(b"XACGY", b"ZACGW", (1, 1), &config);
+
+        assert_eq!(
+            hsp,
+            Hsp {
+                score: 6,
+                first_range: 1..4,
+                second_range: 1..4,
+            }
+        );
+    }
+
+    // Confere a travessia de mismatch quando a queda não ultrapassa x_drop.
+    #[test]
+    fn bridges_mismatch_within_x_drop() {
+        let config = BlastConfig::new(3, 1, 1, SCORING).unwrap();
+        let hsp = extend_hit(b"ACGTCG", b"ACGCCG", (0, 0), &config);
+
+        assert_eq!(
+            hsp,
+            Hsp {
+                score: 9,
+                first_range: 0..6,
+                second_range: 0..6,
+            }
+        );
+    }
+
+    // Confere a interrupção da extensão quando a queda ultrapassa x_drop.
+    #[test]
+    fn stops_extension_when_drop_exceeds_x_drop() {
+        let strict = BlastConfig::new(3, 1, 1, SCORING).unwrap();
+        assert_eq!(
+            extend_hit(b"ACGTTACG", b"ACGCCACG", (0, 0), &strict),
+            Hsp {
+                score: 6,
+                first_range: 0..3,
+                second_range: 0..3,
+            }
+        );
+
+        let permissive = BlastConfig::new(3, 2, 1, SCORING).unwrap();
+        assert_eq!(
+            extend_hit(b"ACGTTACG", b"ACGCCACG", (0, 0), &permissive),
+            Hsp {
+                score: 10,
+                first_range: 0..8,
+                second_range: 0..8,
+            }
         );
     }
 }
