@@ -1,42 +1,40 @@
 use std::{mem::replace, vec};
 
-
 #[derive(Clone)]
-pub(crate) struct RadixNode{
+pub(crate) struct RadixNode {
     key: Vec<char>,
     is_final: bool,
-    children: Vec<RadixNode>
+    children: Vec<RadixNode>,
 }
 
-pub struct RadixTree{
-    root: RadixNode
+pub struct RadixTree {
+    root: RadixNode,
 }
 
-impl RadixNode{
-    pub(crate) fn new(key: Vec<char>, is_final: bool) -> Self{
-        Self { 
-            key: key, 
+impl RadixNode {
+    pub(crate) fn new(key: Vec<char>, is_final: bool) -> Self {
+        Self {
+            key,
             is_final,
-            children: Vec::new()
+            children: Vec::new(),
         }
     }
 
-    pub(crate) fn insert(&mut self, key: &[char]){
-        if key.len() == 0 {return;}
+    pub(crate) fn insert(&mut self, key: &[char]) {
+        if key.is_empty() {
+            return;
+        }
         for child in &mut self.children {
-
             let mut key_idx = 0;
 
             let mut match_all_chars = false;
 
             for idx in 0..child.key.len() {
-                if 
-                    child.key[idx] != key[key_idx] 
-                {
-
+                if child.key[idx] != key[key_idx] {
                     if idx != 0 {
                         let mut new_root = RadixNode::new(key[..idx].to_vec(), false);
-                        let mut last_remainder = RadixNode::new(child.key[idx..].to_vec(), child.is_final);
+                        let mut last_remainder =
+                            RadixNode::new(child.key[idx..].to_vec(), child.is_final);
                         let new_remainder = RadixNode::new(key[idx..].to_vec(), true);
 
                         last_remainder.children = child.children.clone();
@@ -55,79 +53,86 @@ impl RadixNode{
                 if match_all_chars && key_idx == key.len() {
                     // O nó pode existir dentro da árvore, mas não ser um nó final.
                     // Para isso, então, deve-se promovê-lo.
-                    if !child.is_final {child.is_final = true;}
+                    if !child.is_final {
+                        child.is_final = true;
+                    }
                     return;
-                }    
-                else if key_idx == key.len() {
+                } else if key_idx == key.len() {
                     let mut new_root = RadixNode::new(key.to_vec(), true);
-                    let mut remainder = RadixNode::new(child.key[key_idx..].to_vec(), child.is_final);
+                    let mut remainder =
+                        RadixNode::new(child.key[key_idx..].to_vec(), child.is_final);
                     remainder.children = child.children.clone();
                     new_root.children.push(remainder);
                     let _ = replace(child, new_root);
                     return;
                 }
-            
             }
 
             if match_all_chars {
                 child.insert(&key[key_idx..]);
                 return;
-            } 
-
+            }
         }
 
         self.children.push(RadixNode::new(key.to_vec(), true));
     }
 
-    pub(crate) fn search(&self, key: &[char]) -> bool{
-        if key.len() == 0 {return false;}
+    pub(crate) fn search(&self, key: &[char]) -> bool {
+        if key.is_empty() {
+            return false;
+        }
 
         for child in &self.children {
-
             let mut key_idx = 0;
             let mut match_all_chars = false;
 
             for idx in 0..child.key.len() {
-                if key_idx >= key.len() {break;}
-                if child.key[idx] != key[key_idx] {break;}
+                if key_idx >= key.len() {
+                    break;
+                }
+                if child.key[idx] != key[key_idx] {
+                    break;
+                }
 
                 key_idx += 1;
 
-                match_all_chars = idx == child.key.len() - 1; 
+                match_all_chars = idx == child.key.len() - 1;
             }
 
             if match_all_chars && key_idx == key.len() {
                 return child.is_final;
-            }
-            else if match_all_chars {
-                return child.search(&key[key_idx..])
+            } else if match_all_chars {
+                return child.search(&key[key_idx..]);
             }
         }
 
         false
     }
-
 }
 
-impl RadixTree{
-    pub fn new() -> Self{
-        Self { root: RadixNode::new(vec![], false) }
+impl RadixTree {
+    pub fn new() -> Self {
+        Self {
+            root: RadixNode::new(vec![], false),
+        }
     }
 
-    pub fn insert(&mut self, key: String){
-        if key.len() == 0 {return;}
+    pub fn insert(&mut self, key: String) {
+        if key.is_empty() {
+            return;
+        }
         let vec: Vec<char> = key.chars().collect();
         self.root.insert(&vec);
     }
 
-    pub fn search(&self, key: String) -> bool{
-        if key.len() == 0 {return false;}
+    pub fn search(&self, key: String) -> bool {
+        if key.is_empty() {
+            return false;
+        }
         let vec: Vec<char> = key.chars().collect();
         self.root.search(&vec)
     }
-
 }
-
 
 #[macro_export]
 macro_rules! radix_tree{
@@ -142,10 +147,9 @@ macro_rules! radix_tree{
     };
 }
 
-
 #[cfg(test)]
-mod test{
-    use crate::{radix_tree::radix_tree::RadixTree, radix_tree};
+mod test {
+    use crate::{radix_tree, radix_tree::radix_tree::RadixTree};
 
     #[test]
     fn test_empty_tree() {
@@ -163,7 +167,7 @@ mod test{
     #[test]
     fn test_single_insertion_and_search() {
         let tree = radix_tree!("algoritmo");
-        
+
         assert!(tree.search(String::from("algoritmo")));
         assert!(!tree.search(String::from("algo")));
         assert!(!tree.search(String::from("algoritmos")));
@@ -214,7 +218,7 @@ mod test{
                 w
             );
         }
-        
+
         // Prefixos internos gerados por split (mas não inseridos como palavras) não devem retornar true
         for &prefix in &["r", "ro", "rom", "roman", "rub", "rubi", "rubic"] {
             assert!(
@@ -330,4 +334,3 @@ mod test{
         );
     }
 }
-
