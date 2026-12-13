@@ -6,7 +6,7 @@ pub fn min<T: Ord + Copy>(elements: &[T]) -> Option<T> {
             min_element = Some(num);
         }
     }
-    return min_element.copied();
+    min_element.copied()
 }
 
 #[cfg(test)]
