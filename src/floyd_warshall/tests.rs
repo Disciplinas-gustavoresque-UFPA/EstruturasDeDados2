@@ -434,3 +434,222 @@ fn error_messages_are_in_portuguese() {
          nesse caso a menor distância não existe"
     );
 }
+
+// ---------------------------------------------------------------------------
+// Comparação com métodos independentes, em grafos pseudoaleatórios
+// ---------------------------------------------------------------------------
+
+/// Gerador pseudoaleatório SplitMix64. A semente é fixa, então o teste dá
+/// sempre o mesmo resultado, em qualquer computador.
+struct SplitMix64(u64);
+
+impl SplitMix64 {
+    fn next_u64(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    }
+
+    /// Inteiro em `0..n`.
+    fn below(&mut self, n: u64) -> u64 {
+        self.next_u64() % n
+    }
+}
+
+/// Bellman–Ford a partir de `source`: a referência independente para as
+/// distâncias. Devolve `None` se algum ciclo negativo puder ser alcançado.
+fn bellman_ford(n: usize, arcs: &[(usize, usize, f64)], source: usize) -> Option<Vec<f64>> {
+    let mut distance = vec![f64::INFINITY; n];
+    distance[source] = 0.0;
+    for _ in 1..n {
+        for &(u, v, weight) in arcs {
+            if distance[u] + weight < distance[v] {
+                distance[v] = distance[u] + weight;
+            }
+        }
+    }
+    let still_improves = arcs
+        .iter()
+        .any(|&(u, v, weight)| distance[u] + weight < distance[v]);
+    if still_improves { None } else { Some(distance) }
+}
+
+/// `reach[s][t]` diz se existe caminho de `s` até `t` (busca em profundidade).
+fn reaches(n: usize, arcs: &[(usize, usize, f64)]) -> Vec<Vec<bool>> {
+    let mut reach = vec![vec![false; n]; n];
+    for (source, row) in reach.iter_mut().enumerate() {
+        row[source] = true;
+        let mut stack = vec![source];
+        while let Some(u) = stack.pop() {
+            for &(from, to, _) in arcs {
+                if from == u && !row[to] {
+                    row[to] = true;
+                    stack.push(to);
+                }
+            }
+        }
+    }
+    reach
+}
+
+/// Para cada vértice, diz se ele está em algum ciclo simples de peso
+/// negativo. Enumera todos os ciclos simples (viável com até 7 vértices):
+/// cada ciclo é achado a partir do seu menor vértice.
+fn on_negative_cycle(n: usize, arcs: &[(usize, usize, f64)]) -> Vec<bool> {
+    struct Search<'a> {
+        weight: Vec<Vec<Option<f64>>>,
+        start: usize,
+        path: Vec<usize>,
+        visited: Vec<bool>,
+        marked: &'a mut Vec<bool>,
+    }
+
+    fn explore(search: &mut Search<'_>, u: usize, total: f64) {
+        for v in 0..search.weight.len() {
+            let Some(weight) = search.weight[u][v] else {
+                continue;
+            };
+            if v == search.start {
+                if total + weight < 0.0 {
+                    for &w in &search.path {
+                        search.marked[w] = true;
+                    }
+                }
+            } else if v > search.start && !search.visited[v] {
+                search.visited[v] = true;
+                search.path.push(v);
+                explore(search, v, total + weight);
+                search.path.pop();
+                search.visited[v] = false;
+            }
+        }
+    }
+
+    let mut weight = vec![vec![None; n]; n];
+    for &(u, v, w) in arcs {
+        weight[u][v] = Some(w);
+    }
+    let mut marked = vec![false; n];
+    for start in 0..n {
+        let mut search = Search {
+            weight: weight.clone(),
+            start,
+            path: vec![start],
+            visited: vec![false; n],
+            marked: &mut marked,
+        };
+        explore(&mut search, start, 0.0);
+    }
+    marked
+}
+
+/// Peso do arco `u → v` (o caminho só pode usar arcos que existem).
+fn arc_weight(arcs: &[(usize, usize, f64)], u: usize, v: usize) -> f64 {
+    arcs.iter()
+        .find(|&&(from, to, _)| from == u && to == v)
+        .map(|&(_, _, weight)| weight)
+        .expect("o caminho usa um arco que existe no grafo")
+}
+
+#[test]
+fn matches_independent_references_on_pseudorandom_graphs() {
+    let mut rng = SplitMix64(20_261_213);
+    let (mut with_cycle, mut without_cycle) = (0, 0);
+
+    for _ in 0..500 {
+        let n = rng.below(8) as usize;
+        let is_directed = rng.below(2) == 0;
+        let mut graph = if is_directed {
+            Graph::new_directed()
+        } else {
+            Graph::new_undirected()
+        };
+        for _ in 0..n {
+            graph.add_node(());
+        }
+        // Arestas sem direção viram dois arcos, um em cada sentido.
+        let mut arcs = Vec::new();
+        for u in 0..n {
+            for v in 0..n {
+                let new_pair = u != v && (is_directed || u < v);
+                if new_pair && rng.below(5) < 2 {
+                    let weight = if is_directed {
+                        rng.below(13) as f64 - 3.0 // de −3 a 9
+                    } else {
+                        rng.below(11) as f64 - 1.0 // de −1 a 9
+                    };
+                    graph.add_edge(id(u), id(v), weight).unwrap();
+                    arcs.push((u, v, weight));
+                    if !is_directed {
+                        arcs.push((v, u, weight));
+                    }
+                }
+            }
+        }
+
+        let negative = on_negative_cycle(n, &arcs);
+        match floyd_warshall(&graph) {
+            Err(FloydWarshallError::NegativeCycle { node }) => {
+                with_cycle += 1;
+                let first = negative
+                    .iter()
+                    .position(|&on_cycle| on_cycle)
+                    .expect("o algoritmo acusou ciclo negativo, mas a referência não achou");
+                // O vértice informado vem antes (ou é) o primeiro vértice de
+                // ciclo negativo, e um passeio fechado negativo passa por ele.
+                let reach = reaches(n, &arcs);
+                let v = node.index();
+                assert!(
+                    v <= first,
+                    "vértice {v} depois do primeiro do ciclo, {first}"
+                );
+                assert!(
+                    (0..n).any(|u| negative[u] && reach[v][u] && reach[u][v]),
+                    "nenhum passeio fechado negativo passa pelo vértice {v}"
+                );
+            }
+            Err(other) => panic!("erro inesperado: {other}"),
+            Ok(paths) => {
+                without_cycle += 1;
+                assert!(
+                    negative.iter().all(|&on_cycle| !on_cycle),
+                    "a referência achou ciclo negativo, mas o algoritmo não"
+                );
+                for s in 0..n {
+                    let expected = bellman_ford(n, &arcs, s)
+                        .expect("sem ciclo negativo, o Bellman–Ford termina");
+                    assert_eq!(paths.distances_from(id(s)), Some(&expected[..]));
+                    for (t, &best) in expected.iter().enumerate() {
+                        let path = paths.path(id(s), id(t));
+                        if best == f64::INFINITY {
+                            assert_eq!(paths.distance(id(s), id(t)), None);
+                            assert_eq!(path, None);
+                            continue;
+                        }
+                        assert_eq!(paths.distance(id(s), id(t)), Some(best));
+                        let path = path.expect("existe caminho de s até t");
+                        assert_eq!(path.first(), Some(&id(s)));
+                        assert_eq!(path.last(), Some(&id(t)));
+                        let mut seen = vec![false; n];
+                        for v in &path {
+                            assert!(!seen[v.index()], "o caminho repete o vértice {v}");
+                            seen[v.index()] = true;
+                        }
+                        let total: f64 = path
+                            .windows(2)
+                            .map(|pair| arc_weight(&arcs, pair[0].index(), pair[1].index()))
+                            .sum();
+                        assert_eq!(total, best, "peso do caminho de {s} até {t}");
+                    }
+                }
+            }
+        }
+    }
+
+    assert!(
+        with_cycle >= 50 && without_cycle >= 50,
+        "poucos grafos de um dos tipos: {with_cycle} com ciclo negativo, {without_cycle} sem"
+    );
+}
