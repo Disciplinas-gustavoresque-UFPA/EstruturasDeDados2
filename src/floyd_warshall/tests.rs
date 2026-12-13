@@ -389,6 +389,26 @@ fn undirected_negative_edge_is_a_negative_cycle() {
 }
 
 #[test]
+fn negative_cycle_is_reported_even_when_values_overflow() {
+    // Com ciclo negativo, os números do meio da conta podem crescer sem
+    // controle. Aqui chegam a −∞; o vértice 10, isolado, faz aparecer a conta
+    // −∞ + ∞ (NaN), que nunca pode entrar na tabela.
+    let mut edges = Vec::new();
+    for u in 0..10 {
+        for v in 0..10 {
+            if u != v {
+                edges.push((u, v, -4e305));
+            }
+        }
+    }
+    let graph = directed(11, &edges);
+    assert_eq!(
+        floyd_warshall(&graph).unwrap_err(),
+        FloydWarshallError::NegativeCycle { node: id(0) }
+    );
+}
+
+#[test]
 fn zero_weight_cycle_is_allowed() {
     // 0 → 1 → 2 → 0 custa 1 + (−1) + 0 = 0: não é negativo.
     let graph = directed(3, &[(0, 1, 1.0), (1, 2, -1.0), (2, 0, 0.0)]);
