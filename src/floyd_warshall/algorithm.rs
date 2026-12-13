@@ -4,8 +4,49 @@ use super::error::FloydWarshallError;
 use super::shortest_paths::ShortestPaths;
 use crate::graph_core::{Graph, NodeId};
 
+/// Maior soma permitida dos pesos em valor absoluto: `f64::MAX / 4`.
+///
+/// Sem ciclo negativo, cada número da tabela, em qualquer rodada, é o peso de
+/// um caminho simples, que usa cada aresta no máximo uma vez. Então nenhum
+/// deles passa, em valor absoluto, da soma S dos pesos em valor absoluto, e
+/// cada conta do algoritmo (a soma de dois desses números) fica abaixo de
+/// 2 × S, a metade do maior `f64`: não há estouro. Acima do limite,
+/// [`floyd_warshall`] devolve [`FloydWarshallError::WeightsTooLarge`].
+///
+/// Com ciclo negativo, os números do meio da conta podem crescer muito, até
+/// −∞. Isso não muda a resposta: o ciclo continua sendo encontrado.
 pub const MAX_TOTAL_ABS_WEIGHT: f64 = f64::MAX / 4.0;
 
+/// Calcula as menores distâncias entre todos os pares de vértices de `graph`
+/// e guarda o necessário para montar cada caminho.
+///
+/// Vale para grafos direcionados e não direcionados (numa aresta sem direção,
+/// o peso vale nos dois sentidos), inclusive com pesos negativos. O resultado
+/// é uma fotografia: mudar o grafo depois não muda o [`ShortestPaths`] já
+/// calculado.
+///
+/// # Erros
+///
+/// Entrada inválida nunca derruba o programa; ela vira um erro:
+///
+/// | Situação | Erro |
+/// |---|---|
+/// | peso `NaN`, `+∞` ou `−∞` | [`FloydWarshallError::InvalidWeight`], com a primeira aresta inválida |
+/// | soma dos pesos em valor absoluto acima de [`MAX_TOTAL_ABS_WEIGHT`] | [`FloydWarshallError::WeightsTooLarge`] |
+/// | tabelas n × n grandes demais | [`FloydWarshallError::TooManyNodes`] |
+/// | ciclo de peso negativo | [`FloydWarshallError::NegativeCycle`] |
+///
+/// Os pesos são conferidos antes de reservar a memória das tabelas. Num grafo
+/// não direcionado, uma aresta negativa já forma um ciclo negativo: ir e
+/// voltar por ela custa duas vezes o peso.
+///
+/// # Complexidade
+///
+/// - Tempo: Θ(n³) no pior caso (por exemplo, um grafo completo) e Θ(n²) no
+///   melhor (grafo sem arestas). Na rodada k, a linha de i é pulada quando i
+///   ainda não chega a k, porque passar por k não ajuda ninguém.
+/// - Memória: Θ(n²): uma tabela n × n de distâncias e outra de predecessores
+///   (24 bytes por par num computador de 64 bits).
 pub fn floyd_warshall<N>(graph: &Graph<N, f64>) -> Result<ShortestPaths, FloydWarshallError> {
     // 1. Pesos: todos finitos e com soma segura (antes de reservar memória).
     let mut total_abs_weight = 0.0;
@@ -51,6 +92,8 @@ pub fn floyd_warshall<N>(graph: &Graph<N, f64>) -> Result<ShortestPaths, FloydWa
             }
             for j in 0..n {
                 let candidate = through_k + distances[k * n + j];
+                // `<` estrito: no empate fica o caminho já encontrado, e um
+                // NaN (−∞ + ∞, possível só com ciclo negativo) nunca entra.
                 if candidate < distances[i * n + j] {
                     distances[i * n + j] = candidate;
                     predecessors[i * n + j] = predecessors[k * n + j];
@@ -73,12 +116,16 @@ pub fn floyd_warshall<N>(graph: &Graph<N, f64>) -> Result<ShortestPaths, FloydWa
     })
 }
 
+/// Número de casas de uma tabela n × n, ou `TooManyNodes` se a conta não
+/// cabe num `usize` (no WebAssembly, de 32 bits, a partir de 65.536 vértices).
 pub(super) fn table_len(nodes: usize) -> Result<usize, FloydWarshallError> {
     nodes
         .checked_mul(nodes)
         .ok_or(FloydWarshallError::TooManyNodes { nodes })
 }
 
+/// Vetor com `len` cópias de `value`, ou `TooManyNodes` se o sistema recusar
+/// a memória (em vez de encerrar o programa).
 pub(super) fn filled_vec<T: Clone>(
     len: usize,
     value: T,

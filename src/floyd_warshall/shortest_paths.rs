@@ -3,6 +3,10 @@
 use crate::graph_core::NodeId;
 
 /// Menores distâncias entre todos os pares de vértices, com os caminhos.
+///
+/// É o que [`floyd_warshall`](super::floyd_warshall) devolve. Os vértices são
+/// os `NodeId` do grafo de origem; um `NodeId` que não existe nele (de outro
+/// grafo, por exemplo) dá `None` em todos os métodos, nunca um `panic`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ShortestPaths {
     /// Número de vértices `n` (cada tabela tem `n × n` casas).
@@ -16,10 +20,19 @@ pub struct ShortestPaths {
 }
 
 impl ShortestPaths {
+    /// Número de vértices do grafo de origem.
+    ///
+    /// Complexidade: O(1).
     pub fn node_count(&self) -> usize {
         self.node_count
     }
 
+    /// Menor distância de `source` até `target`.
+    ///
+    /// A distância de um vértice até ele mesmo é 0. Devolve `None` quando não
+    /// há caminho ou quando um dos dois vértices não existe no grafo.
+    ///
+    /// Complexidade: O(1).
     pub fn distance(&self, source: NodeId, target: NodeId) -> Option<f64> {
         let distance = *self.distances_from(source)?.get(target.index())?;
         if distance.is_finite() {
@@ -29,6 +42,15 @@ impl ShortestPaths {
         }
     }
 
+    /// Um menor caminho de `source` até `target`: a lista dos vértices, das
+    /// duas pontas inclusive, sem repetir vértice.
+    ///
+    /// O caminho de um vértice até ele mesmo é só ele. Se houver mais de um
+    /// menor caminho, devolve um deles. Devolve `None` nos mesmos casos de
+    /// [`distance`](Self::distance).
+    ///
+    /// Complexidade: O(tamanho do caminho), no máximo O(n): o caminho é
+    /// remontado de trás para a frente, de predecessor em predecessor.
     pub fn path(&self, source: NodeId, target: NodeId) -> Option<Vec<NodeId>> {
         self.distance(source, target)?; // ids válidos e existe caminho
         let row = source.index() * self.node_count;
@@ -46,6 +68,13 @@ impl ShortestPaths {
         Some(path)
     }
 
+    /// Todas as menores distâncias a partir de `source`, na ordem dos
+    /// vértices: a posição `j` é a distância até o vértice de índice `j`, e
+    /// `f64::INFINITY` quer dizer "sem caminho".
+    ///
+    /// Devolve `None` se `source` não existe no grafo.
+    ///
+    /// Complexidade: O(1), porque devolve um pedaço da tabela, sem copiar.
     pub fn distances_from(&self, source: NodeId) -> Option<&[f64]> {
         let n = self.node_count;
         if source.index() >= n {
