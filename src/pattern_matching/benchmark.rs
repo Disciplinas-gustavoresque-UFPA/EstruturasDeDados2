@@ -83,7 +83,11 @@ pub fn run_benchmark() {
         let size = SIZES[s];
         let mut text = vec![0u8; size];
         fill_lorem(&mut text, size, 2026);
-        println!("{},forca_bruta,{}", size, time_one(brute_force, &text, size));
+        println!(
+            "{},forca_bruta,{}",
+            size,
+            time_one(brute_force, &text, size)
+        );
         println!("{},bmhs,{}", size, time_one(bmhs, &text, size));
         println!("{},shift_and,{}", size, time_one(shift_and, &text, size));
         s += 1;
