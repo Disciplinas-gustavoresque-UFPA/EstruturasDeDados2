@@ -149,7 +149,7 @@ macro_rules! radix_tree{
 
 #[cfg(test)]
 mod test {
-    use crate::{radix_tree, radix_tree::radix_tree::RadixTree};
+    use crate::radix_tree::radix_tree::RadixTree;
 
     #[test]
     fn test_empty_tree() {
