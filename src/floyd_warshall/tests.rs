@@ -1,7 +1,8 @@
 //! Testes do Floyd–Warshall.
 
+use super::algorithm::{filled_vec, table_len};
 use super::*;
-use crate::graph_core::{Graph, NodeId};
+use crate::graph_core::{EdgeId, Graph, NodeId};
 
 /// O vértice de índice `i` (nos testes, os índices são conhecidos).
 fn id(i: usize) -> NodeId {
@@ -288,4 +289,148 @@ fn path_stops_on_inconsistent_predecessors() {
         predecessors: vec![None, Some(id(1)), Some(id(0)), None],
     };
     assert_eq!(broken.path(id(0), id(1)), None);
+}
+
+// ---------------------------------------------------------------------------
+// Erros: entrada inválida devolve erro, nunca derruba o programa
+// ---------------------------------------------------------------------------
+
+#[test]
+fn nan_weight_is_rejected() {
+    let mut graph = directed(2, &[]);
+    let edge = graph.add_edge(id(0), id(1), f64::NAN).unwrap();
+    let error = floyd_warshall(&graph).unwrap_err();
+    assert!(matches!(
+        error,
+        FloydWarshallError::InvalidWeight { edge: e, weight } if e == edge && weight.is_nan()
+    ));
+}
+
+#[test]
+fn infinite_weights_are_rejected() {
+    for bad in [f64::INFINITY, f64::NEG_INFINITY] {
+        let mut graph = directed(2, &[]);
+        let edge = graph.add_edge(id(0), id(1), bad).unwrap();
+        assert_eq!(
+            floyd_warshall(&graph).unwrap_err(),
+            FloydWarshallError::InvalidWeight { edge, weight: bad }
+        );
+    }
+}
+
+#[test]
+fn invalid_weight_reports_first_bad_edge() {
+    let graph = directed(3, &[(0, 1, 1.0), (1, 2, f64::NAN), (2, 0, f64::INFINITY)]);
+    let error = floyd_warshall(&graph).unwrap_err();
+    assert!(matches!(
+        error,
+        FloydWarshallError::InvalidWeight { edge, weight } if edge == EdgeId::new(1) && weight.is_nan()
+    ));
+}
+
+#[test]
+fn huge_weights_are_rejected() {
+    let graph = directed(3, &[(0, 1, 1e308), (1, 2, 1e308)]);
+    assert_eq!(
+        floyd_warshall(&graph).unwrap_err(),
+        FloydWarshallError::WeightsTooLarge
+    );
+}
+
+#[test]
+fn large_weights_within_the_limit_work() {
+    let graph = directed(3, &[(0, 1, 1e307), (1, 2, 1e307)]);
+    let paths = floyd_warshall(&graph).unwrap();
+    assert_eq!(paths.distance(id(0), id(2)), Some(2e307));
+}
+
+#[test]
+fn table_size_overflow_is_an_error() {
+    assert_eq!(table_len(3), Ok(9));
+    assert_eq!(
+        table_len(usize::MAX),
+        Err(FloydWarshallError::TooManyNodes { nodes: usize::MAX })
+    );
+    assert_eq!(
+        filled_vec(usize::MAX / 2, 0.0_f64, 7),
+        Err(FloydWarshallError::TooManyNodes { nodes: 7 })
+    );
+}
+
+#[test]
+fn negative_cycle_is_reported() {
+    // 0 → 1 → 2 → 0 custa 1 + (−3) + 1 = −1: dar voltas só diminui.
+    let graph = directed(3, &[(0, 1, 1.0), (1, 2, -3.0), (2, 0, 1.0)]);
+    assert_eq!(
+        floyd_warshall(&graph).unwrap_err(),
+        FloydWarshallError::NegativeCycle { node: id(0) }
+    );
+}
+
+#[test]
+fn negative_cycle_reports_first_vertex_on_it() {
+    // O ciclo 1 → 2 → 3 → 1 custa −3; o vértice 0 só entra no ciclo, não
+    // volta para ele, então o primeiro vértice informado é o 1.
+    let graph = directed(4, &[(0, 1, 5.0), (1, 2, -2.0), (2, 3, -2.0), (3, 1, 1.0)]);
+    assert_eq!(
+        floyd_warshall(&graph).unwrap_err(),
+        FloydWarshallError::NegativeCycle { node: id(1) }
+    );
+}
+
+#[test]
+fn undirected_negative_edge_is_a_negative_cycle() {
+    // Sem direção, ir de 0 a 1 e voltar já custa −2.
+    let graph = undirected(2, &[(0, 1, -1.0)]);
+    assert_eq!(
+        floyd_warshall(&graph).unwrap_err(),
+        FloydWarshallError::NegativeCycle { node: id(0) }
+    );
+}
+
+#[test]
+fn zero_weight_cycle_is_allowed() {
+    // 0 → 1 → 2 → 0 custa 1 + (−1) + 0 = 0: não é negativo.
+    let graph = directed(3, &[(0, 1, 1.0), (1, 2, -1.0), (2, 0, 0.0)]);
+    let paths = floyd_warshall(&graph).unwrap();
+    assert_eq!(paths.distance(id(0), id(2)), Some(0.0));
+    assert_eq!(paths.distance(id(1), id(0)), Some(-1.0));
+    assert_eq!(paths.distance(id(2), id(1)), Some(1.0));
+    assert_eq!(paths.path(id(2), id(1)), Some(ids(&[2, 0, 1])));
+}
+
+#[test]
+fn negative_zero_weight_is_not_a_negative_cycle() {
+    let graph = undirected(2, &[(0, 1, -0.0)]);
+    let paths = floyd_warshall(&graph).unwrap();
+    assert_eq!(paths.distance(id(0), id(1)), Some(0.0));
+}
+
+#[test]
+fn error_messages_are_in_portuguese() {
+    fn is_std_error<E: std::error::Error>() {}
+    is_std_error::<FloydWarshallError>();
+
+    let invalid = FloydWarshallError::InvalidWeight {
+        edge: EdgeId::new(3),
+        weight: f64::NAN,
+    };
+    assert_eq!(
+        invalid.to_string(),
+        "peso inválido na aresta EdgeId(3): NaN; o peso precisa ser um número finito"
+    );
+    assert_eq!(
+        FloydWarshallError::WeightsTooLarge.to_string(),
+        "a soma dos valores absolutos dos pesos passa de MAX_TOTAL_ABS_WEIGHT (f64::MAX / 4); \
+         as somas do algoritmo poderiam estourar o f64"
+    );
+    assert_eq!(
+        FloydWarshallError::TooManyNodes { nodes: 70_000 }.to_string(),
+        "grafo grande demais: com 70000 vértices, a tabela n × n não cabe na memória"
+    );
+    assert_eq!(
+        FloydWarshallError::NegativeCycle { node: id(1) }.to_string(),
+        "há um ciclo de peso negativo passando pelo vértice NodeId(1); \
+         nesse caso a menor distância não existe"
+    );
 }

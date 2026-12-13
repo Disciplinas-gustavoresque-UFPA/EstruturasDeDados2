@@ -2,13 +2,32 @@
 
 use super::error::FloydWarshallError;
 use super::shortest_paths::ShortestPaths;
-use crate::graph_core::Graph;
+use crate::graph_core::{Graph, NodeId};
+
+pub const MAX_TOTAL_ABS_WEIGHT: f64 = f64::MAX / 4.0;
 
 pub fn floyd_warshall<N>(graph: &Graph<N, f64>) -> Result<ShortestPaths, FloydWarshallError> {
-    let n = graph.node_count();
-    let mut distances = vec![f64::INFINITY; n * n];
-    let mut predecessors = vec![None; n * n];
+    // 1. Pesos: todos finitos e com soma segura (antes de reservar memória).
+    let mut total_abs_weight = 0.0;
+    for edge in graph.edges() {
+        let weight = *edge.weight();
+        if !weight.is_finite() {
+            return Err(FloydWarshallError::InvalidWeight {
+                edge: edge.id(),
+                weight,
+            });
+        }
+        total_abs_weight += weight.abs();
+    }
+    if total_abs_weight > MAX_TOTAL_ABS_WEIGHT {
+        return Err(FloydWarshallError::WeightsTooLarge);
+    }
 
+    // 2. Tabela inicial: diagonal 0, aresta = peso, resto ∞.
+    let n = graph.node_count();
+    let cells = table_len(n)?;
+    let mut distances = filled_vec(cells, f64::INFINITY, n)?;
+    let mut predecessors = filled_vec(cells, None, n)?;
     for v in 0..n {
         distances[v * n + v] = 0.0;
     }
@@ -23,7 +42,7 @@ pub fn floyd_warshall<N>(graph: &Graph<N, f64>) -> Result<ShortestPaths, FloydWa
         }
     }
 
-    // Rodada k: para cada par (i, j), vale a pena passar por k?
+    // 3. Rodada k: para cada par (i, j), vale a pena passar por k?
     for k in 0..n {
         for i in 0..n {
             let through_k = distances[i * n + k];
@@ -40,9 +59,35 @@ pub fn floyd_warshall<N>(graph: &Graph<N, f64>) -> Result<ShortestPaths, FloydWa
         }
     }
 
+    // 4. Ciclo negativo: algum vértice chega a si mesmo com custo negativo.
+    if let Some(v) = (0..n).find(|&v| distances[v * n + v] < 0.0) {
+        return Err(FloydWarshallError::NegativeCycle {
+            node: NodeId::new(v),
+        });
+    }
+
     Ok(ShortestPaths {
         node_count: n,
         distances,
         predecessors,
     })
+}
+
+pub(super) fn table_len(nodes: usize) -> Result<usize, FloydWarshallError> {
+    nodes
+        .checked_mul(nodes)
+        .ok_or(FloydWarshallError::TooManyNodes { nodes })
+}
+
+pub(super) fn filled_vec<T: Clone>(
+    len: usize,
+    value: T,
+    nodes: usize,
+) -> Result<Vec<T>, FloydWarshallError> {
+    let mut cells = Vec::new();
+    cells
+        .try_reserve_exact(len)
+        .map_err(|_| FloydWarshallError::TooManyNodes { nodes })?;
+    cells.resize(len, value);
+    Ok(cells)
 }
