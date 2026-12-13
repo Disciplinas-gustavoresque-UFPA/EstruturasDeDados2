@@ -27,18 +27,24 @@ pub const MAX_TOTAL_ABS_WEIGHT: f64 = f64::MAX / 4.0;
 ///
 /// # Erros
 ///
-/// Entrada inválida nunca derruba o programa; ela vira um erro:
+/// Estes casos viram erro, sem derrubar o programa:
 ///
 /// | Situação | Erro |
 /// |---|---|
 /// | peso `NaN`, `+∞` ou `−∞` | [`FloydWarshallError::InvalidWeight`], com a primeira aresta inválida |
 /// | soma dos pesos em valor absoluto acima de [`MAX_TOTAL_ABS_WEIGHT`] | [`FloydWarshallError::WeightsTooLarge`] |
-/// | tabelas n × n grandes demais | [`FloydWarshallError::TooManyNodes`] |
+/// | tabelas n × n que o sistema não consegue reservar | [`FloydWarshallError::TooManyNodes`] |
 /// | ciclo de peso negativo | [`FloydWarshallError::NegativeCycle`] |
 ///
 /// Os pesos são conferidos antes de reservar a memória das tabelas. Num grafo
 /// não direcionado, uma aresta negativa já forma um ciclo negativo: ir e
 /// voltar por ela custa duas vezes o peso.
+///
+/// Uma ressalva sobre a memória: num computador de 64 bits, o sistema pode
+/// aceitar a reserva mesmo sem ter toda essa memória livre. Aí a falta só
+/// aparece ao preencher as tabelas, e o programa pode ser encerrado pelo
+/// próprio sistema. Em grafos grandes, vale estimar antes: 24 bytes por par
+/// de vértices (cerca de 2,4 GB com 10.000 vértices).
 ///
 /// # Complexidade
 ///

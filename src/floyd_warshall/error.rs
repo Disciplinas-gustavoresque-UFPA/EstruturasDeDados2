@@ -23,9 +23,9 @@ pub enum FloydWarshallError {
     /// sistema recusou a memória. `nodes` é o número de vértices do grafo.
     TooManyNodes { nodes: usize },
     /// Há um ciclo de peso negativo: a cada volta nele o custo diminui, então
-    /// a menor distância não existe. `node` é o vértice de menor número que
-    /// sai e volta a si mesmo com custo negativo (ele está no ciclo ou ligado
-    /// a ele nos dois sentidos).
+    /// a menor distância não existe. `node` é um vértice que sai e volta a si
+    /// mesmo com custo negativo: ele está no ciclo ou ligado a ele nos dois
+    /// sentidos.
     NegativeCycle { node: NodeId },
 }
 
@@ -47,8 +47,8 @@ impl fmt::Display for FloydWarshallError {
             ),
             Self::NegativeCycle { node } => write!(
                 f,
-                "há um ciclo de peso negativo passando pelo vértice {node}; \
-                 nesse caso a menor distância não existe"
+                "há um ciclo de peso negativo: o vértice {node} sai e volta a si mesmo \
+                 com custo negativo; nesse caso a menor distância não existe"
             ),
         }
     }

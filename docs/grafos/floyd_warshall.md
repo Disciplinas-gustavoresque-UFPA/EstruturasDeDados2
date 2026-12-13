@@ -63,7 +63,7 @@ grafo com pesos f64
  conferir os pesos ──── NaN ou ±∞? → InvalidWeight
         │               soma grande demais? → WeightsTooLarge
         ▼
- montar as duas tabelas n × n ──── não cabem? → TooManyNodes
+ montar as duas tabelas n × n ──── memória recusada? → TooManyNodes
         │
         ▼
  rodadas k = 0, 1, …, n − 1
@@ -218,17 +218,19 @@ Todos os erros têm uma mensagem em português, que diz o problema e onde ele es
 
 ## Situações especiais
 
-**Viram erro.** O programa nunca é derrubado:
+**Viram erro**, sem derrubar o programa:
 
 | Situação | Erro | Mensagem (resumida) |
 |---|---|---|
 | peso `NaN`, `+∞` ou `−∞` | `InvalidWeight` | peso inválido na aresta EdgeId(1): NaN; o peso precisa ser um número finito |
 | soma dos pesos em valor absoluto acima de `f64::MAX / 4` | `WeightsTooLarge` | … as somas do algoritmo poderiam estourar o f64 |
-| tabelas n × n que não cabem na memória | `TooManyNodes` | grafo grande demais: … a tabela n × n não cabe na memória |
-| ciclo negativo | `NegativeCycle` | há um ciclo de peso negativo passando pelo vértice NodeId(0) … |
+| tabelas n × n que o sistema não consegue reservar | `TooManyNodes` | grafo grande demais: … a tabela n × n não cabe na memória |
+| ciclo negativo | `NegativeCycle` | há um ciclo de peso negativo: o vértice NodeId(0) sai e volta a si mesmo com custo negativo … |
 | aresta negativa em grafo não direcionado | `NegativeCycle` | a mesma do ciclo negativo: ir e voltar já é um ciclo negativo |
 
 Os pesos são conferidos antes de reservar a memória das tabelas. Quando há mais de um peso inválido, o erro aponta o primeiro, na ordem das arestas do grafo.
+
+Uma ressalva sobre a memória: num computador de 64 bits, o sistema pode aceitar a reserva mesmo sem ter toda essa memória livre. Aí a falta só aparece ao preencher as tabelas, e o programa pode ser encerrado pelo próprio sistema. Em grafos grandes, vale fazer a conta antes (veja a seção Limitações e próximos passos).
 
 **Funcionam normalmente:**
 
@@ -293,7 +295,7 @@ cargo test floyd_warshall
 
 ## Limitações e próximos passos
 
-- **Memória Θ(n²):** com 10.000 vértices, as duas tabelas já ocupam cerca de 2,4 GB. Em grafos grandes com poucas arestas, rodar o Dijkstra a partir de cada vértice (ou o algoritmo de Johnson, quando há pesos negativos) é mais rápido; e, se só interessam algumas origens, basta rodá-lo a partir delas.
+- **Memória Θ(n²):** num computador de 64 bits, as duas tabelas ocupam 24 bytes por par de vértices: com 10.000 vértices, cerca de 2,4 GB. Em grafos grandes com poucas arestas, rodar o Dijkstra a partir de cada vértice (ou o algoritmo de Johnson, quando há pesos negativos) é mais rápido; e, se só interessam algumas origens, basta rodá-lo a partir delas.
 - **Arredondamento:** com pesos decimais, as contas seguem o arredondamento do computador. Por isso, um ciclo de peso exatamente zero com pesos de tamanhos muito diferentes (como 1 e 10⁻¹⁶) pode ser acusado como negativo. Com pesos inteiros cuja soma em valor absoluto não passa de 2⁵³ (cerca de 9 × 10¹⁵), isso não acontece: as distâncias saem exatas.
 - **Ciclo negativo:** o código informa um vértice ligado ao ciclo, mas não devolve o ciclo em si. Ele também faz todas as n rodadas antes de avisar; daria para parar assim que a diagonal ficasse negativa.
 - **Só pesos `f64`:** o grafo precisa ter pesos `f64`; outro tipo de peso precisa ser convertido antes.

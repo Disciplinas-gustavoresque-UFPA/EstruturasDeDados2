@@ -409,6 +409,21 @@ fn negative_cycle_is_reported_even_when_values_overflow() {
 }
 
 #[test]
+fn negative_cycle_can_be_reported_at_a_vertex_linked_to_it() {
+    // O ciclo negativo é 1 → 2 → 1 (custa −10). O vértice 0 não está nele,
+    // mas vai e volta por ele: 0 → 1 → 2 → 1 → 0 custa −8. O erro aponta o 0,
+    // e a mensagem não pode dizer que o ciclo passa por ele.
+    let graph = directed(3, &[(0, 1, 1.0), (1, 0, 1.0), (1, 2, -5.0), (2, 1, -5.0)]);
+    let error = floyd_warshall(&graph).unwrap_err();
+    assert_eq!(error, FloydWarshallError::NegativeCycle { node: id(0) });
+    assert_eq!(
+        error.to_string(),
+        "há um ciclo de peso negativo: o vértice NodeId(0) sai e volta a si mesmo \
+         com custo negativo; nesse caso a menor distância não existe"
+    );
+}
+
+#[test]
 fn zero_weight_cycle_is_allowed() {
     // 0 → 1 → 2 → 0 custa 1 + (−1) + 0 = 0: não é negativo.
     let graph = directed(3, &[(0, 1, 1.0), (1, 2, -1.0), (2, 0, 0.0)]);
@@ -450,8 +465,8 @@ fn error_messages_are_in_portuguese() {
     );
     assert_eq!(
         FloydWarshallError::NegativeCycle { node: id(1) }.to_string(),
-        "há um ciclo de peso negativo passando pelo vértice NodeId(1); \
-         nesse caso a menor distância não existe"
+        "há um ciclo de peso negativo: o vértice NodeId(1) sai e volta a si mesmo \
+         com custo negativo; nesse caso a menor distância não existe"
     );
 }
 
