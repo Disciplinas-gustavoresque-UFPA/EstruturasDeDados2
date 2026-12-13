@@ -1,5 +1,5 @@
-use super::Scoring;
-use std::collections::HashMap;
+use super::{Alignment, LocalAlignment, Scoring};
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::ops::Range;
 
@@ -91,7 +91,49 @@ impl BlastConfig {
     }
 }
 
-#[allow(dead_code)]
+/// Executa o alinhamento local heurístico BLAST (*seed-and-extend* sem lacunas).
+///
+/// Retorna os HSPs (*High-scoring Segment Pairs*) com pontuação maior ou igual a
+/// `config.min_score()`, sem duplicatas exatas e ordenados da maior para a menor
+/// pontuação (com desempate pelas posições iniciais nas sequências).
+pub fn blast(first: &[u8], second: &[u8], config: &BlastConfig) -> Vec<LocalAlignment> {
+    let hits = find_hits(first, second, config.word_size());
+    let mut seen = HashSet::new();
+    let mut hsps = Vec::new();
+
+    for hit in hits {
+        let hsp = extend_hit(first, second, hit, config);
+        if hsp.score >= config.min_score()
+            && seen.insert((
+                hsp.first_range.start,
+                hsp.first_range.end,
+                hsp.second_range.start,
+                hsp.second_range.end,
+            ))
+        {
+            hsps.push(hsp);
+        }
+    }
+
+    hsps.sort_by(|left, right| {
+        right
+            .score
+            .cmp(&left.score)
+            .then_with(|| left.first_range.start.cmp(&right.first_range.start))
+            .then_with(|| left.second_range.start.cmp(&right.second_range.start))
+            .then_with(|| left.first_range.end.cmp(&right.first_range.end))
+    });
+
+    hsps.into_iter()
+        .map(|hsp| hsp_to_local_alignment(first, second, hsp))
+        .collect()
+}
+
+/// Retorna o melhor alinhamento local encontrado pelo BLAST, se houver.
+pub fn blast_best(first: &[u8], second: &[u8], config: &BlastConfig) -> Option<LocalAlignment> {
+    blast(first, second, config).into_iter().next()
+}
+
 fn index_seeds(sequence: &[u8], word_size: usize) -> HashMap<&[u8], Vec<usize>> {
     let mut index: HashMap<&[u8], Vec<usize>> = HashMap::new();
     if word_size == 0 || sequence.len() < word_size {
@@ -105,7 +147,6 @@ fn index_seeds(sequence: &[u8], word_size: usize) -> HashMap<&[u8], Vec<usize>> 
     index
 }
 
-#[allow(dead_code)]
 fn find_hits(first: &[u8], second: &[u8], word_size: usize) -> Vec<(usize, usize)> {
     if word_size == 0 || first.len() < word_size || second.len() < word_size {
         return Vec::new();
@@ -125,7 +166,6 @@ fn find_hits(first: &[u8], second: &[u8], word_size: usize) -> Vec<(usize, usize
     hits
 }
 
-#[allow(dead_code)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Hsp {
     score: i64,
@@ -133,7 +173,6 @@ struct Hsp {
     second_range: Range<usize>,
 }
 
-#[allow(dead_code)]
 fn substitution_score(first: u8, second: u8, scoring: &Scoring) -> i64 {
     i64::from(if first == second {
         scoring.match_score
@@ -142,7 +181,6 @@ fn substitution_score(first: u8, second: u8, scoring: &Scoring) -> i64 {
     })
 }
 
-#[allow(dead_code)]
 fn extend_hit(first: &[u8], second: &[u8], hit: (usize, usize), config: &BlastConfig) -> Hsp {
     let (first_start, second_start) = hit;
     let word_size = config.word_size();
@@ -200,9 +238,35 @@ fn extend_hit(first: &[u8], second: &[u8], hit: (usize, usize), config: &BlastCo
     }
 }
 
+fn hsp_to_local_alignment(first: &[u8], second: &[u8], hsp: Hsp) -> LocalAlignment {
+    let aligned_first = first[hsp.first_range.clone()]
+        .iter()
+        .copied()
+        .map(Some)
+        .collect();
+    let aligned_second = second[hsp.second_range.clone()]
+        .iter()
+        .copied()
+        .map(Some)
+        .collect();
+
+    LocalAlignment {
+        alignment: Alignment {
+            score: hsp.score,
+            first: aligned_first,
+            second: aligned_second,
+        },
+        first_range: hsp.first_range,
+        second_range: hsp.second_range,
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{BlastConfig, BlastError, Hsp, Scoring, extend_hit, find_hits, index_seeds};
+    use super::{
+        BlastConfig, BlastError, Hsp, Scoring, blast, blast_best, extend_hit, find_hits,
+        index_seeds,
+    };
 
     const SCORING: Scoring = Scoring {
         match_score: 2,
@@ -354,6 +418,56 @@ mod tests {
                 first_range: 0..8,
                 second_range: 0..8,
             }
+        );
+    }
+
+    // Confere que múltiplos hits no mesmo segmento geram apenas um HSP.
+    #[test]
+    fn deduplicates_hsps_from_overlapping_seeds() {
+        let config = BlastConfig::new(3, 0, 1, SCORING).unwrap();
+        let results = blast(b"ACGTAC", b"ACGTAC", &config);
+
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].alignment.score, 12);
+        assert_eq!(results[0].first_range, 0..6);
+        assert_eq!(results[0].second_range, 0..6);
+        assert_eq!(
+            results[0].alignment.first,
+            [
+                Some(b'A'),
+                Some(b'C'),
+                Some(b'G'),
+                Some(b'T'),
+                Some(b'A'),
+                Some(b'C'),
+            ]
+        );
+        assert_eq!(results[0].alignment.second, results[0].alignment.first);
+    }
+
+    // Confere a filtragem de HSPs abaixo de min_score.
+    #[test]
+    fn filters_hsps_below_min_score() {
+        let config = BlastConfig::new(3, 0, 7, SCORING).unwrap();
+
+        assert!(blast(b"ACG", b"ACG", &config).is_empty());
+        assert_eq!(blast_best(b"ACG", b"ACG", &config), None);
+    }
+
+    // Confere a ordenação por pontuação decrescente e o retorno de blast_best.
+    #[test]
+    fn orders_hsps_by_score_and_returns_best() {
+        let config = BlastConfig::new(3, 0, 6, SCORING).unwrap();
+        let results = blast(b"ACGXXXXTGCAT", b"ACGYYYYTGCAT", &config);
+
+        assert_eq!(results.len(), 2);
+        assert_eq!(results[0].alignment.score, 10);
+        assert_eq!(results[0].first_range, 7..12);
+        assert_eq!(results[1].alignment.score, 6);
+        assert_eq!(results[1].first_range, 0..3);
+        assert_eq!(
+            blast_best(b"ACGXXXXTGCAT", b"ACGYYYYTGCAT", &config),
+            Some(results[0].clone())
         );
     }
 }
