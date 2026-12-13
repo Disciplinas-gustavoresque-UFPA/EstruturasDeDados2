@@ -1,4 +1,5 @@
 use super::Scoring;
+use std::collections::HashMap;
 use std::fmt;
 
 /// Erro de validação nos parâmetros do algoritmo BLAST.
@@ -89,9 +90,43 @@ impl BlastConfig {
     }
 }
 
+#[allow(dead_code)]
+fn index_seeds(sequence: &[u8], word_size: usize) -> HashMap<&[u8], Vec<usize>> {
+    let mut index: HashMap<&[u8], Vec<usize>> = HashMap::new();
+    if word_size == 0 || sequence.len() < word_size {
+        return index;
+    }
+
+    for (position, word) in sequence.windows(word_size).enumerate() {
+        index.entry(word).or_default().push(position);
+    }
+
+    index
+}
+
+#[allow(dead_code)]
+fn find_hits(first: &[u8], second: &[u8], word_size: usize) -> Vec<(usize, usize)> {
+    if word_size == 0 || first.len() < word_size || second.len() < word_size {
+        return Vec::new();
+    }
+
+    let seed_index = index_seeds(first, word_size);
+    let mut hits = Vec::new();
+
+    for (second_pos, word) in second.windows(word_size).enumerate() {
+        if let Some(first_positions) = seed_index.get(word) {
+            for &first_pos in first_positions {
+                hits.push((first_pos, second_pos));
+            }
+        }
+    }
+
+    hits
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{BlastConfig, BlastError, Scoring};
+    use super::{BlastConfig, BlastError, Scoring, find_hits, index_seeds};
 
     const SCORING: Scoring = Scoring {
         match_score: 2,
@@ -131,5 +166,46 @@ mod tests {
             let error = BlastConfig::new(3, 2, min_score, SCORING).unwrap_err();
             assert_eq!(error, BlastError::NonPositiveMinScore { min_score });
         }
+    }
+
+    // Confere a indexação de k-mers repetidos preservando a ordem das posições.
+    #[test]
+    fn indexes_repeated_seeds_in_order() {
+        let index = index_seeds(b"ABAB", 2);
+
+        assert_eq!(index.get(&b"AB"[..]), Some(&vec![0, 2]));
+        assert_eq!(index.get(&b"BA"[..]), Some(&vec![1]));
+        assert_eq!(index.len(), 2);
+    }
+
+    // Confere que sequências vazias ou menores que word_size não geram hits.
+    #[test]
+    fn returns_no_hits_for_empty_or_short_sequences() {
+        assert!(find_hits(b"", b"ACGT", 3).is_empty());
+        assert!(find_hits(b"ACGT", b"", 3).is_empty());
+        assert!(find_hits(b"AC", b"ACGT", 3).is_empty());
+        assert!(find_hits(b"ACGT", b"AC", 3).is_empty());
+    }
+
+    // Confere que sequências sem k-mers em comum não geram hits.
+    #[test]
+    fn returns_no_hits_when_sequences_do_not_share_seeds() {
+        assert!(find_hits(b"AAAA", b"CCCC", 2).is_empty());
+    }
+
+    // Confere a localização de hits exatos entre duas sequências.
+    #[test]
+    fn finds_exact_seed_hits() {
+        assert_eq!(find_hits(b"TACG", b"GACGT", 3), vec![(1, 1)]);
+        assert_eq!(find_hits(b"TACG", b"GACGT", 2), vec![(1, 1), (2, 2)]);
+    }
+
+    // Confere todos os pares gerados quando um k-mer ocorre várias vezes.
+    #[test]
+    fn finds_all_hits_for_repeated_seeds() {
+        assert_eq!(
+            find_hits(b"AAA", b"AAA", 2),
+            vec![(0, 0), (1, 0), (0, 1), (1, 1)]
+        );
     }
 }
