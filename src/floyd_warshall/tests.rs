@@ -184,11 +184,10 @@ fn best_case_graph_without_edges() {
     }
 }
 
-#[test]
-fn worst_case_complete_graph() {
-    // Pior caso: todos alcançam todos desde o começo, então nenhuma linha é
-    // pulada. Com peso (i − j)², o melhor é andar de um em um vértice.
-    let n: usize = 30;
+/// Grafo completo do pior caso: todos alcançam todos desde o começo, então
+/// nenhuma linha é pulada. Com peso (i − j)², o melhor é andar de um em um
+/// vértice, e a distância de i até j é |i − j|.
+fn complete_graph_with_squared_steps(n: usize) -> Graph<(), f64> {
     let mut edges = Vec::new();
     for i in 0..n {
         for j in 0..n {
@@ -198,7 +197,13 @@ fn worst_case_complete_graph() {
             }
         }
     }
-    let paths = floyd_warshall(&directed(n, &edges)).unwrap();
+    directed(n, &edges)
+}
+
+#[test]
+fn worst_case_complete_graph() {
+    let n = 30;
+    let paths = floyd_warshall(&complete_graph_with_squared_steps(n)).unwrap();
     for i in 0..n {
         for j in 0..n {
             assert_eq!(
@@ -216,4 +221,71 @@ fn decimal_weights_follow_floating_point_sums() {
     // 0.1 + 0.2 dá 0.30000000000000004, como em qualquer conta com f64.
     let paths = floyd_warshall(&directed(3, &[(0, 1, 0.1), (1, 2, 0.2)])).unwrap();
     assert_eq!(paths.distance(id(0), id(2)), Some(0.1 + 0.2));
+}
+
+// ---------------------------------------------------------------------------
+// Caminhos: reconstruídos pela matriz de predecessores
+// ---------------------------------------------------------------------------
+
+/// Lista de vértices a partir dos índices.
+fn ids(indices: &[usize]) -> Vec<NodeId> {
+    indices.iter().map(|&i| id(i)).collect()
+}
+
+#[test]
+fn cormen_example_paths_match_the_book() {
+    let paths = floyd_warshall(&directed(5, &CORMEN)).unwrap();
+    assert_eq!(paths.path(id(0), id(1)), Some(ids(&[0, 4, 3, 2, 1])));
+    assert_eq!(paths.path(id(2), id(0)), Some(ids(&[2, 1, 3, 0])));
+    assert_eq!(paths.path(id(4), id(2)), Some(ids(&[4, 3, 2])));
+    assert_eq!(paths.path(id(1), id(4)), Some(ids(&[1, 3, 0, 4])));
+}
+
+#[test]
+fn guide_example_paths() {
+    let paths = floyd_warshall(&directed(4, &GUIDE)).unwrap();
+    assert_eq!(paths.path(id(0), id(3)), Some(ids(&[0, 2, 1, 3])));
+    assert_eq!(paths.path(id(2), id(0)), Some(ids(&[2, 1, 3, 0])));
+    assert_eq!(paths.path(id(3), id(1)), Some(ids(&[3, 0, 2, 1])));
+}
+
+#[test]
+fn path_to_itself_is_the_node_alone() {
+    let paths = floyd_warshall(&directed(5, &CORMEN)).unwrap();
+    assert_eq!(paths.path(id(3), id(3)), Some(ids(&[3])));
+}
+
+#[test]
+fn no_path_gives_none() {
+    let paths = floyd_warshall(&directed(2, &[(0, 1, 1.0)])).unwrap();
+    assert_eq!(paths.path(id(1), id(0)), None);
+    assert_eq!(paths.path(id(0), id(9)), None);
+}
+
+#[test]
+fn worst_case_paths_walk_one_step_at_a_time() {
+    let paths = floyd_warshall(&complete_graph_with_squared_steps(30)).unwrap();
+    let forward: Vec<usize> = (0..30).collect();
+    let backward: Vec<usize> = (0..30).rev().collect();
+    assert_eq!(paths.path(id(0), id(29)), Some(ids(&forward)));
+    assert_eq!(paths.path(id(29), id(0)), Some(ids(&backward)));
+}
+
+#[test]
+fn undirected_path_can_be_read_backwards() {
+    let paths = floyd_warshall(&undirected(3, &[(0, 1, 1.0), (1, 2, 2.0), (0, 2, 5.0)])).unwrap();
+    assert_eq!(paths.path(id(2), id(0)), Some(ids(&[2, 1, 0])));
+}
+
+#[test]
+fn path_stops_on_inconsistent_predecessors() {
+    // Tabela montada à mão com um predecessor que aponta para si mesmo.
+    // Isso não sai do algoritmo, mas a reconstrução precisa terminar mesmo
+    // assim, sem entrar em laço infinito.
+    let broken = ShortestPaths {
+        node_count: 2,
+        distances: vec![0.0, 1.0, 1.0, 0.0],
+        predecessors: vec![None, Some(id(1)), Some(id(0)), None],
+    };
+    assert_eq!(broken.path(id(0), id(1)), None);
 }

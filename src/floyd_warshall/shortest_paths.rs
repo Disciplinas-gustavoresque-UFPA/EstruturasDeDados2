@@ -29,6 +29,23 @@ impl ShortestPaths {
         }
     }
 
+    pub fn path(&self, source: NodeId, target: NodeId) -> Option<Vec<NodeId>> {
+        self.distance(source, target)?; // ids válidos e existe caminho
+        let row = source.index() * self.node_count;
+        let mut path = vec![target];
+        let mut current = target;
+        while current != source {
+            // Proteção: um caminho simples tem no máximo n vértices.
+            if path.len() >= self.node_count {
+                return None;
+            }
+            current = self.predecessors[row + current.index()]?;
+            path.push(current);
+        }
+        path.reverse();
+        Some(path)
+    }
+
     pub fn distances_from(&self, source: NodeId) -> Option<&[f64]> {
         let n = self.node_count;
         if source.index() >= n {
