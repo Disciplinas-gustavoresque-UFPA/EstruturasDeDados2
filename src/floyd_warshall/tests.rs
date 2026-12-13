@@ -688,3 +688,50 @@ fn matches_independent_references_on_pseudorandom_graphs() {
         "poucos grafos de um dos tipos: {with_cycle} com ciclo negativo, {without_cycle} sem"
     );
 }
+
+#[test]
+fn matches_bellman_ford_on_a_larger_graph() {
+    // 150 vértices e cerca de 2.250 arcos, com pesos negativos, mas sem ciclo
+    // negativo: cada arco u → v custa c + p(u) − p(v), com c ≥ 0. Num ciclo,
+    // os p se cancelam e sobra a soma dos c, que nunca é negativa. Os pesos
+    // variam muito (c vai de 0 a 999), e a semente foi escolhida para que
+    // todo vértice fique no meio de algum menor caminho: assim, pular
+    // qualquer rodada k muda alguma distância e o teste falha.
+    let n = 150;
+    let mut rng = SplitMix64(2_042);
+    let potential: Vec<f64> = (0..n).map(|_| rng.below(2_001) as f64).collect();
+    let mut graph = Graph::new_directed();
+    for _ in 0..n {
+        graph.add_node(());
+    }
+    let mut arcs = Vec::new();
+    let mut weight_of = vec![vec![None; n]; n];
+    for u in 0..n {
+        for v in 0..n {
+            if u != v && rng.below(10) == 0 {
+                let weight = rng.below(1_000) as f64 + potential[u] - potential[v];
+                graph.add_edge(id(u), id(v), weight).unwrap();
+                arcs.push((u, v, weight));
+                weight_of[u][v] = Some(weight);
+            }
+        }
+    }
+    let negative_arcs = arcs.iter().filter(|&&(_, _, w)| w < 0.0).count();
+    assert!(arcs.len() > 2_000 && negative_arcs > 500);
+
+    let paths = floyd_warshall(&graph).unwrap();
+    for s in 0..n {
+        let expected = bellman_ford(n, &arcs, s).expect("não há ciclo negativo");
+        assert_eq!(paths.distances_from(id(s)), Some(&expected[..]));
+        for (t, &best) in expected.iter().enumerate() {
+            let path = paths.path(id(s), id(t)).expect("o grafo é bem ligado");
+            assert_eq!(path.first(), Some(&id(s)));
+            assert_eq!(path.last(), Some(&id(t)));
+            let total: f64 = path
+                .windows(2)
+                .map(|pair| weight_of[pair[0].index()][pair[1].index()].expect("arco existe"))
+                .sum();
+            assert_eq!(total, best, "peso do caminho de {s} até {t}");
+        }
+    }
+}

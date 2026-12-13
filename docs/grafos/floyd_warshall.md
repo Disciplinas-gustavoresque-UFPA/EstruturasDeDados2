@@ -264,7 +264,7 @@ Como m ≤ n², o total é **Θ(n³) no pior caso e Θ(n²) no melhor caso**, co
 - **Pior caso:** todos chegam a todos desde a primeira rodada, como num grafo completo. Cada rodada faz as n × n contas.
 - **Melhor caso:** um grafo sem arestas. Na rodada k, o código pula a linha de i quando i ainda não chega a k, porque passar por k não ajuda ninguém. Sem arestas, ninguém chega a ninguém, e cada rodada só examina a linha do próprio k.
 
-Tempos medidos, dobrando n (compilação `--release`, num computador pessoal com processador Apple M5):
+Tempos medidos, dobrando n (compilação `--release`, num computador pessoal com processador Apple M5; cada tempo é a mediana de várias repetições):
 
 | n | Melhor caso (sem arestas) | Pior caso (grafo completo) |
 |---|---|---|
@@ -286,6 +286,7 @@ Os testes ficam em `src/floyd_warshall/tests.rs`:
 | melhor e pior caso | grafo sem arestas (n = 40) e grafo completo (n = 30), em que todo menor caminho anda um vértice de cada vez |
 | erros | cada erro da tabela acima, inclusive o primeiro peso inválido, os pesos perto do limite e o ciclo negativo com números que chegam a −∞ |
 | comparação com outros métodos | 500 grafos pseudoaleatórios (semente fixa, até 7 vértices, direcionados ou não, com pesos negativos). Cada distância é comparada com a do Bellman–Ford; cada caminho é conferido aresta por aresta; e a presença de ciclo negativo é comparada com uma busca por todos os ciclos |
+| grafo maior | 150 vértices e cerca de 2.250 arcos, uns 700 deles negativos, mas sem ciclo negativo. As distâncias de todos os pares são comparadas com as do Bellman–Ford, e cada caminho é conferido. A semente foi escolhida para que todo vértice fique no meio de algum menor caminho: se o código pulasse qualquer rodada, o teste falharia |
 
 A semente fixa faz o teste pseudoaleatório dar sempre o mesmo resultado, em qualquer computador. Para rodar:
 
