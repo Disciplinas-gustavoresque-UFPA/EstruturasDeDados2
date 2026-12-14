@@ -1,14 +1,39 @@
+//! Tabela hash com Cuckoo Hashing.
+//!
+//! Usa duas tabelas e duas funções hash. Cada chave só pode ficar em uma de
+//! duas posições (uma em cada tabela), então a busca e a remoção olham no
+//! máximo duas posições: O(1) no pior caso.
+//!
+//! Na inserção, se a posição estiver ocupada, a chave nova "expulsa" a antiga,
+//! que vai para a sua posição na outra tabela (como o filhote de cuco que
+//! empurra os outros ovos do ninho). Se as expulsões entrarem em ciclo, a
+//! tabela cresce e todas as chaves são redistribuídas.
+//!
+//! Limitação: cada chave só tem duas posições possíveis. Se três ou mais
+//! chaves distintas produzirem sempre o mesmo hash (por exemplo, um tipo com
+//! uma implementação de `Hash` ruim), não existe lugar para todas. Nesse caso
+//! a inserção entra em pânico com uma mensagem clara, em vez de crescer a
+//! tabela sem parar. Com o `DefaultHasher` e as sementes trocadas a cada
+//! redimensionamento, isso não acontece na prática.
+
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 
 /// Capacidade inicial de cada uma das duas tabelas.
 const CAPACIDADE_INICIAL: usize = 8;
 
+/// Quantas vezes a capacidade pode passar do número de chaves antes de
+/// concluirmos que as chaves colidem sempre (ver a limitação no topo).
+const FOLGA_MAXIMA: usize = 64;
+
 /// Tabela hash com Cuckoo Hashing.
 ///
 /// # Exemplo
 ///
-/// ```
+/// Marcado como `ignore` porque o módulo `data_structures` ainda não é
+/// exportado em `src/lib.rs`, então os testes de documentação não o alcançam.
+///
+/// ```ignore
 /// use estruturas_de_dados_2::data_structures::cuckoo_hash::CuckooHash;
 ///
 /// let mut idades = CuckooHash::new();
@@ -176,6 +201,11 @@ impl<K: Hash + Eq, V> CuckooHash<K, V> {
         let mut nova_capacidade = nova_capacidade;
 
         loop {
+            let chaves = itens.len() + 1;
+            assert!(
+                nova_capacidade <= FOLGA_MAXIMA * chaves.max(CAPACIDADE_INICIAL),
+                "não há posição para as chaves: várias chaves distintas têm sempre o mesmo hash"
+            );
             self.capacidade = nova_capacidade;
             self.tabelas = [
                 Self::tabela_vazia(nova_capacidade),
@@ -251,6 +281,32 @@ mod testes {
             let na_t0 = matches!(&t.tabelas[0][t.indice(0, &i)], Some((k, _)) if *k == i);
             let na_t1 = matches!(&t.tabelas[1][t.indice(1, &i)], Some((k, _)) if *k == i);
             assert!(na_t0 || na_t1);
+        }
+    }
+
+    /// Chave cujo `Hash` não escreve nada: todas as chaves têm o mesmo hash.
+    #[derive(PartialEq, Eq)]
+    struct ChaveComHashRuim(u32);
+
+    impl Hash for ChaveComHashRuim {
+        fn hash<H: Hasher>(&self, _: &mut H) {}
+    }
+
+    #[test]
+    fn duas_chaves_com_o_mesmo_hash_cabem() {
+        let mut t = CuckooHash::new();
+        t.insert(ChaveComHashRuim(1), "um");
+        t.insert(ChaveComHashRuim(2), "dois");
+        assert_eq!(t.get(&ChaveComHashRuim(1)), Some(&"um"));
+        assert_eq!(t.get(&ChaveComHashRuim(2)), Some(&"dois"));
+    }
+
+    #[test]
+    #[should_panic(expected = "mesmo hash")]
+    fn tres_chaves_com_o_mesmo_hash_entram_em_panico_em_vez_de_crescer_sem_fim() {
+        let mut t = CuckooHash::new();
+        for i in 0..3 {
+            t.insert(ChaveComHashRuim(i), i);
         }
     }
 
