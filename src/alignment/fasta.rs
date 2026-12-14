@@ -1,4 +1,4 @@
-use super::Scoring;
+use super::{Alignment, LocalAlignment, Scoring};
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::ops::Range;
@@ -79,7 +79,53 @@ impl FastaConfig {
     }
 }
 
-#[allow(dead_code)]
+/// Pontuações obtidas nas etapas clássicas do algoritmo FASTA (`init1`, `initn` e `opt`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FastaScores {
+    pub init1: i64,
+    pub initn: i64,
+    pub opt: i64,
+}
+
+/// Executa o alinhamento local heurístico FASTA.
+///
+/// Localiza *k-tuples* compartilhadas, seleciona a melhor diagonal (`init1`) e refina
+/// o alinhamento com Smith-Waterman restrito à banda configurada (`opt`).
+/// Retorna `None` quando não há *k-tuples* em comum ou pontuação positiva.
+pub fn fasta(first: &[u8], second: &[u8], config: &FastaConfig) -> Option<LocalAlignment> {
+    let regions = top_diagonal_regions(first, second, config);
+    let best_diagonal = regions.first()?.diagonal;
+    let local = banded_smith_waterman(
+        first,
+        second,
+        best_diagonal,
+        config.band_width(),
+        &config.scoring(),
+    );
+    (local.alignment.score > 0).then_some(local)
+}
+
+/// Calcula as pontuações `init1`, `initn` e `opt` do pipeline FASTA.
+pub fn fasta_scores(first: &[u8], second: &[u8], config: &FastaConfig) -> FastaScores {
+    let regions = top_diagonal_regions(first, second, config);
+    let Some(best) = regions.first() else {
+        return FastaScores {
+            init1: 0,
+            initn: 0,
+            opt: 0,
+        };
+    };
+
+    let scoring = config.scoring();
+    let init1 = best.score;
+    let initn = chain_diagonal_regions(&regions, &scoring);
+    let opt = banded_smith_waterman(first, second, best.diagonal, config.band_width(), &scoring)
+        .alignment
+        .score;
+
+    FastaScores { init1, initn, opt }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct DiagonalRegion {
     diagonal: isize,
@@ -88,7 +134,6 @@ struct DiagonalRegion {
     second_range: Range<usize>,
 }
 
-#[allow(dead_code)]
 fn substitution_score(first: u8, second: u8, scoring: &Scoring) -> i64 {
     i64::from(if first == second {
         scoring.match_score
@@ -97,7 +142,6 @@ fn substitution_score(first: u8, second: u8, scoring: &Scoring) -> i64 {
     })
 }
 
-#[allow(dead_code)]
 fn active_diagonals(first: &[u8], second: &[u8], ktup: usize) -> HashSet<isize> {
     let mut diagonals = HashSet::new();
     if ktup == 0 || first.len() < ktup || second.len() < ktup {
@@ -120,7 +164,6 @@ fn active_diagonals(first: &[u8], second: &[u8], ktup: usize) -> HashSet<isize> 
     diagonals
 }
 
-#[allow(dead_code)]
 fn best_region_on_diagonal(
     first: &[u8],
     second: &[u8],
@@ -172,12 +215,7 @@ fn best_region_on_diagonal(
     }
 }
 
-#[allow(dead_code)]
-fn top_diagonal_regions(
-    first: &[u8],
-    second: &[u8],
-    config: &FastaConfig,
-) -> Vec<DiagonalRegion> {
+fn top_diagonal_regions(first: &[u8], second: &[u8], config: &FastaConfig) -> Vec<DiagonalRegion> {
     let scoring = config.scoring();
     let mut regions: Vec<DiagonalRegion> = active_diagonals(first, second, config.ktup())
         .into_iter()
@@ -196,7 +234,6 @@ fn top_diagonal_regions(
     regions
 }
 
-#[allow(dead_code)]
 fn chain_diagonal_regions(regions: &[DiagonalRegion], scoring: &Scoring) -> i64 {
     if regions.is_empty() {
         return 0;
@@ -238,6 +275,90 @@ fn chain_diagonal_regions(regions: &[DiagonalRegion], scoring: &Scoring) -> i64 
     }
 
     best_chain.into_iter().max().unwrap_or(0)
+}
+
+fn banded_smith_waterman(
+    first: &[u8],
+    second: &[u8],
+    center_diagonal: isize,
+    band_width: usize,
+    scoring: &Scoring,
+) -> LocalAlignment {
+    let band = band_width as isize;
+    let width = 2 * band_width + 1;
+    let gap = i64::from(scoring.gap_score);
+    let mut matrix = vec![vec![0_i64; width]; first.len() + 1];
+    let mut best_score = 0;
+    let mut best_position = (0, 0);
+
+    for row in 1..=first.len() {
+        let min_col = (row as isize - center_diagonal - band).max(1);
+        let max_col = (row as isize - center_diagonal + band).min(second.len() as isize);
+        if min_col > max_col {
+            continue;
+        }
+
+        for col in (min_col as usize)..=(max_col as usize) {
+            let band_idx = (col as isize - (row as isize - center_diagonal) + band) as usize;
+            let diagonal = matrix[row - 1][band_idx]
+                + substitution_score(first[row - 1], second[col - 1], scoring);
+            let mut score = diagonal.max(0);
+            if band_idx + 1 < width {
+                score = score.max(matrix[row - 1][band_idx + 1] + gap);
+            }
+            if band_idx > 0 {
+                score = score.max(matrix[row][band_idx - 1] + gap);
+            }
+
+            matrix[row][band_idx] = score;
+            if score > best_score {
+                best_score = score;
+                best_position = (row, col);
+            }
+        }
+    }
+
+    let (mut row, mut col) = best_position;
+    let mut aligned_first = Vec::new();
+    let mut aligned_second = Vec::new();
+
+    while row > 0 && col > 0 {
+        let band_idx = (col as isize - (row as isize - center_diagonal) + band) as usize;
+        let current = matrix[row][band_idx];
+        if current == 0 {
+            break;
+        }
+
+        let diagonal = matrix[row - 1][band_idx]
+            + substitution_score(first[row - 1], second[col - 1], scoring);
+        if current == diagonal {
+            row -= 1;
+            col -= 1;
+            aligned_first.push(Some(first[row]));
+            aligned_second.push(Some(second[col]));
+        } else if band_idx + 1 < width && current == matrix[row - 1][band_idx + 1] + gap {
+            row -= 1;
+            aligned_first.push(Some(first[row]));
+            aligned_second.push(None);
+        } else {
+            col -= 1;
+            aligned_first.push(None);
+            aligned_second.push(Some(second[col]));
+        }
+    }
+
+    aligned_first.reverse();
+    aligned_second.reverse();
+
+    LocalAlignment {
+        alignment: Alignment {
+            score: best_score,
+            first: aligned_first,
+            second: aligned_second,
+        },
+        first_range: row..best_position.0,
+        second_range: col..best_position.1,
+    }
 }
 
 #[cfg(test)]
