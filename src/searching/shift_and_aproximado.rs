@@ -19,6 +19,11 @@ pub const TAMANHO_MAXIMO_PADRAO: usize = 64;
 /// Devolve as posições (índices em bytes) do **último caractere** de cada
 /// ocorrência encontrada no texto, em ordem crescente.
 ///
+/// O uso esperado é com `k` menor que o tamanho do padrão. Com `k` maior ou
+/// igual ao tamanho do padrão, toda posição do texto é uma ocorrência (basta
+/// apagar o padrão inteiro); por isso valores maiores de `k` são tratados
+/// como `k = padrao.len()`, sem custo extra de memória.
+///
 /// # Panics
 ///
 /// Se o padrão tiver mais de [`TAMANHO_MAXIMO_PADRAO`] caracteres.
@@ -34,6 +39,7 @@ pub const TAMANHO_MAXIMO_PADRAO: usize = 64;
 /// // Com 1 erro, "cassa" também casa com "casa".
 /// assert!(shift_and_aproximado("cassa", "casa", 1).contains(&4));
 /// ```
+#[must_use]
 pub fn shift_and_aproximado(texto: &str, padrao: &str, k: usize) -> Vec<usize> {
     let padrao = padrao.as_bytes();
     let m = padrao.len();
@@ -44,6 +50,9 @@ pub fn shift_and_aproximado(texto: &str, padrao: &str, k: usize) -> Vec<usize> {
     if m == 0 {
         return Vec::new();
     }
+    // Com k >= m o resultado já é "todas as posições": limitar k evita alocar
+    // k + 1 estados à toa (e o estouro de `0..=k` com k = usize::MAX).
+    let k = k.min(m);
 
     let mascaras = montar_mascaras(padrao);
     let bit_final = 1u64 << (m - 1);
@@ -150,6 +159,22 @@ mod testes {
     fn padrao_maior_que_64_entra_em_panico() {
         let padrao = "a".repeat(65);
         shift_and_aproximado("aaaa", &padrao, 0);
+    }
+
+    #[test]
+    fn k_muito_grande_nao_estoura_e_casa_em_todas_as_posicoes() {
+        assert!(shift_and_aproximado("", "a", usize::MAX).is_empty());
+        assert_eq!(shift_and_aproximado("xyz", "ab", usize::MAX), vec![0, 1, 2]);
+        for k in 2..6 {
+            assert_eq!(
+                shift_and_aproximado("abracadabra", "abra", k),
+                referencia("abracadabra", "abra", k)
+            );
+        }
+        assert_eq!(
+            shift_and_aproximado("abracadabra", "abra", usize::MAX),
+            shift_and_aproximado("abracadabra", "abra", 4)
+        );
     }
 
     #[test]
