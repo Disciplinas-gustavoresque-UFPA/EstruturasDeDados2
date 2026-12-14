@@ -1,4 +1,3 @@
-
 pub fn quick_sort<T: Ord>(elements: &mut [T]) {
     if elements.len() <= 1 {
         return;
@@ -123,6 +122,25 @@ mod tests {
         quick_sort(&mut values);
         assert_eq!(values, ['a', 'b', 'c', 'd']);
     }
+
+    #[test]
+    fn test_trace_35_elements_sorted_reverse_and_equal() {
+        let mut steps = Vec::new();
+
+        let mut sorted: Vec<i32> = (1..=35).collect();
+        assert!(super::quick_sort_with_trace(&mut sorted, &mut steps, 0).is_ok());
+        assert_eq!(sorted, (1..=35).collect::<Vec<i32>>());
+
+        let mut reverse: Vec<i32> = (1..=35).rev().collect();
+        assert!(super::quick_sort_with_trace(&mut reverse, &mut steps, 0).is_ok());
+        assert_eq!(reverse, (1..=35).collect::<Vec<i32>>());
+
+        let mut equal = vec![7; 35];
+        assert!(super::quick_sort_with_trace(&mut equal, &mut steps, 0).is_ok());
+        assert_eq!(equal, vec![7; 35]);
+
+        assert!(steps.iter().any(|s| s.pivot.is_some() && s.active_range.is_some()));
+    }
 }
 
 // Versão instrumentada para a visualização.
@@ -145,55 +163,88 @@ pub(super) fn quick_sort_with_trace(
     )
 }
 
+fn select_median_of_three_pivot(elements: &mut [i32], low: usize, high: usize) {
+    let mid = low + (high - low) / 2;
+
+    if elements[low] > elements[mid] {
+        elements.swap(low, mid);
+    }
+    if elements[low] > elements[high] {
+        elements.swap(low, high);
+    }
+    if elements[mid] > elements[high] {
+        elements.swap(mid, high);
+    }
+
+    // Move a mediana para `high` para particionamento de Lomuto.
+    elements.swap(mid, high);
+}
+
 fn quick_sort_range_with_trace(
     elements: &mut [i32],
-    low: usize,
-    high: usize,
+    mut low: usize,
+    mut high: usize,
     steps: &mut Vec<super::SortStep>,
     depth: usize,
 ) -> Result<(), String> {
-    if low >= high {
-        return Ok(());
-    }
+    while low < high {
+        if depth >= 64 {
+            super::record_quick(
+                elements,
+                &[],
+                &[],
+                None,
+                Some([low, high]),
+                "Limite de recursão atingido; demonstração interrompida",
+                steps,
+            );
 
-    if depth >= 32 {
-        super::record(
-            elements,
-            &[],
-            &[],
-            "Limite de recursão atingido; demonstração interrompida",
-            steps,
-        );
+            return Err(
+                "O Quick Sort atingiu o limite de recursão da demonstração."
+                    .to_string(),
+            );
+        }
 
-        return Err(
-            "O Quick Sort atingiu o limite de recursão da demonstração."
-                .to_string(),
-        );
-    }
+        select_median_of_three_pivot(elements, low, high);
+        let pivot_index = partition_with_trace(elements, low, high, steps);
 
-    let pivot_index =
-        partition_with_trace(elements, low, high, steps);
+        let left_len = pivot_index.saturating_sub(low);
+        let right_len = high.saturating_sub(pivot_index);
 
-    // Ordena a região à esquerda do pivô.
-    if pivot_index > low {
-        quick_sort_range_with_trace(
-            elements,
-            low,
-            pivot_index - 1,
-            steps,
-            depth + 1,
-        )?;
-    }
+        // Faz recursão apenas na menor partição para manter profundidade O(log n).
+        if left_len < right_len {
+            if pivot_index > low {
+                quick_sort_range_with_trace(
+                    elements,
+                    low,
+                    pivot_index - 1,
+                    steps,
+                    depth + 1,
+                )?;
+            }
 
-    // Ordena a região à direita do pivô.
-    if pivot_index < high {
-        quick_sort_range_with_trace(
-            elements,
-            pivot_index + 1,
-            high,
-            steps,
-            depth + 1,
-        )?;
+            if pivot_index < high {
+                low = pivot_index + 1;
+            } else {
+                break;
+            }
+        } else {
+            if pivot_index < high {
+                quick_sort_range_with_trace(
+                    elements,
+                    pivot_index + 1,
+                    high,
+                    steps,
+                    depth + 1,
+                )?;
+            }
+
+            if pivot_index > low {
+                high = pivot_index - 1;
+            } else {
+                break;
+            }
+        }
     }
 
     Ok(())
@@ -209,22 +260,24 @@ fn partition_with_trace(
 ) -> usize {
     let mut pivot_position = low;
 
-    // Mostra o vetor completo e destaca o pivô.
-    super::record(
+    // Mostra o vetor completo, o intervalo ativo e destaca o pivô em `high`.
+    super::record_quick(
         elements,
         &[high],
         &[],
-        "Selecionando o último elemento do intervalo como pivô",
+        Some(high),
+        Some([low, high]),
+        "Selecionando o pivô do intervalo",
         steps,
     );
 
     for current in low..high {
-        // Registra os índices absolutos da comparação.
-        // elements continua sendo o vetor completo.
-        super::record(
+        super::record_quick(
             elements,
             &[current, high],
             &[],
+            Some(high),
+            Some([low, high]),
             "Comparando elemento com o pivô",
             steps,
         );
@@ -232,10 +285,12 @@ fn partition_with_trace(
         if elements[current] <= elements[high] {
             elements.swap(pivot_position, current);
 
-            super::record(
+            super::record_quick(
                 elements,
                 &[],
                 &[pivot_position, current],
+                Some(high),
+                Some([low, high]),
                 "Troca realizada",
                 steps,
             );
@@ -247,10 +302,12 @@ fn partition_with_trace(
     // Coloca o pivô na posição definitiva.
     elements.swap(pivot_position, high);
 
-    super::record(
+    super::record_quick(
         elements,
         &[],
         &[pivot_position, high],
+        Some(pivot_position),
+        Some([low, high]),
         "Pivô colocado em sua posição definitiva",
         steps,
     );
