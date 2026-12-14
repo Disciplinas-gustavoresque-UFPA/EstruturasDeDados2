@@ -196,6 +196,50 @@ fn top_diagonal_regions(
     regions
 }
 
+#[allow(dead_code)]
+fn chain_diagonal_regions(regions: &[DiagonalRegion], scoring: &Scoring) -> i64 {
+    if regions.is_empty() {
+        return 0;
+    }
+
+    let mut ordered = regions.to_vec();
+    ordered.sort_by(|left, right| {
+        left.first_range
+            .start
+            .cmp(&right.first_range.start)
+            .then_with(|| left.second_range.start.cmp(&right.second_range.start))
+            .then_with(|| left.first_range.end.cmp(&right.first_range.end))
+    });
+
+    let gap = i64::from(scoring.gap_score);
+    let mismatch = i64::from(scoring.mismatch_score);
+    let mut best_chain: Vec<i64> = ordered.iter().map(|region| region.score).collect();
+
+    for current in 0..ordered.len() {
+        for previous in 0..current {
+            if ordered[previous].first_range.end <= ordered[current].first_range.start
+                && ordered[previous].second_range.end <= ordered[current].second_range.start
+            {
+                let first_gap =
+                    ordered[current].first_range.start - ordered[previous].first_range.end;
+                let second_gap =
+                    ordered[current].second_range.start - ordered[previous].second_range.end;
+                let indels = first_gap.abs_diff(second_gap) as i64;
+                let substitutions = first_gap.min(second_gap) as i64;
+                let candidate = best_chain[previous]
+                    + indels * gap
+                    + substitutions * mismatch
+                    + ordered[current].score;
+                if candidate > best_chain[current] {
+                    best_chain[current] = candidate;
+                }
+            }
+        }
+    }
+
+    best_chain.into_iter().max().unwrap_or(0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{FastaConfig, FastaError, Scoring};
