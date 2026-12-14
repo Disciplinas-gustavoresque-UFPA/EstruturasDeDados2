@@ -363,7 +363,8 @@ fn banded_smith_waterman(
 
 #[cfg(test)]
 mod tests {
-    use super::{FastaConfig, FastaError, Scoring};
+    use super::super::smith_waterman;
+    use super::{FastaConfig, FastaError, FastaScores, Scoring, fasta, fasta_scores};
 
     const SCORING: Scoring = Scoring {
         match_score: 2,
@@ -388,5 +389,94 @@ mod tests {
             FastaConfig::new(2, 0, 4, SCORING).unwrap_err(),
             FastaError::InvalidTopDiagonals { top_diagonals: 0 }
         );
+    }
+
+    // Confere o melhor caso: sem k-tuples em comum, entradas vazias ou menores que ktup.
+    #[test]
+    fn handles_best_case_without_shared_ktuples() {
+        let config = FastaConfig::new(3, 10, 2, SCORING).unwrap();
+
+        for (first, second) in [
+            (&b"AAAAAAAA"[..], &b"CCCCCCCC"[..]),
+            (&b""[..], &b"ACGTACGT"[..]),
+            (&b"AC"[..], &b"ACGTACGT"[..]),
+        ] {
+            assert_eq!(fasta(first, second, &config), None);
+            assert_eq!(
+                fasta_scores(first, second, &config),
+                FastaScores {
+                    init1: 0,
+                    initn: 0,
+                    opt: 0,
+                }
+            );
+        }
+    }
+
+    // Confere init1, encadeamento initn e o efeito da largura da banda em opt.
+    #[test]
+    fn chains_diagonal_regions_and_refines_with_band() {
+        let first = b"ACGTZTGCA";
+        let second = b"ACGTTGCA";
+
+        let ungapped = FastaConfig::new(3, 10, 0, SCORING).unwrap();
+        assert_eq!(
+            fasta_scores(first, second, &ungapped),
+            FastaScores {
+                init1: 8,
+                initn: 14,
+                opt: 8,
+            }
+        );
+
+        let banded = FastaConfig::new(3, 10, 1, SCORING).unwrap();
+        assert_eq!(
+            fasta_scores(first, second, &banded),
+            FastaScores {
+                init1: 8,
+                initn: 14,
+                opt: 14,
+            }
+        );
+        let local = fasta(first, second, &banded).unwrap();
+        assert_eq!(local.alignment.score, 14);
+        assert_eq!(local.first_range, 0..9);
+        assert_eq!(local.second_range, 0..8);
+    }
+
+    // Confere o pior caso com sequências repetitivas gerando hits em várias diagonais.
+    #[test]
+    fn handles_worst_case_repetitive_sequences() {
+        let config = FastaConfig::new(2, 10, 2, SCORING).unwrap();
+        let local = fasta(b"AAAAAA", b"AAAAAA", &config).unwrap();
+
+        assert_eq!(
+            fasta_scores(b"AAAAAA", b"AAAAAA", &config),
+            FastaScores {
+                init1: 12,
+                initn: 12,
+                opt: 12,
+            }
+        );
+        assert_eq!(local.alignment.score, 12);
+        assert_eq!(local.first_range, 0..6);
+        assert_eq!(local.second_range, 0..6);
+    }
+
+    // Confere consistência com Smith-Waterman quando o alinhamento ótimo cabe na banda.
+    #[test]
+    fn matches_smith_waterman_within_band() {
+        let config = FastaConfig::new(2, 10, 2, SCORING).unwrap();
+
+        for (first, second) in [
+            (&b"TTACGCC"[..], &b"GACGT"[..]),
+            (&b"ACGTZTGCA"[..], &b"ACGTTGCA"[..]),
+            (&b"AACGG"[..], &b"AAGG"[..]),
+        ] {
+            assert_eq!(
+                fasta(first, second, &config).unwrap(),
+                smith_waterman(first, second, &SCORING)
+            );
+        }
     }
 }
