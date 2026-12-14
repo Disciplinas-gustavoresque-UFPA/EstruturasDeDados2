@@ -357,7 +357,10 @@ function montarQuadros(comparacoes, final) {
   const cenas = [];
   const cena = (linha, fala, extra = {}) =>
     cenas.push({ ordem: [...fila], linha, fala, comp, mov, ...extra });
-  cena("", "As colunas de gelo estão bagunçadas. O pinguim vai arrumar da menor para a maior.");
+  const jaOrdenada = alturas.every((h, i) => i === 0 || alturas[i - 1] <= h);
+  cena("", jaOrdenada
+    ? "As colunas já estão em ordem. O pinguim só vai conferir uma por uma."
+    : "As colunas de gelo estão bagunçadas. O pinguim vai arrumar da menor para a maior.");
   for (let i = 1; i < fila.length; i++) {
     const num = fila[i];
     let j = i;
