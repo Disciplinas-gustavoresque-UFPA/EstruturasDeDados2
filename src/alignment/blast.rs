@@ -263,6 +263,7 @@ fn hsp_to_local_alignment(first: &[u8], second: &[u8], hsp: Hsp) -> LocalAlignme
 
 #[cfg(test)]
 mod tests {
+    use super::super::smith_waterman;
     use super::{
         BlastConfig, BlastError, Hsp, Scoring, blast, blast_best, extend_hit, find_hits,
         index_seeds,
@@ -469,5 +470,87 @@ mod tests {
             blast_best(b"ACGXXXXTGCAT", b"ACGYYYYTGCAT", &config),
             Some(results[0].clone())
         );
+    }
+
+    // Confere o melhor caso: sequências sem seeds em comum ou curtas demais.
+    #[test]
+    fn handles_best_case_without_shared_seeds() {
+        let config = BlastConfig::new(3, 2, 1, SCORING).unwrap();
+
+        for (first, second) in [
+            (&b"AAAAAAAA"[..], &b"CCCCCCCC"[..]),
+            (&b""[..], &b"ACGTACGT"[..]),
+            (&b"AC"[..], &b"ACGTACGT"[..]),
+        ] {
+            assert!(blast(first, second, &config).is_empty());
+            assert_eq!(blast_best(first, second, &config), None);
+        }
+    }
+
+    // Confere o pior caso com sequências repetitivas: deduplicação e ordenação estável.
+    #[test]
+    fn handles_worst_case_repetitive_sequences() {
+        let config = BlastConfig::new(2, 0, 4, SCORING).unwrap();
+        let results = blast(b"AAAAA", b"AAAAA", &config);
+        let summary: Vec<(i64, usize, usize, usize, usize)> = results
+            .iter()
+            .map(|local| {
+                (
+                    local.alignment.score,
+                    local.first_range.start,
+                    local.first_range.end,
+                    local.second_range.start,
+                    local.second_range.end,
+                )
+            })
+            .collect();
+
+        assert_eq!(
+            summary,
+            vec![
+                (10, 0, 5, 0, 5),
+                (8, 0, 4, 1, 5),
+                (8, 1, 5, 0, 4),
+                (6, 0, 3, 2, 5),
+                (6, 2, 5, 0, 3),
+                (4, 0, 2, 3, 5),
+                (4, 3, 5, 0, 2),
+            ]
+        );
+    }
+
+    // Confere o desempate determinístico pelas posições iniciais nas duas sequências.
+    #[test]
+    fn breaks_score_ties_by_start_positions() {
+        let config = BlastConfig::new(3, 0, 6, SCORING).unwrap();
+
+        let by_first = blast(b"ACGXXTGC", b"TGCYYACG", &config);
+        assert_eq!(by_first.len(), 2);
+        assert_eq!(by_first[0].first_range, 0..3);
+        assert_eq!(by_first[0].second_range, 5..8);
+        assert_eq!(by_first[1].first_range, 5..8);
+        assert_eq!(by_first[1].second_range, 0..3);
+
+        let by_second = blast(b"ACG", b"ACGXXACG", &config);
+        assert_eq!(by_second.len(), 2);
+        assert_eq!(by_second[0].second_range, 0..3);
+        assert_eq!(by_second[1].second_range, 5..8);
+    }
+
+    // Confere consistência com Smith-Waterman em alinhamentos locais sem lacunas.
+    #[test]
+    fn matches_smith_waterman_on_ungapped_local_alignments() {
+        let config = BlastConfig::new(3, 1, 1, SCORING).unwrap();
+        let cases: [(&[u8], &[u8]); 3] = [
+            (b"TTACGCC", b"GACGT"),
+            (b"XXACGTCGYY", b"ZZACGCCGWW"),
+            (b"AAACCC", b"GGGCCC"),
+        ];
+
+        for (first, second) in cases {
+            let expected = smith_waterman(first, second, &SCORING);
+            let actual = blast_best(first, second, &config).unwrap();
+            assert_eq!(actual, expected);
+        }
     }
 }
