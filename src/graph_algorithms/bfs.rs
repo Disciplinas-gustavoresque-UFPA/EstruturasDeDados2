@@ -120,23 +120,16 @@ fn run_bfs<N, E>(
     let mut queue = VecDeque::new();
 
     depths[start.index()] = Some(0);
-    queue.push_back(start);
+    queue.push_back((start, 0));
 
-    'bfs: while let Some(node) = queue.pop_front() {
+    'bfs: while let Some((node, current_depth)) = queue.pop_front() {
         visit_order.push(node);
-
-        if stop_at == Some(node) {
-            break;
-        }
-
-        let Some(current_depth) = depths[node.index()] else {
-            continue;
-        };
 
         for edge in graph.edges_from(node) {
             let next = edge.target();
             if depths[next.index()].is_none() {
-                depths[next.index()] = Some(current_depth + 1);
+                let next_depth = current_depth + 1;
+                depths[next.index()] = Some(next_depth);
                 prev_node[next.index()] = Some(node);
                 prev_edge[next.index()] = Some(edge.id());
 
@@ -145,7 +138,7 @@ fn run_bfs<N, E>(
                     break 'bfs;
                 }
 
-                queue.push_back(next);
+                queue.push_back((next, next_depth));
             }
         }
     }
