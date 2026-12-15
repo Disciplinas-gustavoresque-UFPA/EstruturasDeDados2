@@ -1,9 +1,11 @@
 //! Biblioteca de algoritmos de busca sobre `graph_core`.
 //!
 //! Fornece tipos comuns de resultado e erro (`SearchPath`, `SearchError`)
-//! e implementacoes dos algoritmos de Dijkstra e Ant Colony Optimization (ACO).
+//! e implementacoes dos algoritmos de BFS (Busca em Largura), Dijkstra e
+//! Ant Colony Optimization (ACO).
 
 pub mod aco;
+pub mod bfs;
 pub mod dijkstra;
 pub mod error;
 pub mod result;
@@ -12,6 +14,7 @@ pub mod result;
 mod tests;
 
 pub use aco::{AcoConfig, AcoResult, aco_path, aco_path_with, aco_search, aco_search_with};
+pub use bfs::{BfsResult, bfs_all, bfs_path};
 pub use dijkstra::{
     DijkstraResult, dijkstra_all, dijkstra_all_with, dijkstra_path, dijkstra_path_with,
 };
