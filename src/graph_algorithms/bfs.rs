@@ -77,6 +77,32 @@ pub fn bfs_all<N, E>(graph: &Graph<N, E>, start: NodeId) -> Result<BfsResult, Se
     run_bfs(graph, start, None)
 }
 
+/// Encontra o caminho minimo em numero de saltos entre `start` e `target` usando BFS.
+///
+/// Interrompe a busca antecipadamente assim que `target` e descoberto.
+/// Retorna `Ok(None)` se `target` nao for alcancavel a partir de `start`.
+///
+/// # Erros
+/// [`SearchError::NodeNotFound`] se `start` ou `target` nao existirem no grafo.
+pub fn bfs_path<N, E>(
+    graph: &Graph<N, E>,
+    start: NodeId,
+    target: NodeId,
+) -> Result<Option<SearchPath>, SearchError> {
+    if !graph.contains_node(start) {
+        return Err(SearchError::NodeNotFound(start));
+    }
+    if !graph.contains_node(target) {
+        return Err(SearchError::NodeNotFound(target));
+    }
+    if start == target {
+        return Ok(Some(SearchPath::new(vec![start], Vec::new(), 0.0)));
+    }
+
+    let result = run_bfs(graph, start, Some(target))?;
+    Ok(result.path_to(target))
+}
+
 fn run_bfs<N, E>(
     graph: &Graph<N, E>,
     start: NodeId,
