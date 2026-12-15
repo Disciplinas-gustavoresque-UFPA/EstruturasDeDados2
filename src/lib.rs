@@ -8,12 +8,8 @@ pub mod sorting;
 pub mod utils;
 
 #[wasm_bindgen]
-pub fn sort_with_trace(
-    algorithm: &str,
-    values: Vec<i32>,
-) -> Result<JsValue, JsValue> {
+pub fn sort_with_trace(algorithm: &str, values: Vec<i32>) -> Result<JsValue, JsValue> {
     let result = sorting::sorting_visualization::sort_with_trace(algorithm, values);
 
-    serde_wasm_bindgen::to_value(&result)
-        .map_err(|error| JsValue::from_str(&error.to_string()))
+    serde_wasm_bindgen::to_value(&result).map_err(|error| JsValue::from_str(&error.to_string()))
 }

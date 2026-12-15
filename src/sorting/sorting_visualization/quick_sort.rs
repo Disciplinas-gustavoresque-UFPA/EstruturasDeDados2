@@ -16,11 +16,7 @@ pub fn quick_sort<T: Ord>(elements: &mut [T]) {
 
 // Particionamento de Lomuto: utiliza o último elemento
 // do intervalo como pivô.
-fn partition<T: Ord>(
-    elements: &mut [T],
-    low: usize,
-    high: usize,
-) -> usize {
+fn partition<T: Ord>(elements: &mut [T], low: usize, high: usize) -> usize {
     let mut pivot_position = low;
 
     for current in low..high {
@@ -139,7 +135,11 @@ mod tests {
         assert!(super::quick_sort_with_trace(&mut equal, &mut steps, 0).is_ok());
         assert_eq!(equal, vec![7; 35]);
 
-        assert!(steps.iter().any(|s| s.pivot.is_some() && s.active_range.is_some()));
+        assert!(
+            steps
+                .iter()
+                .any(|s| s.pivot.is_some() && s.active_range.is_some())
+        );
     }
 }
 
@@ -154,13 +154,7 @@ pub(super) fn quick_sort_with_trace(
         return Ok(());
     }
 
-    quick_sort_range_with_trace(
-        elements,
-        0,
-        elements.len() - 1,
-        steps,
-        depth,
-    )
+    quick_sort_range_with_trace(elements, 0, elements.len() - 1, steps, depth)
 }
 
 fn select_median_of_three_pivot(elements: &mut [i32], low: usize, high: usize) {
@@ -199,10 +193,7 @@ fn quick_sort_range_with_trace(
                 steps,
             );
 
-            return Err(
-                "O Quick Sort atingiu o limite de recursão da demonstração."
-                    .to_string(),
-            );
+            return Err("O Quick Sort atingiu o limite de recursão da demonstração.".to_string());
         }
 
         select_median_of_three_pivot(elements, low, high);
@@ -214,13 +205,7 @@ fn quick_sort_range_with_trace(
         // Faz recursão apenas na menor partição para manter profundidade O(log n).
         if left_len < right_len {
             if pivot_index > low {
-                quick_sort_range_with_trace(
-                    elements,
-                    low,
-                    pivot_index - 1,
-                    steps,
-                    depth + 1,
-                )?;
+                quick_sort_range_with_trace(elements, low, pivot_index - 1, steps, depth + 1)?;
             }
 
             if pivot_index < high {
@@ -230,13 +215,7 @@ fn quick_sort_range_with_trace(
             }
         } else {
             if pivot_index < high {
-                quick_sort_range_with_trace(
-                    elements,
-                    pivot_index + 1,
-                    high,
-                    steps,
-                    depth + 1,
-                )?;
+                quick_sort_range_with_trace(elements, pivot_index + 1, high, steps, depth + 1)?;
             }
 
             if pivot_index > low {

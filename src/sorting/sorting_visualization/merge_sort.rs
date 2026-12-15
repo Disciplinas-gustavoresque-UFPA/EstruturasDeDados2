@@ -117,20 +117,12 @@ mod tests {
 
 // Versão instrumentada para a visualização.
 // Todas as etapas registram o vetor completo.
-pub(super) fn merge_sort_with_trace(
-    elements: &mut [i32],
-    steps: &mut Vec<super::SortStep>,
-) {
+pub(super) fn merge_sort_with_trace(elements: &mut [i32], steps: &mut Vec<super::SortStep>) {
     if elements.len() <= 1 {
         return;
     }
 
-    merge_sort_range_with_trace(
-        elements,
-        0,
-        elements.len() - 1,
-        steps,
-    );
+    merge_sort_range_with_trace(elements, 0, elements.len() - 1, steps);
 }
 
 fn merge_sort_range_with_trace(
@@ -145,19 +137,9 @@ fn merge_sort_range_with_trace(
 
     let middle = low + (high - low) / 2;
 
-    merge_sort_range_with_trace(
-        elements,
-        low,
-        middle,
-        steps,
-    );
+    merge_sort_range_with_trace(elements, low, middle, steps);
 
-    merge_sort_range_with_trace(
-        elements,
-        middle + 1,
-        high,
-        steps,
-    );
+    merge_sort_range_with_trace(elements, middle + 1, high, steps);
 
     merge_with_trace(elements, low, middle, high, steps);
 }

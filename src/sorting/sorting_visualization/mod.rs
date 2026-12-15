@@ -1,4 +1,3 @@
-
 mod bubble_sort;
 mod merge_sort;
 mod quick_sort;
@@ -75,13 +74,7 @@ pub fn sort_with_trace(algorithm: &str, mut values: Vec<i32>) -> SortResult {
     let initial = values.clone();
     let mut steps = Vec::new();
 
-    record(
-        &values,
-        &[],
-        &[],
-        "Estado inicial",
-        &mut steps,
-    );
+    record(&values, &[], &[], "Estado inicial", &mut steps);
 
     let result = match algorithm {
         "bubble" => {
@@ -92,9 +85,7 @@ pub fn sort_with_trace(algorithm: &str, mut values: Vec<i32>) -> SortResult {
             merge_sort::merge_sort_with_trace(&mut values, &mut steps);
             Ok(())
         }
-        "quick" => {
-            quick_sort::quick_sort_with_trace(&mut values, &mut steps, 0)
-        }
+        "quick" => quick_sort::quick_sort_with_trace(&mut values, &mut steps, 0),
         _ => Err("Algoritmo desconhecido".to_string()),
     };
 
