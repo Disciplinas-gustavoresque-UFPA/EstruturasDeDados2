@@ -1,5 +1,8 @@
+use std::collections::VecDeque;
+
+use crate::graph_algorithms::error::SearchError;
 use crate::graph_algorithms::result::{SearchPath, reconstruct_path};
-use crate::graph_core::{EdgeId, NodeId};
+use crate::graph_core::{EdgeId, Graph, NodeId};
 
 /// Resultado da execucao de BFS (Busca em Largura) a partir de um vertice de origem.
 #[derive(Debug, Clone)]
@@ -61,4 +64,71 @@ impl BfsResult {
             depth as f64,
         )
     }
+}
+
+/// Executa a busca em largura (BFS) a partir de `start` em um grafo qualquer.
+///
+/// Explora todos os vertices alcancaveis por camadas, calculando a menor profundidade
+/// (numero de saltos) e os predecessores para reconstrucao de caminhos minimos.
+///
+/// # Erros
+/// [`SearchError::NodeNotFound`] se `start` nao existir no grafo.
+pub fn bfs_all<N, E>(graph: &Graph<N, E>, start: NodeId) -> Result<BfsResult, SearchError> {
+    run_bfs(graph, start, None)
+}
+
+fn run_bfs<N, E>(
+    graph: &Graph<N, E>,
+    start: NodeId,
+    stop_at: Option<NodeId>,
+) -> Result<BfsResult, SearchError> {
+    if !graph.contains_node(start) {
+        return Err(SearchError::NodeNotFound(start));
+    }
+
+    let n = graph.node_count();
+    let mut visit_order = Vec::new();
+    let mut depths = vec![None; n];
+    let mut prev_node = vec![None; n];
+    let mut prev_edge = vec![None; n];
+    let mut queue = VecDeque::new();
+
+    depths[start.index()] = Some(0);
+    queue.push_back(start);
+
+    'bfs: while let Some(node) = queue.pop_front() {
+        visit_order.push(node);
+
+        if stop_at == Some(node) {
+            break;
+        }
+
+        let Some(current_depth) = depths[node.index()] else {
+            continue;
+        };
+
+        for edge in graph.edges_from(node) {
+            let next = edge.target();
+            if depths[next.index()].is_none() {
+                depths[next.index()] = Some(current_depth + 1);
+                prev_node[next.index()] = Some(node);
+                prev_edge[next.index()] = Some(edge.id());
+
+                if stop_at == Some(next) {
+                    visit_order.push(next);
+                    break 'bfs;
+                }
+
+                queue.push_back(next);
+            }
+        }
+    }
+
+    Ok(BfsResult {
+        start,
+        visit_order,
+        depths,
+        prev_node,
+        prev_edge,
+    })
 }
