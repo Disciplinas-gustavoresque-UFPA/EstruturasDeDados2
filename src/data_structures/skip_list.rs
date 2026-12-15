@@ -87,6 +87,60 @@ impl<K: Ord, V> SkipList<K, V> {
     pub fn is_empty(&self) -> bool {
         self.len == 0
     }
+
+    /// Percorre a lista do nível mais alto até o nível `0`, retornando:
+    /// - `update`: vetor de tamanho `MAX_LEVEL` onde `update[lvl]` é o índice do último nó
+    ///   com chave estritamente menor que `target` no nível `lvl`.
+    /// - `candidate`: índice do primeiro nó no nível `0` com chave `>= target` (se existir).
+    fn find_predecessors(&self, target: &K) -> ([usize; MAX_LEVEL], Option<usize>) {
+        let mut update = [0; MAX_LEVEL];
+        let mut curr = 0;
+
+        for lvl in (0..self.level).rev() {
+            while let Some(next_idx) = self.arena[curr].forward[lvl] {
+                let next_key = self.arena[next_idx]
+                    .key
+                    .as_ref()
+                    .expect("nós não-sentinela devem ter chave");
+
+                if next_key < target {
+                    curr = next_idx;
+                } else {
+                    break;
+                }
+            }
+            update[lvl] = curr;
+        }
+
+        let candidate = self.arena[curr].forward[0];
+        (update, candidate)
+    }
+
+    /// Retorna uma referência ao valor associado à `key`, ou `None` se não existir.
+    ///
+    /// # Complexidade
+    /// - Tempo esperado: $O(\log n)$ (pior caso $O(n)$)
+    pub fn get(&self, key: &K) -> Option<&V> {
+        if self.is_empty() {
+            return None;
+        }
+
+        let (_, candidate) = self.find_predecessors(key);
+        if let Some(idx) = candidate {
+            if self.arena[idx].key.as_ref() == Some(key) {
+                return self.arena[idx].value.as_ref();
+            }
+        }
+        None
+    }
+
+    /// Retorna `true` se a `key` estiver presente na Skip List.
+    ///
+    /// # Complexidade
+    /// - Tempo esperado: $O(\log n)$
+    pub fn contains_key(&self, key: &K) -> bool {
+        self.get(key).is_some()
+    }
 }
 
 impl<K: Ord, V> Default for SkipList<K, V> {
@@ -115,5 +169,24 @@ mod tests {
             let lvl = rng.random_level();
             assert!((1..=MAX_LEVEL).contains(&lvl));
         }
+    }
+
+    #[test]
+    fn test_search_on_empty_and_manual_links() {
+        let mut list: SkipList<i32, &str> = SkipList::new();
+        assert_eq!(list.get(&10), None);
+        assert!(!list.contains_key(&10));
+
+        list.arena.push(Node::new(10, "dez", 1));
+        list.arena.push(Node::new(20, "vinte", 1));
+        list.arena[0].forward[0] = Some(1);
+        list.arena[1].forward[0] = Some(2);
+        list.level = 1;
+        list.len = 2;
+
+        assert_eq!(list.get(&10), Some(&"dez"));
+        assert_eq!(list.get(&20), Some(&"vinte"));
+        assert_eq!(list.get(&15), None);
+        assert!(list.contains_key(&20));
     }
 }
