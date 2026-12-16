@@ -1,63 +1,82 @@
 /// Array LPS (Longest Prefix Suffix) para o padrão fornecido.
 /// Otimiza os saltos em caso de incompatibilidade durante a busca.
-fn build_lps(pattern: &[char]) -> Vec<usize> {
+fn build_lps(pattern: &[u8]) -> Vec<usize> {
     let mut lps = vec![0; pattern.len()];
-    let mut length = 0; // tamanho do maior prefixo-sufixo anterior
-    let mut i = 1;
+    let mut len = 0; // tamanho da borda atual
 
-    while i < pattern.len() {
-        if pattern[i] == pattern[length] {
-            length += 1;
-            lps[i] = length;
-            i += 1;
-        } else if length != 0 {
-            // Volta para o último prefixo válido sem incrementar `i`
-            length = lps[length - 1];
-        } else { // Nenhuma correspondência de prefixo/sufixo
-            lps[i] = 0;
-            i += 1;
+    for i in 1..pattern.len() {
+        // recua para bordas menores até conseguir estender
+        while len > 0 && pattern[i] != pattern[len] {
+            len = lps[len - 1];
         }
+        if pattern[i] == pattern[len] {
+            len += 1;
+        }
+        lps[i] = len;
     }
     lps
 }
 
 /// Algoritmo Knuth-Morris-Pratt (KMP).
 /// Realiza a busca de um padrão de texto em uma string maior.
-/// Retorna um vetor contendo os índices iniciais de todas as ocorrências encontradas.
+//// Retorna os índices iniciais em **bytes** (a mesma convenção de `str::find`).
+/// Padrão vazio retorna um vetor vazio.
 pub fn kmp_search(text: &str, pattern: &str) -> Vec<usize> {
+    let(text, pattern) = (text.as_bytes(), pattern.as_bytes());
     let mut occurrences = Vec::new();
 
     if pattern.is_empty() || text.is_empty() || pattern.len() > text.len() {
         return occurrences;
     }
 
-    let text_chars: Vec<char> = text.chars().collect();
-    let pattern_chars: Vec<char> = pattern.chars().collect();
-
-    let lps = build_lps(&pattern_chars);
-
-    let mut i = 0; // Índice para percorrer o texto
+    let lps = build_lps(pattern);
     let mut j = 0; // Índice para percorrer o padrão
 
-    while i < text_chars.len() {
-        if pattern_chars[j] == text_chars[i] {
-            i += 1;
+   for (i, &byte) in text.iter().enumerate() {
+        // em falha, desliza o padrão sem voltar no texto
+        while j > 0 && byte != pattern[j] {
+            j = lps[j - 1];
+        }
+        if byte == pattern[j] {
             j += 1;
         }
+        if j == pattern.len() {
+            occurrences.push(i + 1 - j);
+            j = lps[j - 1]; // permite ocorrências sobrepostas
+        }
+    }
+    occurrences
+}
 
-        if j == pattern_chars.len() {
-            // Ocorrência inteira encontrada; armazena o índice inicial
-            occurrences.push(i - j);
-            j = lps[j - 1]; // Prepara para buscar próximas ocorrências
-        } else if i < text_chars.len() && pattern_chars[j] != text_chars[i] {
-            // Incompatibilidade após j correspondências
-            if j != 0 {
-                j = lps[j - 1]; // Pula os caracteres já avaliados usando o LPS
-            } else {
-                i += 1; // Nenhuma correspondência inicial, avança o texto
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // melhor caso da busca: nenhum casamento parcial, N comparações de avanço
+    #[test]
+    fn melhor_caso() {
+        assert!(kmp_search(&"a".repeat(10_000), "b").is_empty());
+    }
+
+    // pior caso: falha após casamento parcial longo, o que seria O(N*M) na força bruta
+    #[test]
+    fn pior_caso() {
+        let text = "a".repeat(10_000);
+        let pattern = "a".repeat(100) + "b";
+        assert!(kmp_search(&text, &pattern).is_empty());
+    }
+
+    #[test]
+    fn confere_com_forca_bruta() {
+        let text = "abaabababbaabaababaaab";
+        for start in 0..text.len() {
+            for end in start + 1..=text.len() {
+                let p = &text[start..end];
+                let expected: Vec<usize> = (0..=text.len() - p.len())
+                    .filter(|&i| text[i..].starts_with(p))
+                    .collect();
+                assert_eq!(kmp_search(text, p), expected, "padrão {p}");
             }
         }
     }
-
-    occurrences
 }
