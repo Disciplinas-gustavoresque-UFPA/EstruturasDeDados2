@@ -141,6 +141,46 @@ impl<K: Ord, V> SkipList<K, V> {
     pub fn contains_key(&self, key: &K) -> bool {
         self.get(key).is_some()
     }
+
+    /// Se a chave já estiver presente, substitui o valor existente e retorna `Some(valor_antigo)`.
+    /// Caso contrário, insere o novo nó com altura probabilística e retorna `None`.
+    ///
+    /// # Complexidade
+    /// - Tempo esperado: $O(\log n)$ (pior caso $O(n)$)
+    /// - Espaço amortizado: $O(1)$ por nó (média de 2 ponteiros `forward` por nó)
+    pub fn insert(&mut self, key: K, value: V) -> Option<V> {
+        let (mut update, candidate) = self.find_predecessors(&key);
+
+        // Se a chave já existe, atualiza apenas o valor e retorna o antigo
+        if let Some(idx) = candidate {
+            if self.arena[idx].key.as_ref() == Some(&key) {
+                return self.arena[idx].value.replace(value);
+            }
+        }
+
+        let new_level = self.rng.random_level();
+
+        // Se o nó sorteou uma altura maior que o nível atual da lista,
+        // os novos níveis têm o sentinela como predecessor.
+        if new_level > self.level {
+            for pred in update.iter_mut().take(new_level).skip(self.level) {
+                *pred = 0;
+            }
+            self.level = new_level;
+        }
+
+        let new_idx = self.arena.len();
+        self.arena.push(Node::new(key, value, new_level));
+
+        // Costura o novo nó em todos os níveis de 0 até new_level - 1
+        for (lvl, &pred_idx) in update.iter().enumerate().take(new_level) {
+            self.arena[new_idx].forward[lvl] = self.arena[pred_idx].forward[lvl];
+            self.arena[pred_idx].forward[lvl] = Some(new_idx);
+        }
+
+        self.len += 1;
+        None
+    }
 }
 
 impl<K: Ord, V> Default for SkipList<K, V> {
@@ -188,5 +228,52 @@ mod tests {
         assert_eq!(list.get(&20), Some(&"vinte"));
         assert_eq!(list.get(&15), None);
         assert!(list.contains_key(&20));
+    }
+    
+    #[test]
+    fn test_insert_and_overwrite() {
+        let mut list = SkipList::new();
+
+        // Inserções fora de ordem
+        assert_eq!(list.insert(30, "trinta"), None);
+        assert_eq!(list.insert(10, "dez"), None);
+        assert_eq!(list.insert(20, "vinte"), None);
+        assert_eq!(list.insert(40, "quarenta"), None);
+        assert_eq!(list.len(), 4);
+
+        assert_eq!(list.get(&10), Some(&"dez"));
+        assert_eq!(list.get(&20), Some(&"vinte"));
+        assert_eq!(list.get(&30), Some(&"trinta"));
+        assert_eq!(list.get(&40), Some(&"quarenta"));
+        assert_eq!(list.get(&25), None);
+
+        assert_eq!(list.insert(20, "VINTE_NOVO"), Some("vinte"));
+        assert_eq!(list.len(), 4);
+        assert_eq!(list.get(&20), Some(&"VINTE_NOVO"));
+    }
+
+    #[test]
+    fn test_insert_preserves_sorted_order_on_base_level() {
+        let mut list = SkipList::with_seed(12345);
+        let keys = [50, 12, 87, 3, 41, 99, 18, 64, 7, 29];
+
+        for &k in &keys {
+            list.insert(k, k * 10);
+        }
+
+        // Percorre a camada base (nível 0) e verifica ordenação estrita
+        let mut collected = Vec::new();
+        let mut curr = list.arena[0].forward[0];
+        while let Some(idx) = curr {
+            let k = list.arena[idx].key.unwrap();
+            let v = list.arena[idx].value.unwrap();
+            assert_eq!(v, k * 10);
+            collected.push(k);
+            curr = list.arena[idx].forward[0];
+        }
+
+        let mut expected = keys.to_vec();
+        expected.sort_unstable();
+        assert_eq!(collected, expected);
     }
 }
