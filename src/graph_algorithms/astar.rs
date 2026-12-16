@@ -216,7 +216,13 @@ where
         }
     }
 
-    let path = reconstruct_path(start, target, &prev_node, &prev_edge, g_scores[target.index()]);
+    let path = reconstruct_path(
+        start,
+        target,
+        &prev_node,
+        &prev_edge,
+        g_scores[target.index()],
+    );
 
     Ok(AStarResult {
         start,
