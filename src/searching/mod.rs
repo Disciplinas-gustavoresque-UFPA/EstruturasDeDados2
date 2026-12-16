@@ -1,11 +1,10 @@
 mod find;
 mod max;
 mod min;
-mod find;
-mod kmp;
+mod quickselect;
 
 pub use find::find;
 pub use max::max;
 pub use min::min;
-pub use find::find;
-pub use kmp::kmp_search;
+pub use quickselect::quickselect;
+pub mod kd_tree;
