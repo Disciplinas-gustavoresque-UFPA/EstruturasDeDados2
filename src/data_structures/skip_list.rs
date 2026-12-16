@@ -181,6 +181,44 @@ impl<K: Ord, V> SkipList<K, V> {
         self.len += 1;
         None
     }
+
+    /// Remove a `key` da Skip List e retorna o valor associado, ou `None` se não existir.
+    ///
+    /// # Complexidade
+    /// - Tempo esperado: $O(\log n)$ (pior caso $O(n)$)
+    pub fn remove(&mut self, key: &K) -> Option<V> {
+        if self.is_empty() {
+            return None;
+        }
+
+        let (update, candidate) = self.find_predecessors(key);
+        let target_idx = candidate?;
+
+        if self.arena[target_idx].key.as_ref() != Some(key) {
+            return None;
+        }
+
+        // Desconecta o nó em todos os níveis em que ele participa
+        for (lvl, &pred_idx) in update.iter().enumerate().take(self.level) {
+            if self.arena[pred_idx].forward[lvl] != Some(target_idx) {
+                break;
+            }
+            self.arena[pred_idx].forward[lvl] = self.arena[target_idx].forward[lvl];
+        }
+
+        // Libera chave, valor e ponteiros do slot na arena sem deslocar os demais índices
+        self.arena[target_idx].key.take();
+        self.arena[target_idx].forward.clear();
+        let removed_value = self.arena[target_idx].value.take();
+
+        // Reduz a altura ativa da lista se os níveis mais altos ficaram vazios
+        while self.level > 0 && self.arena[0].forward[self.level - 1].is_none() {
+            self.level -= 1;
+        }
+
+        self.len -= 1;
+        removed_value
+    }
 }
 
 impl<K: Ord, V> Default for SkipList<K, V> {
@@ -229,7 +267,7 @@ mod tests {
         assert_eq!(list.get(&15), None);
         assert!(list.contains_key(&20));
     }
-    
+
     #[test]
     fn test_insert_and_overwrite() {
         let mut list = SkipList::new();
@@ -275,5 +313,38 @@ mod tests {
         let mut expected = keys.to_vec();
         expected.sort_unstable();
         assert_eq!(collected, expected);
+    }
+
+    #[test]
+    fn test_remove_elements() {
+        let mut list = SkipList::with_seed(999);
+        assert_eq!(list.remove(&10), None); // lista vazia
+
+        for k in [10, 20, 30, 40, 50] {
+            list.insert(k, format!("val_{k}"));
+        }
+
+        // Remove chave inexistente
+        assert_eq!(list.remove(&25), None);
+        assert_eq!(list.len(), 5);
+
+        // Remove elemento do meio, início e fim
+        assert_eq!(list.remove(&30), Some("val_30".to_string()));
+        assert_eq!(list.get(&30), None);
+        assert_eq!(list.len(), 4);
+
+        assert_eq!(list.remove(&10), Some("val_10".to_string()));
+        assert_eq!(list.remove(&50), Some("val_50".to_string()));
+        assert_eq!(list.len(), 2);
+
+        // Elementos restantes permanecem acessíveis
+        assert_eq!(list.get(&20), Some(&"val_20".to_string()));
+        assert_eq!(list.get(&40), Some(&"val_40".to_string()));
+
+        // Esvazia completamente e verifica retorno ao estado inicial
+        assert_eq!(list.remove(&20), Some("val_20".to_string()));
+        assert_eq!(list.remove(&40), Some("val_40".to_string()));
+        assert!(list.is_empty());
+        assert_eq!(list.level, 0);
     }
 }
