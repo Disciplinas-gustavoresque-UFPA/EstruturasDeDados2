@@ -226,3 +226,35 @@ where
         g_scores,
     })
 }
+
+/// Encontra o caminho minimo entre `start` e `target` em um grafo com pesos `f64` usando A*.
+///
+/// Retorna `Ok(None)` se `target` nao for alcancavel a partir de `start`.
+pub fn astar_path<N, H>(
+    graph: &Graph<N, f64>,
+    start: NodeId,
+    target: NodeId,
+    heuristic: H,
+) -> Result<Option<SearchPath>, SearchError>
+where
+    H: Fn(NodeId, NodeId) -> f64,
+{
+    Ok(astar_search(graph, start, target, heuristic)?.into_path())
+}
+
+/// Encontra o caminho minimo entre `start` e `target` extraindo custos com `weight_fn` usando A*.
+///
+/// Retorna `Ok(None)` se `target` nao for alcancavel a partir de `start`.
+pub fn astar_path_with<N, E, F, H>(
+    graph: &Graph<N, E>,
+    start: NodeId,
+    target: NodeId,
+    weight_fn: F,
+    heuristic: H,
+) -> Result<Option<SearchPath>, SearchError>
+where
+    F: Fn(&E) -> f64,
+    H: Fn(NodeId, NodeId) -> f64,
+{
+    Ok(astar_search_with(graph, start, target, weight_fn, heuristic)?.into_path())
+}
