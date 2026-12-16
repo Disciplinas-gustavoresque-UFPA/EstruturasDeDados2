@@ -1,0 +1,15 @@
+use wasm_bindgen::prelude::*;
+
+pub mod alignment;
+pub mod graph_core;
+pub mod machine_learning;
+pub mod searching;
+pub mod sorting;
+pub mod utils;
+
+#[wasm_bindgen]
+pub fn sort_with_trace(algorithm: &str, values: Vec<i32>) -> Result<JsValue, JsValue> {
+    let result = sorting::sorting_visualization::sort_with_trace(algorithm, values);
+
+    serde_wasm_bindgen::to_value(&result).map_err(|error| JsValue::from_str(&error.to_string()))
+}
