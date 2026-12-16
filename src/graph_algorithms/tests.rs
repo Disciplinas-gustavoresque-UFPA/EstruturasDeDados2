@@ -3,7 +3,8 @@ use std::error::Error;
 
 use crate::graph_algorithms::{
     AcoConfig, SearchError, SearchPath, aco_path, aco_path_with, aco_search, aco_search_with,
-    dijkstra_all, dijkstra_all_with, dijkstra_path, dijkstra_path_with,
+    astar_path, astar_path_with, astar_search, astar_search_with, dijkstra_all, dijkstra_all_with,
+    dijkstra_path, dijkstra_path_with,
 };
 use crate::graph_core::{Direction, Graph, NodeId};
 
@@ -699,4 +700,317 @@ fn aco_vs_dijkstra_consistency_on_grid_graph() {
     // Dijkstra e o limite inferior exato; ACO deve encontrar solucao proxima ou igual ao otimo
     assert!(heuristic.total_cost + 1e-9 >= exact.total_cost);
     assert!(heuristic.total_cost <= exact.total_cost * 1.25);
+}
+
+#[test]
+fn astar_single_node_and_same_start_target() {
+    for dir in [Direction::Directed, Direction::Undirected] {
+        let mut g: Graph<&str, f64> = Graph::new(dir);
+        let a = g.add_node("A");
+
+        let res = astar_search(&g, a, a, |_, _| 0.0).unwrap();
+        assert_eq!(res.start(), a);
+        assert_eq!(res.target(), a);
+        assert_eq!(res.expanded_nodes(), 0);
+        assert_eq!(res.cost(a), Some(0.0));
+        assert_eq!(res.g_scores(), &[0.0]);
+
+        let expected = SearchPath::new(vec![a], Vec::new(), 0.0);
+        assert_eq!(res.path(), Some(&expected));
+        assert_eq!(res.into_path(), Some(expected.clone()));
+        assert_eq!(astar_path(&g, a, a, |_, _| 0.0).unwrap(), Some(expected));
+    }
+}
+
+#[test]
+fn astar_unreachable_target_and_disconnected_graph() {
+    let mut g = Graph::new_directed();
+    let a = g.add_node("A");
+    let b = g.add_node("B");
+    let c = g.add_node("C");
+    g.add_edge(a, b, 4.0).unwrap();
+
+    assert_eq!(astar_path(&g, a, c, |_, _| 0.0).unwrap(), None);
+    assert_eq!(astar_path(&g, b, a, |_, _| 0.0).unwrap(), None);
+
+    let res = astar_search(&g, a, c, |_, _| 0.0).unwrap();
+    assert!(res.path().is_none());
+    assert_eq!(res.cost(a), Some(0.0));
+    assert_eq!(res.cost(b), Some(4.0));
+    assert_eq!(res.cost(c), None);
+    assert!(res.g_scores()[c.index()].is_infinite());
+    assert_eq!(res.expanded_nodes(), 2);
+}
+
+#[test]
+fn astar_directed_and_undirected_matches_dijkstra() {
+    let mut directed = Graph::new_directed();
+    let a = directed.add_node("A");
+    let b = directed.add_node("B");
+    let c = directed.add_node("C");
+    let d = directed.add_node("D");
+    let e = directed.add_node("E");
+
+    let e_ab = directed.add_edge(a, b, 2.0).unwrap();
+    directed.add_edge(a, d, 10.0).unwrap();
+    let e_bc = directed.add_edge(b, c, 3.0).unwrap();
+    let e_cd = directed.add_edge(c, d, 1.5).unwrap();
+    let e_de = directed.add_edge(d, e, 2.5).unwrap();
+    directed.add_edge(b, e, 20.0).unwrap();
+
+    let astar_p = astar_path(&directed, a, e, |_, _| 0.0).unwrap().unwrap();
+    let dij_p = dijkstra_path(&directed, a, e).unwrap().unwrap();
+    assert_valid_path(&directed, &astar_p, a, e);
+    assert_eq!(astar_p.nodes, vec![a, b, c, d, e]);
+    assert_eq!(astar_p.edges, vec![e_ab, e_bc, e_cd, e_de]);
+    assert!((astar_p.total_cost - dij_p.total_cost).abs() < 1e-9);
+
+    let mut undirected = Graph::new_undirected();
+    let u0 = undirected.add_node("0");
+    let u1 = undirected.add_node("1");
+    let u2 = undirected.add_node("2");
+    let u3 = undirected.add_node("3");
+    undirected.add_edge(u0, u1, 3.0).unwrap();
+    undirected.add_edge(u1, u2, 4.0).unwrap();
+    undirected.add_edge(u2, u3, 2.0).unwrap();
+    undirected.add_edge(u0, u3, 15.0).unwrap();
+
+    let forward = astar_path(&undirected, u0, u3, |_, _| 0.0)
+        .unwrap()
+        .unwrap();
+    let backward = astar_path(&undirected, u3, u0, |_, _| 0.0)
+        .unwrap()
+        .unwrap();
+    assert_valid_path(&undirected, &forward, u0, u3);
+    assert_valid_path(&undirected, &backward, u3, u0);
+    assert!((forward.total_cost - 9.0).abs() < 1e-9);
+    assert!((backward.total_cost - 9.0).abs() < 1e-9);
+}
+
+#[test]
+fn astar_zero_weight_edges_and_stale_heap_entries() {
+    let mut g = Graph::new_directed();
+    let a = g.add_node("A");
+    let b = g.add_node("B");
+    let c = g.add_node("C");
+    let d = g.add_node("D");
+
+    // A -> C direto (10.0) entra no heap primeiro; depois A -> B -> C (0.0) relaxa C novamente
+    g.add_edge(a, c, 10.0).unwrap();
+    g.add_edge(a, b, 0.0).unwrap();
+    g.add_edge(b, c, 0.0).unwrap();
+    g.add_edge(c, d, 1.0).unwrap();
+
+    let res = astar_search(&g, a, d, |_, _| 0.0).unwrap();
+    let path = res.path().unwrap();
+    assert_valid_path(&g, path, a, d);
+    assert_eq!(path.nodes, vec![a, b, c, d]);
+    assert!((path.total_cost - 1.0).abs() < 1e-9);
+    assert_eq!(res.cost(c), Some(0.0));
+    assert_eq!(res.cost(d), Some(1.0));
+}
+
+#[test]
+fn astar_rejects_invalid_nodes_weights_and_heuristics() {
+    let mut g = Graph::new_directed();
+    let a = g.add_node("A");
+    let b = g.add_node("B");
+    g.add_edge(a, b, 2.0).unwrap();
+
+    let mut other: Graph<&str, f64> = Graph::new_directed();
+    let _ = other.add_node("0");
+    let _ = other.add_node("1");
+    let foreign = other.add_node("2");
+
+    assert_eq!(
+        astar_search(&g, foreign, b, |_, _| 0.0).unwrap_err(),
+        SearchError::NodeNotFound(foreign)
+    );
+    assert_eq!(
+        astar_search(&g, a, foreign, |_, _| 0.0).unwrap_err(),
+        SearchError::NodeNotFound(foreign)
+    );
+
+    let res = astar_search(&g, a, b, |_, _| 0.0).unwrap();
+    assert_eq!(res.cost(foreign), None);
+
+    for bad_weight in [-0.1_f64, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        let mut bad_graph = Graph::new_directed();
+        let n0 = bad_graph.add_node("0");
+        let n1 = bad_graph.add_node("1");
+        let eid = bad_graph.add_edge(n0, n1, bad_weight).unwrap();
+
+        let err = astar_path(&bad_graph, n0, n1, |_, _| 0.0).unwrap_err();
+        match err {
+            SearchError::InvalidWeight { edge, weight } => {
+                assert_eq!(edge, eid);
+                if bad_weight.is_nan() {
+                    assert!(weight.is_nan());
+                } else {
+                    assert_eq!(weight, bad_weight);
+                }
+            }
+            other_err => panic!("esperado InvalidWeight, obtido {other_err:?}"),
+        }
+    }
+
+    for bad_h in [-1.0_f64, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        // Heuristica invalida no vertice inicial
+        assert!(matches!(
+            astar_search(&g, a, a, |_, _| bad_h),
+            Err(SearchError::InvalidParameter(_))
+        ));
+        // Heuristica invalida em vizinho relaxado
+        assert!(matches!(
+            astar_search(&g, a, b, |node, _| if node == a { 0.0 } else { bad_h }),
+            Err(SearchError::InvalidParameter(_))
+        ));
+    }
+}
+
+#[test]
+fn astar_custom_edge_struct_and_euclidean_heuristic() {
+    struct Road {
+        distance_km: f64,
+        toll_cost: f64,
+    }
+
+    let mut g = Graph::new_directed();
+    let a = g.add_node((0.0_f64, 0.0_f64));
+    let b = g.add_node((3.0_f64, 4.0_f64));
+    let c = g.add_node((6.0_f64, 8.0_f64));
+
+    g.add_edge(
+        a,
+        c,
+        Road {
+            distance_km: 12.0,
+            toll_cost: 40.0,
+        },
+    )
+    .unwrap();
+    g.add_edge(
+        a,
+        b,
+        Road {
+            distance_km: 5.0,
+            toll_cost: 2.0,
+        },
+    )
+    .unwrap();
+    g.add_edge(
+        b,
+        c,
+        Road {
+            distance_km: 5.0,
+            toll_cost: 3.0,
+        },
+    )
+    .unwrap();
+
+    let euclidean = |u: NodeId, v: NodeId| {
+        let (x1, y1) = *g.node_weight(u).unwrap();
+        let (x2, y2) = *g.node_weight(v).unwrap();
+        (x1 - x2).hypot(y1 - y2)
+    };
+
+    let shortest = astar_path_with(&g, a, c, |r| r.distance_km, euclidean)
+        .unwrap()
+        .unwrap();
+    assert_eq!(shortest.nodes, vec![a, b, c]);
+    assert!((shortest.total_cost - 10.0).abs() < 1e-9);
+
+    let cheapest_res = astar_search_with(&g, a, c, |r| r.toll_cost, |_, _| 0.0).unwrap();
+    let cheapest = cheapest_res.path().unwrap();
+    assert_eq!(cheapest.nodes, vec![a, b, c]);
+    assert!((cheapest.total_cost - 5.0).abs() < 1e-9);
+}
+
+#[test]
+fn astar_inconsistent_admissible_heuristic_still_finds_optimal_path() {
+    // Grafo classico onde heuristica admissivel mas inconsistente forca reabertura de B:
+    // A -> B (custo 4), A -> C (custo 1), C -> B (custo 1), B -> D (custo 10)
+    // Caminho otimo: A -> C -> B -> D (custo 12)
+    // h(A)=0, h(B)=1, h(C)=9, h(D)=0 (admissivel, mas h(C) > w(C,B) + h(B) = 2)
+    let mut g = Graph::new_directed();
+    let a = g.add_node("A");
+    let b = g.add_node("B");
+    let c = g.add_node("C");
+    let d = g.add_node("D");
+
+    g.add_edge(a, b, 4.0).unwrap();
+    g.add_edge(a, c, 1.0).unwrap();
+    g.add_edge(c, b, 1.0).unwrap();
+    g.add_edge(b, d, 10.0).unwrap();
+
+    let h = |node: NodeId, _target: NodeId| match node {
+        n if n == a => 0.0,
+        n if n == b => 1.0,
+        n if n == c => 9.0,
+        _ => 0.0,
+    };
+
+    let astar_p = astar_path(&g, a, d, h).unwrap().unwrap();
+    let dij_p = dijkstra_path(&g, a, d).unwrap().unwrap();
+    assert_valid_path(&g, &astar_p, a, d);
+    assert_eq!(astar_p.nodes, vec![a, c, b, d]);
+    assert!((astar_p.total_cost - dij_p.total_cost).abs() < 1e-9);
+    assert!((astar_p.total_cost - 12.0).abs() < 1e-9);
+}
+
+#[test]
+fn astar_grid_with_manhattan_heuristic_expands_fewer_nodes_than_zero_heuristic() {
+    // Malha 10x10 nao direcionada com pesos unitarios e obstaculo central
+    let side = 10usize;
+    let mut g = Graph::new_undirected();
+    let mut nodes = Vec::with_capacity(side * side);
+    for r in 0..side {
+        for c in 0..side {
+            nodes.push(g.add_node((r, c)));
+        }
+    }
+
+    let is_wall = |r: usize, c: usize| c == 5 && (1..8).contains(&r);
+
+    for r in 0..side {
+        for c in 0..side {
+            if is_wall(r, c) {
+                continue;
+            }
+            let u = r * side + c;
+            if c + 1 < side && !is_wall(r, c + 1) {
+                g.add_edge(nodes[u], nodes[u + 1], 1.0).unwrap();
+            }
+            if r + 1 < side && !is_wall(r + 1, c) {
+                g.add_edge(nodes[u], nodes[u + side], 1.0).unwrap();
+            }
+        }
+    }
+
+    let start = nodes[0];
+    let goal = nodes[side * side - 1];
+
+    let manhattan = |u: NodeId, v: NodeId| {
+        let (r1, c1) = *g.node_weight(u).unwrap();
+        let (r2, c2) = *g.node_weight(v).unwrap();
+        (r1.abs_diff(r2) + c1.abs_diff(c2)) as f64
+    };
+
+    let informed = astar_search(&g, start, goal, manhattan).unwrap();
+    let uninformed = astar_search(&g, start, goal, |_, _| 0.0).unwrap();
+    let exact = dijkstra_path(&g, start, goal).unwrap().unwrap();
+
+    let informed_path = informed.path().unwrap();
+    let uninformed_path = uninformed.path().unwrap();
+
+    assert_valid_path(&g, informed_path, start, goal);
+    assert_valid_path(&g, uninformed_path, start, goal);
+    assert!((informed_path.total_cost - exact.total_cost).abs() < 1e-9);
+    assert!((uninformed_path.total_cost - exact.total_cost).abs() < 1e-9);
+    assert!(
+        informed.expanded_nodes() < uninformed.expanded_nodes(),
+        "esperado menos expansoes com heuristica Manhattan ({}) do que h=0 ({})",
+        informed.expanded_nodes(),
+        uninformed.expanded_nodes()
+    );
 }
