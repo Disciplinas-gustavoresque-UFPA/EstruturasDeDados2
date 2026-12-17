@@ -6,12 +6,9 @@ pub struct Item {
 }
 
 /// Mochila 0/1 por branch-and-bound.
-///
 /// Retorna o maior valor possível e os índices (crescentes) dos itens escolhidos.
-///
 /// ```
 /// use estruturas_de_dados2::combinatorial::{Item, mochila};
-///
 /// let items = [(6, 60), (5, 45), (5, 45), (3, 12)].map(|(weight, value)| Item { weight, value });
 /// assert_eq!(mochila(&items, 10), (90, vec![1, 2]));
 /// ```
