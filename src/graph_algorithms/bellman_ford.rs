@@ -136,3 +136,47 @@ where
         prev_edge,
     })
 }
+
+/// Encontra o caminho minimo entre `start` e `target` em um grafo com pesos `f64` usando Bellman-Ford.
+///
+/// Retorna `Ok(None)` se `target` nao for alcancavel a partir de `start`.
+///
+/// # Erros
+/// [`SearchError::NodeNotFound`] se `start` ou `target` nao existirem no grafo.
+/// [`SearchError::InvalidWeight`] se alguma aresta tiver peso NaN ou infinito.
+/// [`SearchError::NegativeCycle`] se houver ciclo negativo alcancavel a partir de `start`.
+pub fn bellman_ford_path<N>(
+    graph: &Graph<N, f64>,
+    start: NodeId,
+    target: NodeId,
+) -> Result<Option<SearchPath>, SearchError> {
+    bellman_ford_path_with(graph, start, target, |w| *w)
+}
+
+/// Encontra o caminho minimo entre `start` e `target` extraindo custos com `weight_fn` usando Bellman-Ford.
+///
+/// Retorna `Ok(None)` se `target` nao for alcancavel a partir de `start`.
+///
+/// # Erros
+/// [`SearchError::NodeNotFound`] se `start` ou `target` nao existirem no grafo.
+/// [`SearchError::InvalidWeight`] se alguma aresta tiver peso NaN ou infinito.
+/// [`SearchError::NegativeCycle`] se houver ciclo negativo alcancavel a partir de `start`.
+pub fn bellman_ford_path_with<N, E, F>(
+    graph: &Graph<N, E>,
+    start: NodeId,
+    target: NodeId,
+    weight_fn: F,
+) -> Result<Option<SearchPath>, SearchError>
+where
+    F: Fn(&E) -> f64,
+{
+    if !graph.contains_node(start) {
+        return Err(SearchError::NodeNotFound(start));
+    }
+    if !graph.contains_node(target) {
+        return Err(SearchError::NodeNotFound(target));
+    }
+
+    let result = bellman_ford_all_with(graph, start, weight_fn)?;
+    Ok(result.path_to(target))
+}
