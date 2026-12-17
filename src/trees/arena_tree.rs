@@ -1,4 +1,3 @@
-
 pub type NodeId = usize;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -51,6 +50,7 @@ impl<T> ArenaTree<T> {
             children: Vec::new(),
         });
         self.nodes.len() - 1
+
     }
 
     /// Conecta `child` a `parent`, validando os casos que corromperiam a árvore.
@@ -80,23 +80,21 @@ impl<T> ArenaTree<T> {
     pub fn get_mut(&mut self, id: NodeId) -> Option<&mut Node<T>> {
         self.nodes.get_mut(id)
     }
+
+    pub fn get(&self, id: NodeId) -> Option<&Node<T>> {
+        self.nodes.get(id)
+    }
+
+    pub fn len(&self) -> usize {
+        self.nodes.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.nodes.is_empty()
+    }
 }
 
 // ---------------- CompactArenaTree ----------------
-
-#[derive(Debug)]
-pub struct CompactNode<T> {
-    pub data: T,
-    parent: Option<NodeId>,
-    first_child: Option<NodeId>,
-    next_sibling: Option<NodeId>,
-    prev_sibling: Option<NodeId>, // permite remoção O(1)
-}
-
-#[derive(Debug)]
-pub struct CompactArenaTree<T> {
-    nodes: Vec<CompactNode<T>>,
-}
 
 impl<T> Default for CompactArenaTree<T> {
     fn default() -> Self {
@@ -136,7 +134,53 @@ impl<T> CompactArenaTree<T> {
         }
         Some(id)
     }
+
+    pub fn get(&self, id: NodeId) -> Option<&CompactNode<T>> {
+        self.nodes.get(id)
+    }
+
+    pub fn len(&self) -> usize {
+        self.nodes.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.nodes.is_empty()
+    }
 }
+
+
+impl<T> CompactNode<T> {
+    pub fn parent(&self) -> Option<NodeId> {
+        self.parent
+    }
+    pub fn first_child(&self) -> Option<NodeId> {
+        self.first_child
+    }
+    pub fn next_sibling(&self) -> Option<NodeId> {
+        self.next_sibling
+    }
+    pub fn prev_sibling(&self) -> Option<NodeId> {
+        self.prev_sibling
+    }
+}
+
+
+#[derive(Debug)]
+pub struct CompactArenaTree<T> {
+    nodes: Vec<CompactNode<T>>,
+}
+
+
+#[derive(Debug)]
+pub struct CompactNode<T> {
+    pub data: T,
+    parent: Option<NodeId>,
+    first_child: Option<NodeId>,
+    next_sibling: Option<NodeId>,
+    prev_sibling: Option<NodeId>, // permite remoção O(1)
+}
+
+// ------------ Testes ------------
 
 #[cfg(test)]
 mod tests {
@@ -185,6 +229,18 @@ mod tests {
         assert_eq!(t.nodes[a].first_child, Some(c));
         assert_eq!(t.nodes[c].first_child, None);
         assert_eq!(t.nodes[c].parent, Some(a));
+    }
+
+    #[test]
+    fn public_accessors() {
+        let mut t = CompactArenaTree::new();
+        assert!(t.is_empty());
+        let r = t.add(None, "r").unwrap();
+        let a = t.add(Some(r), "a").unwrap();
+        assert_eq!(t.len(), 2);
+        assert_eq!(t.get(r).unwrap().first_child(), Some(a));
+        assert_eq!(t.get(a).unwrap().parent(), Some(r));
+        assert!(t.get(99).is_none());
     }
 
     // ---- ArenaTree ----
