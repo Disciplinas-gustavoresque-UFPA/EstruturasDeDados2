@@ -1,3 +1,4 @@
+
 pub type NodeId = usize;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -112,11 +113,10 @@ impl<T> CompactArenaTree<T> {
     /// Com `parent = None` cria uma raiz.
     /// Retorna `None` se `parent` for um índice inválido.
     pub fn add(&mut self, parent: Option<NodeId>, data: T) -> Option<NodeId> {
-        if let Some(p) = parent {
-            if p >= self.nodes.len() {
-                return None;
-            }
+        if parent.is_some_and(|p| p >= self.nodes.len()) {
+            return None;
         }
+
         let id = self.nodes.len();
         let old_first = parent.and_then(|p| self.nodes[p].first_child);
 
