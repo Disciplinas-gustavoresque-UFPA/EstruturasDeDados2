@@ -1,6 +1,7 @@
 use wasm_bindgen::prelude::*;
 
 pub mod alignment;
+pub mod graph_algorithms;
 pub mod graph_core;
 pub mod machine_learning;
 pub mod searching;
