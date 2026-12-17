@@ -1,5 +1,6 @@
-use crate::graph_algorithms::result::{SearchPath, reconstruct_path};
-use crate::graph_core::{EdgeId, NodeId};
+use crate::graph_algorithms::error::SearchError;
+use crate::graph_algorithms::result::{SearchPath, reconstruct_path, validate_finite_weight};
+use crate::graph_core::{EdgeId, Graph, NodeId};
 
 /// Resultado da execucao do algoritmo de Bellman-Ford a partir de um vertice de origem.
 #[derive(Debug, Clone)]
@@ -39,4 +40,99 @@ impl BellmanFordResult {
         let dist = self.distance(target)?;
         reconstruct_path(self.start, target, &self.prev_node, &self.prev_edge, dist)
     }
+}
+
+/// Executa o algoritmo de Bellman-Ford a partir de `start` em um grafo com pesos `f64`.
+///
+/// Suporta pesos negativos e detecta ciclos negativos alcancaveis a partir de `start`.
+///
+/// # Erros
+/// [`SearchError::NodeNotFound`] se `start` nao existir no grafo.
+/// [`SearchError::InvalidWeight`] se alguma aresta tiver peso NaN ou infinito.
+/// [`SearchError::NegativeCycle`] se houver ciclo de peso total negativo alcancavel a partir de `start`.
+pub fn bellman_ford_all<N>(
+    graph: &Graph<N, f64>,
+    start: NodeId,
+) -> Result<BellmanFordResult, SearchError> {
+    bellman_ford_all_with(graph, start, |w| *w)
+}
+
+/// Executa o algoritmo de Bellman-Ford a partir de `start`, extraindo o custo de cada aresta com `weight_fn`.
+///
+/// Suporta pesos negativos e detecta ciclos negativos alcancaveis a partir de `start`.
+/// Em grafos nao direcionados, cada aresta fisica e relaxada nos dois sentidos.
+///
+/// # Erros
+/// [`SearchError::NodeNotFound`] se `start` nao existir no grafo.
+/// [`SearchError::InvalidWeight`] se alguma aresta tiver peso NaN ou infinito.
+/// [`SearchError::NegativeCycle`] se houver ciclo de peso total negativo alcancavel a partir de `start`.
+pub fn bellman_ford_all_with<N, E, F>(
+    graph: &Graph<N, E>,
+    start: NodeId,
+    weight_fn: F,
+) -> Result<BellmanFordResult, SearchError>
+where
+    F: Fn(&E) -> f64,
+{
+    if !graph.contains_node(start) {
+        return Err(SearchError::NodeNotFound(start));
+    }
+
+    let is_directed = graph.is_directed();
+    let capacity = if is_directed {
+        graph.edge_count()
+    } else {
+        graph.edge_count() * 2
+    };
+    let mut directed_edges = Vec::with_capacity(capacity);
+
+    for edge in graph.edges() {
+        let weight = validate_finite_weight(edge.id(), weight_fn(edge.weight()))?;
+        directed_edges.push((edge.id(), edge.source(), edge.target(), weight));
+        if !is_directed {
+            directed_edges.push((edge.id(), edge.target(), edge.source(), weight));
+        }
+    }
+
+    let n = graph.node_count();
+    let mut distances = vec![f64::INFINITY; n];
+    let mut prev_node = vec![None; n];
+    let mut prev_edge = vec![None; n];
+    distances[start.index()] = 0.0;
+
+    let mut updated = false;
+    for _ in 0..n.saturating_sub(1) {
+        updated = false;
+        for &(edge_id, u, v, weight) in &directed_edges {
+            let dist_u = distances[u.index()];
+            if dist_u.is_finite() {
+                let candidate = dist_u + weight;
+                if candidate < distances[v.index()] {
+                    distances[v.index()] = candidate;
+                    prev_node[v.index()] = Some(u);
+                    prev_edge[v.index()] = Some(edge_id);
+                    updated = true;
+                }
+            }
+        }
+        if !updated {
+            break;
+        }
+    }
+
+    if updated {
+        for &(_, u, v, weight) in &directed_edges {
+            let dist_u = distances[u.index()];
+            if dist_u.is_finite() && dist_u + weight < distances[v.index()] {
+                return Err(SearchError::NegativeCycle);
+            }
+        }
+    }
+
+    Ok(BellmanFordResult {
+        start,
+        distances,
+        prev_node,
+        prev_edge,
+    })
 }
