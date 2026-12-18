@@ -8,3 +8,6 @@ pub use max::max;
 pub use min::min;
 pub use quickselect::quickselect;
 pub mod kd_tree;
+
+mod rabin_karp;
+pub use rabin_karp::rabin_karp;
