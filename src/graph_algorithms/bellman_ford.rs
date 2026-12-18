@@ -2,6 +2,14 @@ use crate::graph_algorithms::error::SearchError;
 use crate::graph_algorithms::result::{SearchPath, reconstruct_path, validate_finite_weight};
 use crate::graph_core::{EdgeId, Graph, NodeId};
 
+#[derive(Copy, Clone)]
+struct DirectedEdge {
+    id: EdgeId,
+    source: NodeId,
+    target: NodeId,
+    weight: f64,
+}
+
 /// Resultado da execucao do algoritmo de Bellman-Ford a partir de um vertice de origem.
 #[derive(Debug, Clone)]
 pub struct BellmanFordResult {
@@ -88,9 +96,19 @@ where
 
     for edge in graph.edges() {
         let weight = validate_finite_weight(edge.id(), weight_fn(edge.weight()))?;
-        directed_edges.push((edge.id(), edge.source(), edge.target(), weight));
+        directed_edges.push(DirectedEdge {
+            id: edge.id(),
+            source: edge.source(),
+            target: edge.target(),
+            weight,
+        });
         if !is_directed {
-            directed_edges.push((edge.id(), edge.target(), edge.source(), weight));
+            directed_edges.push(DirectedEdge {
+                id: edge.id(),
+                source: edge.target(),
+                target: edge.source(),
+                weight,
+            });
         }
     }
 
@@ -103,14 +121,14 @@ where
     let mut updated = false;
     for _ in 0..n.saturating_sub(1) {
         updated = false;
-        for &(edge_id, u, v, weight) in &directed_edges {
-            let dist_u = distances[u.index()];
+        for edge in &directed_edges {
+            let dist_u = distances[edge.source.index()];
             if dist_u.is_finite() {
-                let candidate = dist_u + weight;
-                if candidate < distances[v.index()] {
-                    distances[v.index()] = candidate;
-                    prev_node[v.index()] = Some(u);
-                    prev_edge[v.index()] = Some(edge_id);
+                let candidate = dist_u + edge.weight;
+                if candidate < distances[edge.target.index()] {
+                    distances[edge.target.index()] = candidate;
+                    prev_node[edge.target.index()] = Some(edge.source);
+                    prev_edge[edge.target.index()] = Some(edge.id);
                     updated = true;
                 }
             }
@@ -121,9 +139,9 @@ where
     }
 
     if updated {
-        for &(_, u, v, weight) in &directed_edges {
-            let dist_u = distances[u.index()];
-            if dist_u.is_finite() && dist_u + weight < distances[v.index()] {
+        for edge in &directed_edges {
+            let dist_u = distances[edge.source.index()];
+            if dist_u.is_finite() && dist_u + edge.weight < distances[edge.target.index()] {
                 return Err(SearchError::NegativeCycle);
             }
         }
