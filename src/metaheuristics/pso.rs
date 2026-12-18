@@ -86,7 +86,10 @@ where
     R: Rng,
 {
     assert!(config.dimensions > 0, "dimensions deve ser maior que 0");
-    assert!(config.num_particles > 0, "num_particles deve ser maior que 0");
+    assert!(
+        config.num_particles > 0,
+        "num_particles deve ser maior que 0"
+    );
     assert!(
         config.min_bound < config.max_bound,
         "min_bound deve ser menor que max_bound"
@@ -147,8 +150,8 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rand::rngs::StdRng;
     use rand::SeedableRng;
+    use rand::rngs::StdRng;
     use std::f64::consts::PI;
 
     fn sphere(x: &[f64]) -> f64 {
