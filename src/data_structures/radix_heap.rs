@@ -1,5 +1,6 @@
 /// Radix Heap: fila de prioridade baseada em chaves inteiras.
-///  AAA As chaves inseridas devem ser maiores ou iguais à última chave removida.
+///
+/// As chaves inseridas devem ser maiores ou iguais à última chave removida.
 /// Os elementos são distribuídos em 65 buckets de acordo com a diferença
 /// binária entre a chave e a última chave removida.
 #[derive(Debug)]
@@ -43,10 +44,6 @@ impl<T> RadixHeap<T> {
     }
 
     /// Calcula o bucket correspondente a uma chave.
-    ///
-    /// O bucket 0 contém chaves iguais a `last`.
-    /// Os demais buckets são definidos pelo bit mais significativo
-    /// da diferença entre a chave e `last`.
     fn bucket_index(key: u64, last: u64) -> usize {
         if key == last {
             0
@@ -58,8 +55,6 @@ impl<T> RadixHeap<T> {
     /// Insere um elemento associado a uma chave.
     ///
     /// A chave deve ser maior ou igual à última chave removida.
-    ///
-    /// Retorna `PushError` caso a propriedade monotônica seja violada.
     pub fn push(&mut self, key: u64, value: T) -> Result<(), PushError<T>> {
         if key < self.last {
             return Err(PushError {
@@ -75,6 +70,54 @@ impl<T> RadixHeap<T> {
         self.len += 1;
 
         Ok(())
+    }
+
+    /// Remove e retorna o elemento de menor chave.
+    ///
+    /// Se o bucket zero estiver vazio, encontra a menor chave
+    /// no primeiro bucket não vazio e redistribui seus elementos.
+    ///
+    /// Retorna `None` caso a heap esteja vazia.
+    pub fn pop_min(&mut self) -> Option<(u64, T)> {
+        if self.is_empty() {
+            return None;
+        }
+
+        // Se não houver elementos no bucket zero,
+        // precisamos redistribuir o primeiro bucket não vazio.
+        if self.buckets[0].is_empty() {
+            let bucket_index = (1..self.buckets.len())
+                .find(|&index| !self.buckets[index].is_empty())
+                .expect("heap não vazia deve possuir algum bucket preenchido");
+
+            // Encontra a menor chave do bucket.
+            let new_last = self.buckets[bucket_index]
+                .iter()
+                .map(|(key, _)| *key)
+                .min()
+                .expect("bucket selecionado não deve estar vazio");
+
+            self.last = new_last;
+
+            // Retira todos os elementos do bucket selecionado.
+            let elements = std::mem::take(&mut self.buckets[bucket_index]);
+
+            // Redistribui os elementos de acordo com a nova última chave.
+            for (key, value) in elements {
+                let new_bucket = Self::bucket_index(key, self.last);
+
+                self.buckets[new_bucket].push((key, value));
+            }
+        }
+
+        // Todos os elementos do bucket zero possuem chave igual a last.
+        let element = self.buckets[0].pop();
+
+        if element.is_some() {
+            self.len -= 1;
+        }
+
+        element
     }
 }
 
@@ -139,11 +182,6 @@ mod tests {
     fn reject_key_smaller_than_last() {
         let mut heap = RadixHeap::new();
 
-        let result = heap.push(5, "cinco");
-
-        assert!(result.is_ok());
-
-        // Simula uma última chave já avançada.
         heap.last = 10;
 
         let result = heap.push(5, "valor");
@@ -157,7 +195,7 @@ mod tests {
             })
         );
 
-        assert_eq!(heap.len(), 1);
+        assert_eq!(heap.len(), 0);
     }
 
     #[test]
@@ -190,5 +228,122 @@ mod tests {
         assert_eq!(heap.buckets[0].len(), 1);
         assert_eq!(heap.buckets[1].len(), 1);
         assert_eq!(heap.buckets[2].len(), 2);
+    }
+
+    #[test]
+    fn pop_min_from_empty_heap() {
+        let mut heap: RadixHeap<i32> = RadixHeap::new();
+
+        assert_eq!(heap.pop_min(), None);
+    }
+
+    #[test]
+    fn pop_min_from_single_element() {
+        let mut heap = RadixHeap::new();
+
+        heap.push(10, "dez").unwrap();
+
+        assert_eq!(heap.pop_min(), Some((10, "dez")));
+        assert!(heap.is_empty());
+    }
+
+    #[test]
+    fn pop_min_returns_smallest_key() {
+        let mut heap = RadixHeap::new();
+
+        heap.push(15, "quinze").unwrap();
+        heap.push(3, "tres").unwrap();
+        heap.push(8, "oito").unwrap();
+
+        assert_eq!(heap.pop_min(), Some((3, "tres")));
+        assert_eq!(heap.pop_min(), Some((8, "oito")));
+        assert_eq!(heap.pop_min(), Some((15, "quinze")));
+    }
+
+    #[test]
+    fn pop_min_updates_last_key() {
+        let mut heap = RadixHeap::new();
+
+        heap.push(4, "quatro").unwrap();
+        heap.push(10, "dez").unwrap();
+
+        heap.pop_min();
+
+        assert_eq!(heap.last_key(), 4);
+    }
+
+    #[test]
+    fn pop_min_handles_equal_keys() {
+        let mut heap = RadixHeap::new();
+
+        heap.push(5, "A").unwrap();
+        heap.push(5, "B").unwrap();
+        heap.push(5, "C").unwrap();
+
+        for _ in 0..3 {
+            let result = heap.pop_min().unwrap();
+            assert_eq!(result.0, 5);
+        }
+
+        assert!(heap.is_empty());
+    }
+
+    #[test]
+    fn pop_min_decreases_length() {
+        let mut heap = RadixHeap::new();
+
+        heap.push(1, "A").unwrap();
+        heap.push(2, "B").unwrap();
+
+        assert_eq!(heap.len(), 2);
+
+        heap.pop_min();
+
+        assert_eq!(heap.len(), 1);
+    }
+
+    #[test]
+    fn pop_min_all_elements_in_sorted_order() {
+        let mut heap = RadixHeap::new();
+
+        let values = [20, 5, 15, 3, 10, 8, 1];
+
+        for value in values {
+            heap.push(value, value).unwrap();
+        }
+
+        let mut extracted = Vec::new();
+
+        while let Some((key, value)) = heap.pop_min() {
+            assert_eq!(key, value);
+            extracted.push(key);
+        }
+
+        assert_eq!(extracted, vec![1, 3, 5, 8, 10, 15, 20]);
+    }
+
+    #[test]
+    fn pop_min_handles_maximum_key() {
+        let mut heap = RadixHeap::new();
+
+        heap.push(u64::MAX, "maximo").unwrap();
+
+        assert_eq!(heap.pop_min(), Some((u64::MAX, "maximo")));
+
+        assert!(heap.is_empty());
+    }
+
+    #[test]
+    fn insert_after_pop_min() {
+        let mut heap = RadixHeap::new();
+
+        heap.push(5, "cinco").unwrap();
+        heap.push(10, "dez").unwrap();
+
+        assert_eq!(heap.pop_min(), Some((5, "cinco")));
+
+        assert!(heap.push(7, "sete").is_ok());
+        assert_eq!(heap.pop_min(), Some((7, "sete")));
+        assert_eq!(heap.pop_min(), Some((10, "dez")));
     }
 }
