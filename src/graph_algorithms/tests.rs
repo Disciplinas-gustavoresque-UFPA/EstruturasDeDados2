@@ -3,6 +3,7 @@ use std::error::Error;
 
 use crate::graph_algorithms::{
     AcoConfig, SearchError, SearchPath, aco_path, aco_path_with, aco_search, aco_search_with,
+    bellman_ford_all, bellman_ford_all_with, bellman_ford_path, bellman_ford_path_with,
     dijkstra_all, dijkstra_all_with, dijkstra_path, dijkstra_path_with,
 };
 use crate::graph_core::{Direction, Graph, NodeId};
@@ -699,4 +700,244 @@ fn aco_vs_dijkstra_consistency_on_grid_graph() {
     // Dijkstra e o limite inferior exato; ACO deve encontrar solucao proxima ou igual ao otimo
     assert!(heuristic.total_cost + 1e-9 >= exact.total_cost);
     assert!(heuristic.total_cost <= exact.total_cost * 1.25);
+}
+
+#[test]
+fn bellman_ford_single_node_and_same_start_target() {
+    for dir in [Direction::Directed, Direction::Undirected] {
+        let mut g: Graph<&str, f64> = Graph::new(dir);
+        let a = g.add_node("A");
+
+        let path = bellman_ford_path(&g, a, a).unwrap().unwrap();
+        assert_eq!(path.nodes, vec![a]);
+        assert!(path.edges.is_empty());
+        assert_eq!(path.total_cost, 0.0);
+
+        let all = bellman_ford_all(&g, a).unwrap();
+        assert_eq!(all.start(), a);
+        assert_eq!(all.distance(a), Some(0.0));
+        assert_eq!(all.distances(), &[0.0]);
+        assert_eq!(all.path_to(a), Some(path));
+    }
+}
+
+#[test]
+fn bellman_ford_unreachable_target_and_disconnected_graph() {
+    let mut g = Graph::new_directed();
+    let a = g.add_node("A");
+    let b = g.add_node("B");
+    let c = g.add_node("C");
+    g.add_edge(a, b, 4.0).unwrap();
+
+    assert_eq!(bellman_ford_path(&g, a, c).unwrap(), None);
+    assert_eq!(bellman_ford_path(&g, b, a).unwrap(), None);
+
+    let all = bellman_ford_all(&g, a).unwrap();
+    assert_eq!(all.distance(a), Some(0.0));
+    assert_eq!(all.distance(b), Some(4.0));
+    assert_eq!(all.distance(c), None);
+    assert_eq!(all.path_to(c), None);
+    assert!(all.distances()[c.index()].is_infinite());
+}
+
+#[test]
+fn bellman_ford_negative_edge_weights_without_negative_cycle() {
+    let mut g = Graph::new_directed();
+    let a = g.add_node("A");
+    let b = g.add_node("B");
+    let c = g.add_node("C");
+    let d = g.add_node("D");
+    let e = g.add_node("E");
+
+    g.add_edge(a, b, 4.0).unwrap();
+    let e_ac = g.add_edge(a, c, 5.0).unwrap();
+    let e_cb = g.add_edge(c, b, -3.0).unwrap();
+    let e_bd = g.add_edge(b, d, 2.0).unwrap();
+    let e_de = g.add_edge(d, e, -6.0).unwrap();
+    g.add_edge(a, e, 10.0).unwrap();
+
+    let path = bellman_ford_path(&g, a, e).unwrap().unwrap();
+    assert_valid_path(&g, &path, a, e);
+    assert_eq!(path.nodes, vec![a, c, b, d, e]);
+    assert_eq!(path.edges, vec![e_ac, e_cb, e_bd, e_de]);
+    assert!((path.total_cost - (-2.0)).abs() < 1e-9);
+
+    let all = bellman_ford_all(&g, a).unwrap();
+    assert_eq!(all.distance(a), Some(0.0));
+    assert_eq!(all.distance(c), Some(5.0));
+    assert_eq!(all.distance(b), Some(2.0));
+    assert_eq!(all.distance(d), Some(4.0));
+    assert_eq!(all.distance(e), Some(-2.0));
+    assert_eq!(all.path_to(e), Some(path));
+}
+
+#[test]
+fn bellman_ford_detects_reachable_negative_cycle_and_ignores_unreachable_one() {
+    // Ciclo negativo alcancavel em grafo direcionado: B -> C (-3) -> B (1)
+    let mut g = Graph::new_directed();
+    let a = g.add_node("A");
+    let b = g.add_node("B");
+    let c = g.add_node("C");
+    g.add_edge(a, b, 1.0).unwrap();
+    g.add_edge(b, c, -3.0).unwrap();
+    g.add_edge(c, b, 1.0).unwrap();
+
+    let err = bellman_ford_all(&g, a).unwrap_err();
+    assert_eq!(err, SearchError::NegativeCycle);
+    assert!(err.to_string().contains("ciclo negativo"));
+    assert_eq!(
+        bellman_ford_path(&g, a, a).unwrap_err(),
+        SearchError::NegativeCycle
+    );
+    assert_eq!(
+        bellman_ford_path(&g, a, c).unwrap_err(),
+        SearchError::NegativeCycle
+    );
+
+    // Ciclo negativo em componente desconexo nao alcancavel a partir de A deve ser ignorado
+    let mut disconnected = Graph::new_directed();
+    let s = disconnected.add_node("S");
+    let t = disconnected.add_node("T");
+    let x = disconnected.add_node("X");
+    let y = disconnected.add_node("Y");
+    disconnected.add_edge(s, t, 3.0).unwrap();
+    disconnected.add_edge(x, y, -2.0).unwrap();
+    disconnected.add_edge(y, x, -2.0).unwrap();
+
+    let res = bellman_ford_all(&disconnected, s).unwrap();
+    assert_eq!(res.distance(t), Some(3.0));
+    assert_eq!(res.distance(x), None);
+    assert_eq!(res.distance(y), None);
+
+    // Aresta negativa alcancavel em grafo nao direcionado forma ciclo negativo (u -> v -> u)
+    let mut undirected = Graph::new_undirected();
+    let u = undirected.add_node("U");
+    let v = undirected.add_node("V");
+    undirected.add_edge(u, v, -1.0).unwrap();
+
+    assert_eq!(
+        bellman_ford_all(&undirected, u).unwrap_err(),
+        SearchError::NegativeCycle
+    );
+}
+
+#[test]
+fn bellman_ford_zero_weight_cycle_is_allowed() {
+    let mut g = Graph::new_directed();
+    let a = g.add_node("A");
+    let b = g.add_node("B");
+    let c = g.add_node("C");
+
+    g.add_edge(a, b, 2.0).unwrap();
+    g.add_edge(b, c, -2.0).unwrap();
+    g.add_edge(c, a, 0.0).unwrap();
+
+    let all = bellman_ford_all(&g, a).unwrap();
+    assert_eq!(all.distance(a), Some(0.0));
+    assert_eq!(all.distance(b), Some(2.0));
+    assert_eq!(all.distance(c), Some(0.0));
+}
+
+#[test]
+fn bellman_ford_undirected_positive_weights_matches_dijkstra() {
+    let mut g = Graph::new_undirected();
+    let a = g.add_node("A");
+    let b = g.add_node("B");
+    let c = g.add_node("C");
+    let d = g.add_node("D");
+
+    g.add_edge(a, b, 3.0).unwrap();
+    g.add_edge(b, c, 4.0).unwrap();
+    g.add_edge(c, d, 2.0).unwrap();
+    g.add_edge(a, d, 15.0).unwrap();
+
+    let forward = bellman_ford_path(&g, a, d).unwrap().unwrap();
+    let backward = bellman_ford_path(&g, d, a).unwrap().unwrap();
+    let dij = dijkstra_path(&g, a, d).unwrap().unwrap();
+
+    assert_valid_path(&g, &forward, a, d);
+    assert_valid_path(&g, &backward, d, a);
+    assert!((forward.total_cost - dij.total_cost).abs() < 1e-9);
+    assert!((backward.total_cost - dij.total_cost).abs() < 1e-9);
+}
+
+#[test]
+fn bellman_ford_rejects_invalid_nodes_and_non_finite_weights() {
+    let mut g = Graph::new_directed();
+    let a = g.add_node("A");
+    let b = g.add_node("B");
+
+    let mut other: Graph<&str, f64> = Graph::new_directed();
+    let _ = other.add_node("0");
+    let _ = other.add_node("1");
+    let foreign = other.add_node("2");
+
+    assert_eq!(
+        bellman_ford_all(&g, foreign).unwrap_err(),
+        SearchError::NodeNotFound(foreign)
+    );
+    assert_eq!(
+        bellman_ford_path(&g, foreign, a).unwrap_err(),
+        SearchError::NodeNotFound(foreign)
+    );
+    assert_eq!(
+        bellman_ford_path(&g, a, foreign).unwrap_err(),
+        SearchError::NodeNotFound(foreign)
+    );
+
+    let res = bellman_ford_all(&g, a).unwrap();
+    assert_eq!(res.distance(foreign), None);
+    assert_eq!(res.path_to(foreign), None);
+    assert_eq!(res.distance(b), None);
+
+    for bad_weight in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        let mut bad_graph = Graph::new_directed();
+        let n0 = bad_graph.add_node("0");
+        let n1 = bad_graph.add_node("1");
+        let eid = bad_graph.add_edge(n0, n1, bad_weight).unwrap();
+
+        let err = bellman_ford_path(&bad_graph, n0, n1).unwrap_err();
+        match err {
+            SearchError::InvalidWeight { edge, weight } => {
+                assert_eq!(edge, eid);
+                if bad_weight.is_nan() {
+                    assert!(weight.is_nan());
+                } else {
+                    assert_eq!(weight, bad_weight);
+                }
+            }
+            other_err => panic!("esperado InvalidWeight, obtido {other_err:?}"),
+        }
+    }
+}
+
+#[test]
+fn bellman_ford_custom_edge_struct_and_reverse_order_chain() {
+    struct Step {
+        cost_delta: f64,
+    }
+
+    // Cadeia de 50 vertices com arestas inseridas em ordem reversa (pior caso: exige todas V-1 passagens)
+    let n = 50usize;
+    let mut chain = Graph::with_capacity(Direction::Directed, n, n - 1);
+    let nodes: Vec<_> = (0..n).map(|i| chain.add_node(i)).collect();
+    for i in (0..(n - 1)).rev() {
+        let delta = if i % 2 == 0 { -1.0 } else { 2.0 };
+        chain
+            .add_edge(nodes[i], nodes[i + 1], Step { cost_delta: delta })
+            .unwrap();
+    }
+
+    let path = bellman_ford_path_with(&chain, nodes[0], nodes[n - 1], |s| s.cost_delta)
+        .unwrap()
+        .unwrap();
+    assert_eq!(path.nodes, nodes);
+    assert_eq!(path.hop_count(), n - 1);
+
+    let all = bellman_ford_all_with(&chain, nodes[0], |s| s.cost_delta).unwrap();
+    let expected_total: f64 = (0..(n - 1))
+        .map(|i| if i % 2 == 0 { -1.0 } else { 2.0 })
+        .sum();
+    assert!((path.total_cost - expected_total).abs() < 1e-9);
+    assert!((all.distance(nodes[n - 1]).unwrap() - expected_total).abs() < 1e-9);
 }
