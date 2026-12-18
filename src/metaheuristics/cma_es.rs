@@ -474,5 +474,3 @@ mod tests {
         assert_eq!(r1.best_position, r2.best_position);
     }
 }
-
-
