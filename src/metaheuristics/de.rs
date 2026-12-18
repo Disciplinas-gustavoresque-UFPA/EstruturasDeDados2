@@ -139,7 +139,11 @@ where
 }
 
 /// Seleciona três índices distintos entre si e diferentes de `exclude`.
-fn select_distinct_indices<R: Rng>(pop_size: usize, exclude: usize, rng: &mut R) -> (usize, usize, usize) {
+fn select_distinct_indices<R: Rng>(
+    pop_size: usize,
+    exclude: usize,
+    rng: &mut R,
+) -> (usize, usize, usize) {
     let mut r1 = rng.gen_range(0..pop_size);
     while r1 == exclude {
         r1 = rng.gen_range(0..pop_size);
@@ -179,7 +183,10 @@ mod tests {
     fn rastrigin(x: &[f64]) -> f64 {
         let a = 10.0;
         let n = x.len() as f64;
-        a * n + x.iter().map(|&v| v * v - a * (2.0 * PI * v).cos()).sum::<f64>()
+        a * n
+            + x.iter()
+                .map(|&v| v * v - a * (2.0 * PI * v).cos())
+                .sum::<f64>()
     }
 
     #[test]
