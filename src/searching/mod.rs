@@ -8,3 +8,4 @@ pub use max::max;
 pub use min::min;
 pub use quickselect::quickselect;
 pub mod kd_tree;
+pub mod string_matching;
