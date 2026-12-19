@@ -74,6 +74,35 @@ impl BitSet {
         self.blocks.fill(0);
         self.len = 0;
     }
+
+    // As operações percorrem os blocos uma única vez.
+    fn combine(&self, other: &Self, op: impl Fn(u64, u64) -> u64) -> Option<Self> {
+        if self.capacity != other.capacity {
+            return None;
+        }
+        let mut result = Self::new(self.capacity);
+        for i in 0..self.blocks.len() {
+            let block = op(self.blocks[i], other.blocks[i]);
+            result.blocks[i] = block;
+            result.len += block.count_ones() as usize;
+        }
+        Some(result)
+    }
+
+    /// União. Retorna None se os limites forem diferentes.
+    pub fn union(&self, other: &Self) -> Option<Self> {
+        self.combine(other, |a, b| a | b)
+    }
+
+    /// Interseção. Retorna None se os limites forem diferentes.
+    pub fn intersection(&self, other: &Self) -> Option<Self> {
+        self.combine(other, |a, b| a & b)
+    }
+
+    /// Elementos de self ausentes em other. Requer limites iguais.
+    pub fn difference(&self, other: &Self) -> Option<Self> {
+        self.combine(other, |a, b| a & !b)
+    }
 }
 
 #[cfg(test)]
@@ -130,5 +159,45 @@ mod tests {
         assert!(set.is_empty());
         assert!((0..128).all(|i| !set.contains(i)));
         assert!(set.insert(127));
+    }
+
+    #[test]
+    fn different_limits_in_the_same_block() {
+        let a = BitSet::new(5);
+        let b = BitSet::new(8);
+        assert_eq!(a.union(&b), None);
+        assert_eq!(a.intersection(&b), None);
+        assert_eq!(a.difference(&b), None);
+    }
+
+    #[test]
+    fn compare_with_btree_set() {
+        use std::collections::BTreeSet;
+
+        for limit in [0, 1, 63, 64, 65, 129, 1024] {
+            let mut a = BitSet::new(limit);
+            let mut b = BitSet::new(limit);
+            let mut left = BTreeSet::new();
+            let mut right = BTreeSet::new();
+            for i in 0..limit {
+                if i % 2 == 0 {
+                    assert_eq!(a.insert(i), left.insert(i));
+                }
+                if i % 3 == 0 {
+                    assert_eq!(b.insert(i), right.insert(i));
+                }
+            }
+            for (actual, expected) in [
+                (a.union(&b).unwrap(), &left | &right),
+                (a.intersection(&b).unwrap(), &left & &right),
+                (a.difference(&b).unwrap(), &left - &right),
+                (b.difference(&a).unwrap(), &right - &left),
+            ] {
+                assert_eq!(actual.len(), expected.len());
+                for i in 0..limit {
+                    assert_eq!(actual.contains(i), expected.contains(&i));
+                }
+            }
+        }
     }
 }
