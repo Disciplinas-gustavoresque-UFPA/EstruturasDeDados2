@@ -28,7 +28,8 @@ pub(super) struct Bin {
 ///    a 60...
 /// 2. A primeira faixa começa no múltiplo de w logo abaixo do menor valor
 ///    (⌊mínimo ÷ w⌋ × w), e as faixas seguem, uma ao lado da outra, até
-///    cobrir o maior valor. Dá entre 6 e 16 faixas.
+///    cobrir o maior valor. Dá entre 7 e 16 faixas, porque w cabe
+///    entre 6 e 15 vezes na distância entre o menor e o maior valor.
 /// 3. Cada valor v vai para a faixa ⌊v ÷ w⌋ − ⌊mínimo ÷ w⌋ (contando a partir
 ///    de 0), conferida com as bordas da faixa.
 ///
@@ -43,8 +44,8 @@ pub(super) struct Bin {
 ///
 /// # Complexidade
 ///
-/// Tempo O(n): uma passada para achar o menor e o maior valor, outra para
-/// contar. Espaço O(k), com k ≤ 16 faixas na prática.
+/// Tempo O(n): duas passadas para achar o menor e o maior valor e uma para
+/// contar. Espaço O(k), com k ≤ 16 faixas.
 pub(super) fn histogram(values: &[f64]) -> Vec<Bin> {
     // Passo 0: o menor e o maior valor.
     let low = values.iter().copied().fold(f64::INFINITY, f64::min);

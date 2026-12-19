@@ -841,7 +841,7 @@ fn faixas_somam_todas_as_replicas() {
 
 #[test]
 fn faixas_tem_largura_redonda() {
-    // A largura é 1, 2 ou 5 × 10ᵏ, e sobram entre 6 e 16 faixas.
+    // A largura é 1, 2 ou 5 × 10ᵏ, e sobram entre 7 e 16 faixas.
     let conjuntos: Vec<Vec<f64>> = vec![
         replicas_dos_ratos(),
         vec![0.0, 1.0],
@@ -856,7 +856,7 @@ fn faixas_tem_largura_redonda() {
         let potencia = 10f64.powf(largura.log10().floor());
         let base = (largura / potencia * 1e9).round() / 1e9;
         assert!([1.0, 2.0, 5.0].contains(&base), "largura {largura}");
-        assert!((6..=16).contains(&faixas.len()), "{} faixas", faixas.len());
+        assert!((7..=16).contains(&faixas.len()), "{} faixas", faixas.len());
     }
 }
 
