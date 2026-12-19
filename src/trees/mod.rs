@@ -1,10 +1,11 @@
 mod fenwick_tree;
+mod generic_fenwick_tree;
+mod interval_tree;
+mod red_black_tree;
 mod segment_tree;
 
 pub use fenwick_tree::FenwickTree;
-mod generic_fenwick_tree;
-mod red_black_tree;
-
 pub use generic_fenwick_tree::GenericFenwickTree;
+pub use interval_tree::{Interval, IntervalTree};
 pub use red_black_tree::RedBlackTree;
 pub use segment_tree::SegmentTree;
