@@ -15,12 +15,14 @@
 //! |---|---|
 //! | `config.rs` | as escolhas: quantas reamostras, a confiança e a semente |
 //! | `error.rs` | os erros, com mensagens em português |
+//! | `random.rs` | os sorteios, escritos à mão: o gerador SplitMix64 e a posição sem viés |
 //!
 //! O guia completo, com um exemplo feito à mão e a lista das situações
 //! especiais, está em `docs/estatistica/bootstrap.md`.
 
 mod config;
 mod error;
+mod random;
 
 #[cfg(test)]
 mod tests;
