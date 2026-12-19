@@ -9,12 +9,14 @@
 // 4. A função bootstrap: situações especiais (erros)
 // 5. Comparação com referências: o bootstrap ideal e o exemplo do guia
 // 6. Faixas do histograma das réplicas
+// 7. O relatório em texto
 
 use std::cell::{Cell, RefCell};
 
 use super::histogram::{Bin, histogram};
 use super::random::{SplitMix64, uniform_index};
-use super::{BootstrapConfig, BootstrapError, BootstrapResult, bootstrap};
+use super::report::{number, percent};
+use super::{BootstrapConfig, BootstrapError, BootstrapResult, ConfidenceInterval, bootstrap};
 use crate::statistics::helpers::assert_close;
 use crate::statistics::{mean, median};
 
@@ -899,4 +901,163 @@ fn faixas_com_valores_enormes_e_minusculos() {
     ] {
         confere_faixas(&valores, &histogram(&valores));
     }
+}
+
+// ---------------------------------------------------------------------------
+// 7. O relatório em texto
+// ---------------------------------------------------------------------------
+//
+// Os textos esperados foram gerados por uma implementação independente das
+// regras de formatação (em outra linguagem), e não copiados da saída deste
+// código.
+
+/// O relatório de um bootstrap da média, linha por linha.
+fn relatorio(dados: &[f64], config: &BootstrapConfig) -> Vec<String> {
+    rodar(dados, mean, config)
+        .to_string()
+        .lines()
+        .map(String::from)
+        .collect()
+}
+
+#[test]
+fn relatorio_dos_ratos_letra_por_letra() {
+    let esperado = [
+        "Bootstrap com 2.000 reamostras",
+        "Estimativa ............. 86,8571",
+        "Erro padrão ............ 23,5137",
+        "Viés ................... −0,1440",
+        "Intervalo de 95% ....... [43,4214; 135,5714]",
+        "",
+        "Réplicas por faixa",
+        "   20 a  40 │█▊                                    31",
+        "   40 a  60 │█████████████▍                       236",
+        "   60 a  80 │██████████████████████████████       527",
+        "   80 a 100 │████████████████████████████████████ 633",
+        "  100 a 120 │███████████████████████▎             409",
+        "  120 a 140 │███████▌                             131",
+        "  140 a 160 │█▋                                    29",
+        "  160 a 180 │▎                                      4",
+    ];
+    let ratos = [94.0, 197.0, 16.0, 38.0, 99.0, 141.0, 23.0];
+    assert_eq!(relatorio(&ratos, &BootstrapConfig::default()), esperado);
+}
+
+#[test]
+fn relatorio_do_exemplo_pequeno() {
+    // [2, 4, 9] com B = 5, o exemplo feito à mão no guia. As faixas vazias
+    // também aparecem, com a contagem 0.
+    let esperado = [
+        "Bootstrap com 5 reamostras",
+        "Estimativa ............. 5,0000",
+        "Erro padrão ............ 2,1934",
+        "Viés ................... 0,4667",
+        "Intervalo de 95% ....... [2,3000; 7,3333]",
+        "",
+        "Réplicas por faixa",
+        "  2,0 a 2,5 │██████████████████                   1",
+        "  2,5 a 3,0 │                                     0",
+        "  3,0 a 3,5 │                                     0",
+        "  3,5 a 4,0 │                                     0",
+        "  4,0 a 4,5 │                                     0",
+        "  4,5 a 5,0 │                                     0",
+        "  5,0 a 5,5 │██████████████████                   1",
+        "  5,5 a 6,0 │██████████████████                   1",
+        "  6,0 a 6,5 │                                     0",
+        "  6,5 a 7,0 │                                     0",
+        "  7,0 a 7,5 │████████████████████████████████████ 2",
+    ];
+    assert_eq!(relatorio(&[2.0, 4.0, 9.0], &com_reamostras(5)), esperado);
+}
+
+#[test]
+fn relatorio_de_dados_iguais() {
+    // Sem variação: erro padrão 0 e uma faixa só, com as 2000 réplicas.
+    let esperado = [
+        "Bootstrap com 2.000 reamostras",
+        "Estimativa ............. 3,0000",
+        "Erro padrão ............ 0,0000",
+        "Viés ................... 0,0000",
+        "Intervalo de 95% ....... [3,0000; 3,0000]",
+        "",
+        "Réplicas por faixa",
+        "  3,0000 │████████████████████████████████████ 2000",
+    ];
+    assert_eq!(relatorio(&[3.0; 5], &BootstrapConfig::default()), esperado);
+}
+
+#[test]
+fn relatorio_com_duas_reamostras() {
+    // O menor B possível: "2 reamostras" (sem ponto de milhar) e as
+    // contagens somam 2.
+    let esperado = [
+        "Bootstrap com 2 reamostras",
+        "Estimativa ............. 3,0000",
+        "Erro padrão ............ 2,8284",
+        "Viés ................... 0,0000",
+        "Intervalo de 95% ....... [1,1000; 4,9000]",
+        "",
+        "Réplicas por faixa",
+        "  1,0 a 1,5 │████████████████████████████████████ 1",
+        "  1,5 a 2,0 │                                     0",
+        "  2,0 a 2,5 │                                     0",
+        "  2,5 a 3,0 │                                     0",
+        "  3,0 a 3,5 │                                     0",
+        "  3,5 a 4,0 │                                     0",
+        "  4,0 a 4,5 │                                     0",
+        "  4,5 a 5,0 │                                     0",
+        "  5,0 a 5,5 │████████████████████████████████████ 1",
+    ];
+    assert_eq!(relatorio(&[1.0, 5.0], &com_reamostras(2)), esperado);
+}
+
+#[test]
+fn numeros_com_virgula_e_sinal_de_menos() {
+    assert_eq!(number(-0.144), "−0,1440");
+    assert_eq!(number(12500.5), "12.500,5000");
+    assert_eq!(number(0.0), "0,0000");
+    assert_eq!(number(-0.0), "0,0000");
+    assert_eq!(number(-0.00001), "−1,0000e−5");
+}
+
+#[test]
+fn numeros_extremos_em_notacao_cientifica() {
+    // De 10⁹ para cima e abaixo de 10⁻⁴ (fora o zero): notação científica,
+    // para não escrever 300 dígitos.
+    assert_eq!(number(1e308), "1,0000e308");
+    assert_eq!(number(-2.5e-5), "−2,5000e−5");
+    assert_eq!(number(1e9), "1,0000e9");
+    assert_eq!(number(999_999_999.0), "999.999.999,0000");
+    assert_eq!(number(0.0001), "0,0001");
+}
+
+#[test]
+fn porcentagens() {
+    assert_eq!(percent(0.95), "95%");
+    assert_eq!(percent(0.9), "90%");
+    assert_eq!(percent(0.999), "99,9%");
+    assert_eq!(percent(0.5), "50%");
+    assert_eq!(percent(0.001), "0,1%");
+}
+
+#[test]
+fn relatorio_de_resultado_montado_a_mao_nao_derruba() {
+    // Os campos do resultado são públicos: alguém pode montar um à mão, sem
+    // réplicas ou com NaN. Imprimir não pode derrubar o programa.
+    let montado = |replicates: Vec<f64>, valor: f64| BootstrapResult {
+        estimate: valor,
+        standard_error: valor,
+        bias: valor,
+        interval: ConfidenceInterval {
+            lower: valor,
+            upper: valor,
+            confidence: 0.95,
+        },
+        replicates,
+    };
+    let vazio = montado(Vec::new(), 1.0).to_string();
+    assert!(vazio.contains("Bootstrap com 0 reamostras"));
+    assert!(vazio.ends_with("Réplicas por faixa: nenhuma réplica"));
+    let com_nan = montado(vec![f64::NAN, 1.0, f64::INFINITY], f64::NAN).to_string();
+    assert!(com_nan.contains("Réplicas por faixa"));
 }
