@@ -82,4 +82,23 @@ mod testes {
         // teórico ≈ 0,008;
         assert!(taxa < 0.02, "taxa muito alta: {taxa}");
     }
+    #[test]
+    fn melhor_caso_filtro_vazio() {
+        let f = BloomFilter::novo(10 * N, 7);
+        for i in 0..N {
+            assert!(!f.possivelmente_contem(&i));
+        }
+    }
+
+    #[test]
+    fn pior_caso_filtro_saturado() {
+        // poucos bits para muitos itens: falsos positivos altos, mas nunca falsos negativos
+        let mut f = BloomFilter::novo(64, 7);
+        for i in 0..N {
+            f.inserir(&i);
+        }
+        for i in 0..N {
+            assert!(f.possivelmente_contem(&i), "falso negativo em {i}");
+        }
+    }
 }
