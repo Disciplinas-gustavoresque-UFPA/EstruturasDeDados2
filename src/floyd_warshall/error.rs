@@ -23,9 +23,9 @@ pub enum FloydWarshallError {
     /// sistema recusou a memória. `nodes` é o número de vértices do grafo.
     TooManyNodes { nodes: usize },
     /// Há um ciclo de peso negativo: a cada volta nele o custo diminui, então
-    /// a menor distância não existe. `node` é um vértice que sai e volta a si
-    /// mesmo com custo negativo: ele está no ciclo ou ligado a ele nos dois
-    /// sentidos.
+    /// a menor distância não existe. `node` é um vértice do ciclo: o algoritmo
+    /// para na rodada em que algum vértice volta a si mesmo com custo
+    /// negativo, e o primeiro a conseguir isso está no próprio ciclo.
     NegativeCycle { node: NodeId },
 }
 

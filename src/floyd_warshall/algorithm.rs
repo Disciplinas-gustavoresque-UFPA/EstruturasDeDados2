@@ -13,8 +13,9 @@ use crate::graph_core::{Graph, NodeId};
 /// 2 × S, a metade do maior `f64`: não há estouro. Acima do limite,
 /// [`floyd_warshall`] devolve [`FloydWarshallError::WeightsTooLarge`].
 ///
-/// Com ciclo negativo, os números do meio da conta podem crescer muito, até
-/// −∞. Isso não muda a resposta: o ciclo continua sendo encontrado.
+/// Com ciclo negativo, a conta também não estoura: o algoritmo para ao fim da
+/// rodada em que o ciclo aparece. Até essa rodada, nenhum vértice volta a si
+/// mesmo com custo negativo, e o raciocínio acima continua valendo.
 pub const MAX_TOTAL_ABS_WEIGHT: f64 = f64::MAX / 4.0;
 
 /// Calcula as menores distâncias entre todos os pares de vértices de `graph`
@@ -34,7 +35,7 @@ pub const MAX_TOTAL_ABS_WEIGHT: f64 = f64::MAX / 4.0;
 /// | peso `NaN`, `+∞` ou `−∞` | [`FloydWarshallError::InvalidWeight`], com a primeira aresta inválida |
 /// | soma dos pesos em valor absoluto acima de [`MAX_TOTAL_ABS_WEIGHT`] | [`FloydWarshallError::WeightsTooLarge`] |
 /// | tabelas n × n que o sistema não consegue reservar | [`FloydWarshallError::TooManyNodes`] |
-/// | ciclo de peso negativo | [`FloydWarshallError::NegativeCycle`] |
+/// | ciclo de peso negativo | [`FloydWarshallError::NegativeCycle`], com um vértice do ciclo |
 ///
 /// Os pesos são conferidos antes de reservar a memória das tabelas. Num grafo
 /// não direcionado, uma aresta negativa já forma um ciclo negativo: ir e
@@ -50,7 +51,9 @@ pub const MAX_TOTAL_ABS_WEIGHT: f64 = f64::MAX / 4.0;
 ///
 /// - Tempo: Θ(n³) no pior caso (por exemplo, um grafo completo) e Θ(n²) no
 ///   melhor (grafo sem arestas). Na rodada k, a linha de i é pulada quando i
-///   ainda não chega a k, porque passar por k não ajuda ninguém.
+///   ainda não chega a k, porque passar por k não ajuda ninguém. Ao fim de
+///   cada rodada, conferir a diagonal custa Θ(n), Θ(n²) no total, e não muda
+///   essas contas. Com ciclo negativo, o algoritmo para nessa rodada.
 /// - Memória: Θ(n²): uma tabela n × n de distâncias e outra de predecessores
 ///   (24 bytes por par num computador de 64 bits).
 pub fn floyd_warshall<N>(graph: &Graph<N, f64>) -> Result<ShortestPaths, FloydWarshallError> {
@@ -98,21 +101,21 @@ pub fn floyd_warshall<N>(graph: &Graph<N, f64>) -> Result<ShortestPaths, FloydWa
             }
             for j in 0..n {
                 let candidate = through_k + distances[k * n + j];
-                // `<` estrito: no empate fica o caminho já encontrado, e um
-                // NaN (−∞ + ∞, possível só com ciclo negativo) nunca entra.
+                // `<` estrito: no empate fica o caminho já encontrado.
                 if candidate < distances[i * n + j] {
                     distances[i * n + j] = candidate;
                     predecessors[i * n + j] = predecessors[k * n + j];
                 }
             }
         }
-    }
 
-    // 4. Ciclo negativo: algum vértice chega a si mesmo com custo negativo.
-    if let Some(v) = (0..n).find(|&v| distances[v * n + v] < 0.0) {
-        return Err(FloydWarshallError::NegativeCycle {
-            node: NodeId::new(v),
-        });
+        // 4. Ciclo negativo: ao fim da rodada, algum vértice chega a si mesmo
+        // com custo negativo? Então para aqui, sem fazer as outras rodadas.
+        if let Some(v) = (0..n).find(|&v| distances[v * n + v] < 0.0) {
+            return Err(FloydWarshallError::NegativeCycle {
+                node: NodeId::new(v),
+            });
+        }
     }
 
     Ok(ShortestPaths {

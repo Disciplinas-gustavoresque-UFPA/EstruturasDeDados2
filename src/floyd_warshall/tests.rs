@@ -359,19 +359,31 @@ fn table_size_overflow_is_an_error() {
 
 #[test]
 fn negative_cycle_is_reported() {
-    // 0 → 1 → 2 → 0 custa 1 + (−3) + 1 = −1: dar voltas só diminui.
+    // 0 → 1 → 2 → 0 custa 1 + (−3) + 1 = −1: dar voltas só diminui. O ciclo
+    // aparece na rodada 1: passando por 1, o 2 volta a si mesmo com custo −1.
     let graph = directed(3, &[(0, 1, 1.0), (1, 2, -3.0), (2, 0, 1.0)]);
     assert_eq!(
         floyd_warshall(&graph).unwrap_err(),
-        FloydWarshallError::NegativeCycle { node: id(0) }
+        FloydWarshallError::NegativeCycle { node: id(2) }
     );
 }
 
 #[test]
-fn negative_cycle_reports_first_vertex_on_it() {
-    // O ciclo 1 → 2 → 3 → 1 custa −3; o vértice 0 só entra no ciclo, não
-    // volta para ele, então o primeiro vértice informado é o 1.
+fn vertex_that_only_enters_the_cycle_is_not_reported() {
+    // O ciclo 1 → 2 → 3 → 1 custa −3; o vértice 0 só entra nele. O ciclo
+    // aparece na rodada 2: passando por 1 e 2, o 3 volta a si mesmo com custo −3.
     let graph = directed(4, &[(0, 1, 5.0), (1, 2, -2.0), (2, 3, -2.0), (3, 1, 1.0)]);
+    assert_eq!(
+        floyd_warshall(&graph).unwrap_err(),
+        FloydWarshallError::NegativeCycle { node: id(3) }
+    );
+}
+
+#[test]
+fn undirected_negative_edge_is_a_negative_cycle() {
+    // Sem direção, ir de 0 a 1 e voltar já custa −2: o ciclo aparece na
+    // rodada 0, no vértice 1.
+    let graph = undirected(2, &[(0, 1, -1.0)]);
     assert_eq!(
         floyd_warshall(&graph).unwrap_err(),
         FloydWarshallError::NegativeCycle { node: id(1) }
@@ -379,20 +391,10 @@ fn negative_cycle_reports_first_vertex_on_it() {
 }
 
 #[test]
-fn undirected_negative_edge_is_a_negative_cycle() {
-    // Sem direção, ir de 0 a 1 e voltar já custa −2.
-    let graph = undirected(2, &[(0, 1, -1.0)]);
-    assert_eq!(
-        floyd_warshall(&graph).unwrap_err(),
-        FloydWarshallError::NegativeCycle { node: id(0) }
-    );
-}
-
-#[test]
-fn negative_cycle_is_reported_even_when_values_overflow() {
-    // Com ciclo negativo, os números do meio da conta podem crescer sem
-    // controle. Aqui chegam a −∞; o vértice 10, isolado, faz aparecer a conta
-    // −∞ + ∞ (NaN), que nunca pode entrar na tabela.
+fn negative_cycle_with_huge_weights_stops_before_overflow() {
+    // Pesos enormes e ciclo negativo. Sem parar, os números do meio da conta
+    // chegariam a −∞ nas rodadas seguintes. O algoritmo para ao fim da
+    // rodada 0, em que o ciclo aparece: 1 → 0 → 1 custa −8 × 10³⁰⁵.
     let mut edges = Vec::new();
     for u in 0..10 {
         for v in 0..10 {
@@ -404,21 +406,22 @@ fn negative_cycle_is_reported_even_when_values_overflow() {
     let graph = directed(11, &edges);
     assert_eq!(
         floyd_warshall(&graph).unwrap_err(),
-        FloydWarshallError::NegativeCycle { node: id(0) }
+        FloydWarshallError::NegativeCycle { node: id(1) }
     );
 }
 
 #[test]
-fn negative_cycle_can_be_reported_at_a_vertex_linked_to_it() {
+fn vertex_linked_to_the_cycle_is_not_reported() {
     // O ciclo negativo é 1 → 2 → 1 (custa −10). O vértice 0 não está nele,
-    // mas vai e volta por ele: 0 → 1 → 2 → 1 → 0 custa −8. O erro aponta o 0,
-    // e a mensagem não pode dizer que o ciclo passa por ele.
+    // mas vai e volta por ele: 0 → 1 → 2 → 1 → 0 custa −8. O ciclo aparece
+    // antes, na rodada 1, no vértice 2, e o algoritmo para ali: o erro aponta
+    // um vértice do próprio ciclo.
     let graph = directed(3, &[(0, 1, 1.0), (1, 0, 1.0), (1, 2, -5.0), (2, 1, -5.0)]);
     let error = floyd_warshall(&graph).unwrap_err();
-    assert_eq!(error, FloydWarshallError::NegativeCycle { node: id(0) });
+    assert_eq!(error, FloydWarshallError::NegativeCycle { node: id(2) });
     assert_eq!(
         error.to_string(),
-        "há um ciclo de peso negativo: o vértice NodeId(0) sai e volta a si mesmo \
+        "há um ciclo de peso negativo: o vértice NodeId(2) sai e volta a si mesmo \
          com custo negativo; nesse caso a menor distância não existe"
     );
 }
@@ -509,24 +512,6 @@ fn bellman_ford(n: usize, arcs: &[(usize, usize, f64)], source: usize) -> Option
         .iter()
         .any(|&(u, v, weight)| distance[u] + weight < distance[v]);
     if still_improves { None } else { Some(distance) }
-}
-
-/// `reach[s][t]` diz se existe caminho de `s` até `t` (busca em profundidade).
-fn reaches(n: usize, arcs: &[(usize, usize, f64)]) -> Vec<Vec<bool>> {
-    let mut reach = vec![vec![false; n]; n];
-    for (source, row) in reach.iter_mut().enumerate() {
-        row[source] = true;
-        let mut stack = vec![source];
-        while let Some(u) = stack.pop() {
-            for &(from, to, _) in arcs {
-                if from == u && !row[to] {
-                    row[to] = true;
-                    stack.push(to);
-                }
-            }
-        }
-    }
-    reach
 }
 
 /// Para cada vértice, diz se ele está em algum ciclo simples de peso
@@ -628,21 +613,12 @@ fn matches_independent_references_on_pseudorandom_graphs() {
         match floyd_warshall(&graph) {
             Err(FloydWarshallError::NegativeCycle { node }) => {
                 with_cycle += 1;
-                let first = negative
-                    .iter()
-                    .position(|&on_cycle| on_cycle)
-                    .expect("o algoritmo acusou ciclo negativo, mas a referência não achou");
-                // O vértice informado vem antes (ou é) o primeiro vértice de
-                // ciclo negativo, e um passeio fechado negativo passa por ele.
-                let reach = reaches(n, &arcs);
+                // O algoritmo para na rodada em que o primeiro ciclo negativo
+                // aparece, então o vértice informado está num ciclo negativo.
                 let v = node.index();
                 assert!(
-                    v <= first,
-                    "vértice {v} depois do primeiro do ciclo, {first}"
-                );
-                assert!(
-                    (0..n).any(|u| negative[u] && reach[v][u] && reach[u][v]),
-                    "nenhum passeio fechado negativo passa pelo vértice {v}"
+                    negative[v],
+                    "o vértice {v} não está em nenhum ciclo negativo"
                 );
             }
             Err(other) => panic!("erro inesperado: {other}"),

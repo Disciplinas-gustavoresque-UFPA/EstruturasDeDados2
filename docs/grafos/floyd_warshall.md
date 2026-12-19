@@ -66,11 +66,8 @@ grafo com pesos f64
  montar as duas tabelas n × n ──── memória recusada? → TooManyNodes
         │
         ▼
- rodadas k = 0, 1, …, n − 1
-        │
-        ▼
- alguma diagonal negativa? ──── sim → NegativeCycle
-        │
+ rodadas k = 0, 1, …, n − 1 ──── ao fim de cada uma: alguma diagonal negativa?
+        │                        sim → NegativeCycle (para na hora)
         ▼
  ShortestPaths: distance, path, distances_from
 ```
@@ -167,12 +164,14 @@ As distâncias e os caminhos deste exemplo são conferidos nos testes `guide_exa
 
 Pesos negativos não atrapalham, desde que não formem um ciclo negativo. No exemplo, a aresta 1 → 2 custa −1, mas nenhum ciclo do grafo fica negativo: o mais barato, 1 → 2 → 1, custa −1 + 2 = 1.
 
-Com um ciclo negativo, a menor distância não existe: cada volta a mais no ciclo baixa o custo. O algoritmo percebe isso no fim, olhando a diagonal. Sem ciclo negativo, a diagonal termina toda em 0. Se algum d[v][v] termina negativo, existe um jeito de sair de v e voltar a v com custo negativo, ou seja, v está num ciclo negativo ou ligado a um nos dois sentidos. O código devolve então `FloydWarshallError::NegativeCycle { node }`, com o vértice de menor número em que isso aconteceu.
+Com um ciclo negativo, a menor distância não existe: cada volta a mais no ciclo baixa o custo. O algoritmo percebe isso olhando a diagonal ao fim de cada rodada. Sem ciclo negativo, a diagonal fica toda em 0. Se algum d[v][v] fica negativo, existe um jeito de sair de v e voltar a v com custo negativo. O código para nessa mesma rodada e devolve `FloydWarshallError::NegativeCycle { node }`, com o vértice de menor número em que isso aconteceu.
+
+Parar na primeira rodada em que isso acontece garante que `node` está no próprio ciclo. Num ciclo, o vértice de maior número volta a si mesmo com custo negativo assim que os outros vértices do ciclo já foram usados como intermediários. Um vértice de fora, que só vai e volta pelo ciclo, precisa usar todos eles como intermediários, inclusive esse de maior número, e por isso só chegaria lá numa rodada posterior.
 
 Dois cuidados:
 
-- **Grafo não direcionado:** uma aresta sem direção com peso negativo já forma um ciclo negativo, porque ir e voltar por ela custa duas vezes o peso. Por exemplo, uma aresta de peso −1 entre 0 e 1 dá o erro, com `node` = 0.
-- **Números enormes no meio da conta:** com ciclo negativo, os números da tabela podem ficar muito negativos durante as rodadas, até −∞. É um fato conhecido (Hougardy, 2010). Isso não muda a resposta: o código nunca deixa entrar na tabela o resultado indefinido de −∞ + ∞ (o NaN), e o ciclo continua sendo encontrado. O teste `negative_cycle_is_reported_even_when_values_overflow` confere exatamente esse caso.
+- **Grafo não direcionado:** uma aresta sem direção com peso negativo já forma um ciclo negativo, porque ir e voltar por ela custa duas vezes o peso. Por exemplo, uma aresta de peso −1 entre 0 e 1 dá o erro já na rodada 0, com `node` = 1.
+- **Números enormes no meio da conta:** se o algoritmo continuasse depois de um ciclo negativo, os números da tabela poderiam ficar cada vez mais negativos, até −∞. É um fato conhecido (Hougardy, 2010). Como o código para na rodada em que o ciclo aparece, isso não acontece: até ali, nenhum vértice volta a si mesmo com custo negativo, e nenhuma conta passa da metade do maior `f64`. O teste `negative_cycle_with_huge_weights_stops_before_overflow` confere um caso com pesos enormes.
 
 ## Como usar no código
 
@@ -256,6 +255,7 @@ Com n vértices e m arestas:
 | conferir os pesos | O(m) | O(1) |
 | montar as tabelas | Θ(n² + m) | Θ(n²): distâncias e predecessores, 24 bytes por par |
 | as n rodadas | Θ(n³) no pior caso; Θ(n²) no melhor | nada além das tabelas |
+| conferir a diagonal ao fim de cada rodada | Θ(n) por rodada, Θ(n²) no total | O(1) |
 | `distance`, `distances_from`, `node_count` | O(1) | O(1) |
 | `path` | O(tamanho do caminho), no máximo O(n) | o próprio caminho |
 
@@ -263,17 +263,18 @@ Como m ≤ n², o total é **Θ(n³) no pior caso e Θ(n²) no melhor caso**, co
 
 - **Pior caso:** todos chegam a todos desde a primeira rodada, como num grafo completo. Cada rodada faz as n × n contas.
 - **Melhor caso:** um grafo sem arestas. Na rodada k, o código pula a linha de i quando i ainda não chega a k, porque passar por k não ajuda ninguém. Sem arestas, ninguém chega a ninguém, e cada rodada só examina a linha do próprio k.
+- **Com ciclo negativo:** o código para ao fim da rodada em que o ciclo aparece. Se ele aparece cedo, sobram poucas rodadas: num grafo de 2.000 vértices em que todos chegam a todos e o ciclo aparece na rodada 1, a resposta saiu em 14 ms, contra 4,2 s fazendo todas as rodadas.
 
 Tempos medidos, dobrando n (compilação `--release`, num computador pessoal com processador Apple M5; cada tempo é a mediana de várias repetições):
 
 | n | Melhor caso (sem arestas) | Pior caso (grafo completo) |
 |---|---|---|
-| 250 | 0,14 ms | 12 ms |
-| 500 | 0,48 ms (× 3,5) | 85 ms (× 7,4) |
-| 1.000 | 2,1 ms (× 4,5) | 0,66 s (× 7,8) |
-| 2.000 | 11 ms (× 5,1) | 5,3 s (× 8,0) |
+| 250 | 0,10 ms | 6,0 ms |
+| 500 | 0,34 ms (× 3,5) | 44 ms (× 7,4) |
+| 1.000 | 1,4 ms (× 4,2) | 0,34 s (× 7,8) |
+| 2.000 | 7,2 ms (× 5,0) | 2,7 s (× 7,9) |
 
-No pior caso, cada vez que n dobra, o tempo fica cerca de 8 vezes maior (2³), como prevê o Θ(n³). No melhor caso, a razão ficou entre 3,5 e 5,1, em torno das 4 vezes (2²) do Θ(n²).
+No pior caso, cada vez que n dobra, o tempo fica cerca de 8 vezes maior (2³), como prevê o Θ(n³). No melhor caso, a razão ficou entre 3,5 e 5,0, em torno das 4 vezes (2²) do Θ(n²).
 
 ## Testes e validação
 
@@ -284,8 +285,8 @@ Os testes ficam em `src/floyd_warshall/tests.rs`:
 | exemplos | as 25 distâncias e alguns caminhos do grafo de 5 vértices do capítulo 25 do Cormen, e o exemplo deste guia |
 | casos de borda | grafo vazio, um vértice, falta de caminho, `NodeId` de fora do grafo, caminho até o próprio vértice, grafo não direcionado, mudança no grafo depois do cálculo |
 | melhor e pior caso | grafo sem arestas (n = 40) e grafo completo (n = 30), em que todo menor caminho anda um vértice de cada vez |
-| erros | cada erro da tabela acima, inclusive o primeiro peso inválido, os pesos perto do limite e o ciclo negativo com números que chegam a −∞ |
-| comparação com outros métodos | 500 grafos pseudoaleatórios (semente fixa, até 7 vértices, direcionados ou não, com pesos negativos). Cada distância é comparada com a do Bellman–Ford; cada caminho é conferido aresta por aresta; e a presença de ciclo negativo é comparada com uma busca por todos os ciclos |
+| erros | cada erro da tabela acima, inclusive o primeiro peso inválido, os pesos perto do limite e o ciclo negativo com pesos enormes. Quando há ciclo negativo, o vértice informado é conferido: ele está no ciclo, e não só ligado a ele |
+| comparação com outros métodos | 500 grafos pseudoaleatórios (semente fixa, até 7 vértices, direcionados ou não, com pesos negativos). Cada distância é comparada com a do Bellman–Ford; cada caminho é conferido aresta por aresta; e a presença de ciclo negativo é comparada com uma busca por todos os ciclos, que também confere que o vértice informado está num ciclo negativo |
 | grafo maior | 150 vértices e cerca de 2.250 arcos, uns 700 deles negativos, mas sem ciclo negativo. As distâncias de todos os pares são comparadas com as do Bellman–Ford, e cada caminho é conferido. A semente foi escolhida para que todo vértice fique no meio de algum menor caminho: se o código pulasse qualquer rodada, o teste falharia |
 
 A semente fixa faz o teste pseudoaleatório dar sempre o mesmo resultado, em qualquer computador. Para rodar:
@@ -298,7 +299,7 @@ cargo test floyd_warshall
 
 - **Memória Θ(n²):** num computador de 64 bits, as duas tabelas ocupam 24 bytes por par de vértices: com 10.000 vértices, cerca de 2,4 GB. Em grafos grandes com poucas arestas, rodar o Dijkstra a partir de cada vértice (ou o algoritmo de Johnson, quando há pesos negativos) é mais rápido; e, se só interessam algumas origens, basta rodá-lo a partir delas.
 - **Arredondamento:** com pesos decimais, as contas seguem o arredondamento do computador. Por isso, um ciclo de peso exatamente zero com pesos de tamanhos muito diferentes (como 1 e 10⁻¹⁶) pode ser acusado como negativo. Com pesos inteiros cuja soma em valor absoluto não passa de 2⁵³ (cerca de 9 × 10¹⁵), isso não acontece: as distâncias saem exatas.
-- **Ciclo negativo:** o código informa um vértice ligado ao ciclo, mas não devolve o ciclo em si. Ele também faz todas as n rodadas antes de avisar; daria para parar assim que a diagonal ficasse negativa.
+- **Ciclo negativo:** o código informa um vértice do ciclo, mas não devolve o ciclo em si.
 - **Só pesos `f64`:** o grafo precisa ter pesos `f64`; outro tipo de peso precisa ser convertido antes.
 - **Medidas da rede**, como o diâmetro e a centralidade de proximidade, podem ser calculadas a partir da tabela de distâncias, num próximo passo.
 
