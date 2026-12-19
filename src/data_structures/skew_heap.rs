@@ -1,120 +1,143 @@
 // SKEW HEAP (HEAP ASSIMETRICA AUTO-AJUSTAVEL) - ESTRUTURA NAO LINEAR
 
-// No da arvore binaria alocado na heap via Box para permitir estrutura recursiva com tamanho conhecido em tempo de compilação.
+type Link<T> = Option<Box<Node<T>>>;
+
+// No da arvore binaria alocado dinamicamente.
 #[derive(Debug)]
 struct Node<T> {
-    valor: T,
-    esquerda: Option<Box<Node<T>>>,
-    direita: Option<Box<Node<T>>>,
+    value: T,
+    left: Link<T>,
+    right: Link<T>,
 }
 
 impl<T> Node<T> {
-    // Cria um novo no folha sem filhos com o valor fornecido.
-    fn new(valor: T) -> Box<Self> {
+    // Cria um novo no folha.
+    fn new(value: T) -> Box<Self> {
         Box::new(Self {
-            valor,
-            esquerda: None,
-            direita: None,
+            value,
+            left: None,
+            right: None,
         })
     }
 }
 
-// Fila de prioridade minima auto-ajustavel baseada em nos (nao linear).
-// Nao armazena rank/npl/altura nos nos: o balanceamento amortizado O(log n)
-// vem da fusao recursiva a direita seguida da troca dos filhos esquerdo e direito.
-#[derive(Debug, Default)]
+/// Fila de prioridade minima auto-ajustavel.
+///
+/// Nao armazena rank, altura ou NPL nos nos.
+/// Insercao, remocao e fusao possuem complexidade
+/// amortizada O(log n) e pior caso individual O(n).
+#[derive(Debug)]
 pub struct SkewHeap<T: Ord> {
-    raiz: Option<Box<Node<T>>>,
-    tamanho: usize,
+    root: Link<T>,
+    size: usize,
+}
+
+impl<T: Ord> Default for SkewHeap<T> {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl<T: Ord> SkewHeap<T> {
-    // Inicializa uma SkewHeap vazia com tamanho 0.
+    /// Inicializa uma heap vazia.
     pub fn new() -> Self {
         Self {
-            raiz: None,
-            tamanho: 0,
+            root: None,
+            size: 0,
         }
     }
 
-    // Retorna a quantidade atual de elementos armazenados na heap.
+    /// Retorna a quantidade de elementos armazenados.
     pub fn len(&self) -> usize {
-        self.tamanho
+        self.size
     }
 
-    // Informa se a heap nao contem elementos (`true` quando vazia; nao indica erro).
+    /// Informa se a heap esta vazia.
     pub fn is_empty(&self) -> bool {
-        self.tamanho == 0
+        self.size == 0
     }
 
-    // Retorna uma referencia imutavel ao menor elemento (na raiz), ou `None` se a heap estiver vazia.
+    /// Retorna uma referencia ao menor elemento.
     pub fn peek(&self) -> Option<&T> {
-        self.raiz.as_deref().map(|no| &no.valor)
+        self.root.as_deref().map(|node| &node.value)
     }
 
-    // Insere um novo elemento fundindo um no unitario com a raiz atual.
-    // Incrementa `self.tamanho` em 1.
-    pub fn insert(&mut self, valor: T) {
-        let novo_no = Some(Node::new(valor));
-        // Retira temporariamente a posse da raiz para fundir sem violar o borrow checker.
-        let raiz_atual = self.raiz.take();
-        self.raiz = Self::meld_nodes(raiz_atual, novo_no);
-        self.tamanho += 1;
+    /// Insere um elemento fundindo um novo no com a raiz.
+    pub fn insert(&mut self, value: T) {
+        let new_node = Some(Node::new(value));
+        self.root = Self::meld_nodes(self.root.take(), new_node);
+        self.size += 1;
     }
 
-    // Funde outra `SkewHeap` nesta instancia e esvazia `outra` (`outra.len()` passa a ser 0).
-    // Se `outra` estiver vazia, a heap atual permanece inalterada.
-    pub fn merge(&mut self, mut outra: Self) {
-        let raiz_a = self.raiz.take();
-        let raiz_b = outra.raiz.take();
-        self.raiz = Self::meld_nodes(raiz_a, raiz_b);
-        self.tamanho += outra.tamanho;
-        // Zera o contador da heap consumida para manter consistencia apos mover sua raiz.
-        outra.tamanho = 0;
+    /// Funde outra heap nesta instancia.
+    pub fn merge(&mut self, mut other: Self) {
+        self.root = Self::meld_nodes(self.root.take(), other.root.take());
+        self.size += other.size;
     }
 
-    // Remove e retorna o menor elemento (raiz), ou `None` se a heap estiver vazia.
-    // Quando ha elementos, funde as subarvores esquerda e direita para formar a nova raiz.
+    /// Remove e retorna o menor elemento.
     pub fn pop(&mut self) -> Option<T> {
-        // Retorna `None` imediatamente se a heap estiver vazia.
-        let raiz = self.raiz.take()?;
-        let Node {
-            valor,
-            esquerda,
-            direita,
-        } = *raiz;
+        let root = self.root.take()?;
 
-        // Reconstroi a heap fundindo os dois filhos da raiz removida.
-        self.raiz = Self::meld_nodes(esquerda, direita);
-        self.tamanho -= 1;
-        Some(valor)
+        let Node { value, left, right } = *root;
+
+        self.root = Self::meld_nodes(left, right);
+        self.size -= 1;
+
+        Some(value)
     }
 
-    // Funde duas subarvores mantendo a invariante de min-heap (pai <= filhos).
-    // Condicao de parada: quando uma ou ambas as subarvores sao `None`.
-    fn meld_nodes(
-        a: Option<Box<Node<T>>>,
-        b: Option<Box<Node<T>>>,
-    ) -> Option<Box<Node<T>>> {
-        match (a, b) {
-            (None, None) => None,
-            (Some(no), None) | (None, Some(no)) => Some(no),
-            (Some(mut menor), Some(mut maior)) => {
-                // Garante que `menor` seja sempre a raiz de menor chave para 
-                // preservar a min-heap.
-                if maior.valor < menor.valor {
-                    std::mem::swap(&mut menor, &mut maior);
+    // Fusao iterativa utilizando uma pilha explicita.
+    // Preserva a propriedade de min-heap e evita recursao profunda.
+    fn meld_nodes(mut a: Link<T>, mut b: Link<T>) -> Link<T> {
+        let mut path = Vec::new();
+
+        // Percorre o caminho de fusao.
+        let mut merged = loop {
+            match (a, b) {
+                (None, other) | (other, None) => break other,
+                (Some(mut smaller), Some(mut larger)) => {
+                    // Mantem a menor chave como raiz.
+                    if larger.value < smaller.value {
+                        std::mem::swap(&mut smaller, &mut larger);
+                    }
+
+                    a = smaller.right.take();
+                    b = Some(larger);
+
+                    path.push(smaller);
                 }
+            }
+        };
 
-                // Funde recursivamente a subarvore direita de `menor` com `maior`.
-                let direita_fundida = Self::meld_nodes(menor.direita.take(), Some(maior));
+        // Reconstroi a arvore realizando a troca dos filhos.
+        while let Some(mut node) = path.pop() {
+            node.right = node.left.take();
+            node.left = merged;
+            merged = Some(node);
+        }
 
-                // Troca os filhos (skew): a antiga esquerda vai para a direita e 
-                // o resultado da fusao vai para a esquerda.
-                menor.direita = menor.esquerda.take();
-                menor.esquerda = direita_fundida;
+        merged
+    }
+}
 
-                Some(menor)
+// Descarte iterativo para evitar estouro de pilha
+// durante a liberacao de arvores profundas.
+impl<T: Ord> Drop for SkewHeap<T> {
+    fn drop(&mut self) {
+        let mut pending = Vec::new();
+
+        if let Some(root) = self.root.take() {
+            pending.push(root);
+        }
+
+        while let Some(mut node) = pending.pop() {
+            if let Some(left) = node.left.take() {
+                pending.push(left);
+            }
+
+            if let Some(right) = node.right.take() {
+                pending.push(right);
             }
         }
     }
@@ -124,108 +147,239 @@ impl<T: Ord> SkewHeap<T> {
 mod tests {
     use super::*;
 
-    // Verifica recursivamente se todo no respeita `pai.valor <= filho.valor` 
-    // em ambas as subarvores.
-    fn verifica_invariante_min_heap<T: Ord>(no: &Option<Box<Node<T>>>) -> bool {
-        match no {
-            None => true,
-            Some(atual) => {
-                let ok_esq = match &atual.esquerda {
-                    Some(esq) => {
-                        atual.valor <= esq.valor && verifica_invariante_min_heap(&atual.esquerda)
-                    }
-                    None => true,
-                };
-                let ok_dir = match &atual.direita {
-                    Some(dir) => {
-                        atual.valor <= dir.valor && verifica_invariante_min_heap(&atual.direita)
-                    }
-                    None => true,
-                };
-                ok_esq && ok_dir
+    // Verifica iterativamente a propriedade de min-heap.
+    fn check_min_heap<T: Ord>(root: &Link<T>) -> bool {
+        let mut pending = Vec::new();
+
+        if let Some(node) = root.as_deref() {
+            pending.push(node);
+        }
+
+        while let Some(node) = pending.pop() {
+            let children = [node.left.as_deref(), node.right.as_deref()];
+
+            for child in children.into_iter().flatten() {
+                if node.value > child.value {
+                    return false;
+                }
+
+                pending.push(child);
             }
         }
+
+        true
     }
 
     #[test]
-    fn testa_heap_vazia_e_limites() {
+    fn test_empty_heap() {
         let mut heap: SkewHeap<i32> = SkewHeap::new();
+
+        println!("Heap inicialmente vazia: {heap:?}");
+
         assert!(heap.is_empty());
         assert_eq!(heap.len(), 0);
         assert_eq!(heap.peek(), None);
         assert_eq!(heap.pop(), None);
 
-        // Fundir com uma heap vazia nao deve alterar a heap original.
         heap.insert(10);
-        let vazia: SkewHeap<i32> = SkewHeap::new();
-        heap.merge(vazia);
+        heap.merge(SkewHeap::new());
+
         assert_eq!(heap.len(), 1);
         assert_eq!(heap.peek(), Some(&10));
-        assert!(verifica_invariante_min_heap(&heap.raiz));
+        assert!(check_min_heap(&heap.root));
+
+        println!("Heap apos fusao com heap vazia: {heap:#?}");
     }
 
     #[test]
-    fn testa_melhor_e_pior_caso_insercao_e_remocao() {
-        // Caso crescente (elementos ja em ordem): cada nova insercao vira o novo minimo.
-        let mut crescente = SkewHeap::new();
-        for x in 1..=20 {
-            crescente.insert(x);
-            assert!(verifica_invariante_min_heap(&crescente.raiz));
-            assert_eq!(crescente.peek(), Some(&1));
-        }
-        assert_eq!(crescente.len(), 20);
+    fn test_insertion_and_removal() {
+        let mut heap = SkewHeap::new();
 
-        let mut saida_cresc = Vec::new();
-        while let Some(v) = crescente.pop() {
-            assert!(verifica_invariante_min_heap(&crescente.raiz));
-            saida_cresc.push(v);
+        // Insercao em ordem crescente.
+        for value in 1..=20 {
+            heap.insert(value);
+            assert!(check_min_heap(&heap.root));
+            assert_eq!(heap.peek(), Some(&1));
         }
-        assert_eq!(saida_cresc, (1..=20).collect::<Vec<_>>());
-        assert!(crescente.is_empty());
 
-        // Caso decrescente com duplicatas: exercita trocas frequentes na raiz e
-        //  valores repetidos.
-        let mut decrescente = SkewHeap::new();
-        let entradas = [50, 40, 40, 30, 20, 10, 10, 5, 1];
-        for &x in &entradas {
-            decrescente.insert(x);
-            assert!(verifica_invariante_min_heap(&decrescente.raiz));
-        }
-        assert_eq!(decrescente.len(), entradas.len());
-        assert_eq!(decrescente.peek(), Some(&1));
+        assert_eq!(heap.len(), 20);
 
-        let mut saida_decr = Vec::new();
-        while let Some(v) = decrescente.pop() {
-            assert!(verifica_invariante_min_heap(&decrescente.raiz));
-            saida_decr.push(v);
+        println!("Heap apos insercoes crescentes: {heap:#?}");
+
+        let mut result = Vec::new();
+
+        while let Some(value) = heap.pop() {
+            result.push(value);
+            assert!(check_min_heap(&heap.root));
         }
-        let mut esperado = entradas.to_vec();
-        esperado.sort_unstable();
-        assert_eq!(saida_decr, esperado);
+
+        assert_eq!(result, (1..=20).collect::<Vec<_>>());
+        assert!(heap.is_empty());
+
+        println!("Remocao ordenada: {result:?}");
+
+        // Insercao decrescente com valores duplicados.
+        let values = [50, 40, 40, 30, 20, 10, 10, 5, 1];
+        let mut heap = SkewHeap::new();
+
+        for value in values {
+            heap.insert(value);
+            assert!(check_min_heap(&heap.root));
+        }
+
+        assert_eq!(heap.len(), values.len());
+        assert_eq!(heap.peek(), Some(&1));
+
+        println!("Heap com valores duplicados: {heap:#?}");
+
+        let mut result = Vec::new();
+
+        while let Some(value) = heap.pop() {
+            result.push(value);
+            assert!(check_min_heap(&heap.root));
+        }
+
+        let mut expected = values.to_vec();
+        expected.sort_unstable();
+
+        assert_eq!(result, expected);
+
+        println!("Resultado das remocoes: {result:?}");
     }
 
     #[test]
-    fn testa_merge_de_duas_heaps_nao_vazias() {
-        let mut h1 = SkewHeap::new();
-        let mut h2 = SkewHeap::new();
+    fn test_merge() {
+        let mut first = SkewHeap::new();
+        let mut second = SkewHeap::new();
 
-        for x in [20, 5, 30, 12, 5] {
-            h1.insert(x);
-        }
-        for x in [8, 2, 15, 25, 1, 8] {
-            h2.insert(x);
+        for value in [20, 5, 30, 12, 5] {
+            first.insert(value);
         }
 
-        h1.merge(h2);
-        assert_eq!(h1.len(), 11);
-        assert_eq!(h1.peek(), Some(&1));
-        assert!(verifica_invariante_min_heap(&h1.raiz));
-
-        let mut ordenado = Vec::new();
-        while let Some(v) = h1.pop() {
-            assert!(verifica_invariante_min_heap(&h1.raiz));
-            ordenado.push(v);
+        for value in [8, 2, 15, 25, 1, 8] {
+            second.insert(value);
         }
-        assert_eq!(ordenado, vec![1, 2, 5, 5, 8, 8, 12, 15, 20, 25, 30]);
+
+        println!("Primeira heap: {first:#?}");
+        println!("Segunda heap: {second:#?}");
+
+        first.merge(second);
+
+        assert_eq!(first.len(), 11);
+        assert_eq!(first.peek(), Some(&1));
+        assert!(check_min_heap(&first.root));
+
+        println!("Resultado da fusao: {first:#?}");
+
+        let mut result = Vec::new();
+
+        while let Some(value) = first.pop() {
+            result.push(value);
+            assert!(check_min_heap(&first.root));
+        }
+
+        assert_eq!(result, vec![1, 2, 5, 5, 8, 8, 12, 15, 20, 25, 30]);
+
+        println!("Elementos extraidos: {result:?}");
+    }
+
+    #[test]
+    fn test_large_heap_drop() {
+        const N: usize = 30_000;
+
+        // Reproduz o cenario de descarte com pilha de 256 KiB.
+        std::thread::Builder::new()
+            .stack_size(256 * 1024)
+            .spawn(|| {
+                let mut heap = SkewHeap::new();
+
+                for value in (0..N).rev() {
+                    heap.insert(value);
+                }
+
+                assert_eq!(heap.len(), N);
+                assert_eq!(heap.peek(), Some(&0));
+                assert!(check_min_heap(&heap.root));
+
+                drop(heap);
+
+                println!("Descarte de {N} elementos concluido.");
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn test_deep_merge() {
+        const N: usize = 30_000;
+
+        std::thread::Builder::new()
+            .stack_size(256 * 1024)
+            .spawn(|| {
+                // Constroi uma cadeia profunda a direita.
+                let mut root = None;
+
+                for value in (0..N).rev() {
+                    root = Some(Box::new(Node {
+                        value,
+                        left: None,
+                        right: root,
+                    }));
+                }
+
+                let mut first = SkewHeap { root, size: N };
+                let mut second = SkewHeap::new();
+
+                second.insert(N);
+                first.merge(second);
+
+                assert_eq!(first.len(), N + 1);
+                assert_eq!(first.peek(), Some(&0));
+                assert!(check_min_heap(&first.root));
+
+                println!("Fusao profunda concluida.");
+
+                for expected in 0..=N {
+                    assert_eq!(first.pop(), Some(expected));
+                }
+
+                assert!(first.is_empty());
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn test_differential() {
+        const N: usize = 10_000;
+
+        let mut heap = SkewHeap::new();
+        let mut expected = Vec::new();
+        let mut seed = 42_u32;
+
+        // Gera valores pseudoaleatorios de forma deterministica.
+        for _ in 0..N {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let value = (seed % 1000) as i32 - 500;
+
+            heap.insert(value);
+            expected.push(value);
+        }
+
+        expected.sort_unstable();
+
+        assert_eq!(heap.len(), N);
+        assert!(check_min_heap(&heap.root));
+
+        // Compara as remocoes com um vetor ordenado.
+        for value in expected {
+            assert_eq!(heap.pop(), Some(value));
+        }
+
+        assert!(heap.is_empty());
+
+        println!("Teste diferencial com {N} elementos concluido.");
     }
 }
