@@ -179,8 +179,8 @@ Dois cuidados:
 O módulo `floyd_warshall` está declarado no `src/lib.rs`, ao lado do `graph_core`. Um exemplo:
 
 ```rust
-use estruturas_de_dados_2::floyd_warshall::{FloydWarshallError, floyd_warshall};
-use estruturas_de_dados_2::graph_core::Graph;
+use estruturas_de_dados2::floyd_warshall::{FloydWarshallError, floyd_warshall};
+use estruturas_de_dados2::graph_core::Graph;
 
 let mut graph = Graph::new_directed();
 let a = graph.add_node("A");

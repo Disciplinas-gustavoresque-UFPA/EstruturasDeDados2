@@ -14,8 +14,8 @@
 //! # Exemplo
 //!
 //! ```
-//! use estruturas_de_dados_2::floyd_warshall::floyd_warshall;
-//! use estruturas_de_dados_2::graph_core::Graph;
+//! use estruturas_de_dados2::floyd_warshall::floyd_warshall;
+//! use estruturas_de_dados2::graph_core::Graph;
 //!
 //! let mut graph = Graph::new_directed();
 //! let a = graph.add_node("A");
