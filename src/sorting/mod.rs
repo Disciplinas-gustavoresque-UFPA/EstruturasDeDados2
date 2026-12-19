@@ -9,3 +9,5 @@ pub use insertion_sort::insertion_sort;
 pub use merge_sort::merge_sort;
 pub use selection_sort::selection_sort;
 pub use shell_sort::shell_sort;
+
+pub mod sorting_visualization;

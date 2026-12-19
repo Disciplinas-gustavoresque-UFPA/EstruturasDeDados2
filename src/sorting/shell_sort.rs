@@ -1,42 +1,47 @@
 /// Ordena uma fatia em ordem crescente com Shell Sort.
 ///
-/// A distância entre os elementos começa em `n / 2` e cai pela metade a cada
-/// passagem. Com essa sequência, o melhor caso leva Θ(n log n) e o pior
-/// caso leva Θ(n²). A ordenação usa O(1) de espaço auxiliar e não é estável.
+/// Usa a sequência de Knuth (1, 4, 13, 40, ...) em ordem decrescente.
+/// Cada passagem ordena por inserção as subsequências de índices separados
+/// pelo intervalo atual. Na última passagem, o intervalo é 1.
+///
+/// O melhor caso requer Θ(n log n) comparações e o pior caso, O(n √n).
+/// A ordenação usa O(1) de espaço auxiliar e não é estável.
 ///
 /// # Exemplo
 ///
 /// ```
-/// use estruturas_de_dados_2::sorting::shell_sort;
+/// use estruturas_de_dados2::sorting::shell_sort;
 ///
 /// let mut dados = [12, 34, 54, 2, 3];
 /// shell_sort(&mut dados);
 /// assert_eq!(dados, [2, 3, 12, 34, 54]);
+///
+/// let mut nomes = ["Zélia", "Ana", "Bia"].map(String::from);
+/// shell_sort(&mut nomes);
+/// assert_eq!(nomes, ["Ana", "Bia", "Zélia"]);
 /// ```
 ///
 /// Na raiz do projeto, use `cargo run --example shell_sort` para compilar e
 /// executar o exemplo e `cargo test --lib sorting::shell_sort` para rodar os testes.
-pub fn shell_sort<T: Ord + Copy>(arr: &mut [T]) {
+pub fn shell_sort<T: Ord>(arr: &mut [T]) {
     let n = arr.len();
-    let mut gap = n / 2;
+    let mut gap = 1;
+    while gap < n / 3 {
+        gap = 3 * gap + 1;
+    }
 
     while gap > 0 {
-        // Cada subsequência reúne posições separadas por gap.
-        // Com gap igual a 1, o Insertion Sort percorre toda a fatia.
         for i in gap..n {
-            let temp = arr[i];
             let mut j = i;
 
-            // Desloca os maiores até abrir espaço para temp na subsequência.
-            while j >= gap && arr[j - gap] > temp {
-                arr[j] = arr[j - gap];
+            // Só escreve na fatia quando o par está fora de ordem.
+            while j >= gap && arr[j - gap] > arr[j] {
+                arr.swap(j - gap, j);
                 j -= gap;
             }
-
-            arr[j] = temp;
         }
 
-        gap /= 2;
+        gap /= 3;
     }
 }
 
@@ -94,8 +99,7 @@ mod tests {
 
     #[test]
     fn ordena_grupos_intercalados() {
-        // Com gaps 8, 4 e 2, os menores permanecem nos índices ímpares.
-        // A última passagem precisa deslocá-los para o início.
+        // Intercala as metades superior e inferior, ambas já ordenadas.
         conferir(&[9, 1, 10, 2, 11, 3, 12, 4, 13, 5, 14, 6, 15, 7, 16, 8]);
     }
 
@@ -116,9 +120,19 @@ mod tests {
     }
 
     #[test]
-    fn ordena_palavras() {
-        let mut palavras = ["uva", "abacate", "banana", "uva"];
+    fn ordena_strings_sem_copy() {
+        let mut palavras = ["uva", "abacate", "banana", "uva"].map(String::from);
         shell_sort(&mut palavras);
         assert_eq!(palavras, ["abacate", "banana", "uva", "uva"]);
+    }
+
+    #[test]
+    fn ordena_em_torno_dos_intervalos_de_knuth() {
+        for tamanho in [4, 13, 40, 121, 364] {
+            for n in tamanho - 1..=tamanho + 2 {
+                let dados: Vec<_> = (0..n).map(|i| (i * 37) % n).collect();
+                conferir(&dados);
+            }
+        }
     }
 }
