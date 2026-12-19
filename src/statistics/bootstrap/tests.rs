@@ -8,9 +8,11 @@
 // 3. A função bootstrap: resultados
 // 4. A função bootstrap: situações especiais (erros)
 // 5. Comparação com referências: o bootstrap ideal e o exemplo do guia
+// 6. Faixas do histograma das réplicas
 
 use std::cell::{Cell, RefCell};
 
+use super::histogram::{Bin, histogram};
 use super::random::{SplitMix64, uniform_index};
 use super::{BootstrapConfig, BootstrapError, BootstrapResult, bootstrap};
 use crate::statistics::helpers::assert_close;
@@ -780,4 +782,121 @@ fn exemplo_resolvido_do_guia() {
     // h = 3,9 → 22/3 + 0,9 × (22/3 − 22/3) = 22/3.
     assert_close(Some(r.interval.lower), 2.3);
     assert_close(Some(r.interval.upper), 22.0 / 3.0);
+}
+
+// ---------------------------------------------------------------------------
+// 6. Faixas do histograma das réplicas
+// ---------------------------------------------------------------------------
+
+/// As réplicas do exemplo dos ratos com o padrão (B = 2000, semente 2026).
+fn replicas_dos_ratos() -> Vec<f64> {
+    let ratos = [94.0, 197.0, 16.0, 38.0, 99.0, 141.0, 23.0];
+    rodar(&ratos, mean, &BootstrapConfig::default()).replicates
+}
+
+/// Confere o que vale para qualquer histograma: as contagens somam o total,
+/// as faixas são vizinhas (o fim de uma é o início da próxima), tudo é finito
+/// e cada valor está dentro do histograma.
+fn confere_faixas(valores: &[f64], faixas: &[Bin]) {
+    assert!(!faixas.is_empty());
+    let soma: usize = faixas.iter().map(|f| f.count).sum();
+    assert_eq!(soma, valores.len());
+    for f in faixas {
+        assert!(f.start.is_finite() && f.end.is_finite() && f.start <= f.end);
+    }
+    for par in faixas.windows(2) {
+        assert_eq!(par[0].end, par[1].start);
+    }
+    for &v in valores {
+        assert!(
+            faixas[0].start <= v && v <= faixas[faixas.len() - 1].end,
+            "{v}"
+        );
+    }
+}
+
+#[test]
+fn faixas_somam_todas_as_replicas() {
+    // Os ratos: réplicas de cerca de 23 a 175. Um décimo disso é 15, e a
+    // largura redonda mais perto é 20: faixas de 20 a 180.
+    let replicas = replicas_dos_ratos();
+    let faixas = histogram(&replicas);
+    confere_faixas(&replicas, &faixas);
+    let inicios: Vec<f64> = faixas.iter().map(|f| f.start).collect();
+    assert_eq!(
+        inicios,
+        [20.0, 40.0, 60.0, 80.0, 100.0, 120.0, 140.0, 160.0]
+    );
+    assert_eq!(faixas[7].end, 180.0);
+    let contagens: Vec<usize> = faixas.iter().map(|f| f.count).collect();
+    assert_eq!(contagens, [31, 236, 527, 633, 409, 131, 29, 4]);
+}
+
+#[test]
+fn faixas_tem_largura_redonda() {
+    // A largura é 1, 2 ou 5 × 10ᵏ, e sobram entre 6 e 16 faixas.
+    let conjuntos: Vec<Vec<f64>> = vec![
+        replicas_dos_ratos(),
+        vec![0.0, 1.0],
+        vec![0.013, 0.0171, 0.02],
+        vec![-350.0, 1234.5, 999.0, 17.0],
+        (0..1000).map(|i| (i as f64).sqrt()).collect(),
+    ];
+    for valores in conjuntos {
+        let faixas = histogram(&valores);
+        confere_faixas(&valores, &faixas);
+        let largura = faixas[0].end - faixas[0].start;
+        let potencia = 10f64.powf(largura.log10().floor());
+        let base = (largura / potencia * 1e9).round() / 1e9;
+        assert!([1.0, 2.0, 5.0].contains(&base), "largura {largura}");
+        assert!((6..=16).contains(&faixas.len()), "{} faixas", faixas.len());
+    }
+}
+
+#[test]
+fn valores_iguais_dao_uma_faixa() {
+    // Sem variação não há largura para escolher: uma faixa só, de 3 a 3.
+    let faixas = histogram(&[3.0; 5]);
+    assert_eq!(faixas.len(), 1);
+    assert_eq!(
+        (faixas[0].start, faixas[0].end, faixas[0].count),
+        (3.0, 3.0, 5)
+    );
+}
+
+#[test]
+fn o_maior_valor_cai_na_ultima_faixa() {
+    // O 10 fica exatamente no início de uma faixa nova (10 a 11), e o 0,3 cai
+    // perto da borda de 0,3 por causa do arredondamento do f64.
+    for valores in [vec![0.0, 10.0], vec![0.0, 0.1, 0.2, 0.3]] {
+        let faixas = histogram(&valores);
+        confere_faixas(&valores, &faixas);
+        assert!(faixas[faixas.len() - 1].count >= 1);
+    }
+}
+
+#[test]
+fn faixas_com_valores_negativos() {
+    // De −7,5 a 2: um décimo da distância é 0,95, e a largura redonda é 1.
+    // As faixas começam num múltiplo de 1: a primeira é de −8 a −7.
+    let valores = [-7.5, -1.0, 2.0];
+    let faixas = histogram(&valores);
+    confere_faixas(&valores, &faixas);
+    assert_eq!(
+        (faixas[0].start, faixas[0].end, faixas[0].count),
+        (-8.0, -7.0, 1)
+    );
+}
+
+#[test]
+fn faixas_com_valores_enormes_e_minusculos() {
+    // Perto do limite do f64 e perto de zero: nada estoura, nada vira NaN.
+    for valores in [
+        vec![1.0e300, 1.1e300, 1.2e300],
+        vec![-1.7e308, 1.7e308],
+        vec![0.0, 5e-324],
+        vec![1e-310, 3e-310, 2e-310],
+    ] {
+        confere_faixas(&valores, &histogram(&valores));
+    }
 }

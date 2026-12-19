@@ -16,6 +16,7 @@
 //! | `algorithm.rs` | a função [`bootstrap`]: a receita, das conferências ao resumo |
 //! | `config.rs` | as escolhas: quantas reamostras, a confiança e a semente |
 //! | `error.rs` | os erros, com mensagens em português |
+//! | `histogram.rs` | as faixas do histograma das réplicas (comum ao texto e ao gráfico) |
 //! | `random.rs` | os sorteios, escritos à mão: o gerador SplitMix64 e a posição sem viés |
 //! | `result.rs` | o que a função devolve: estimativa, erro padrão, viés, intervalo e réplicas |
 //!
@@ -25,6 +26,7 @@
 mod algorithm;
 mod config;
 mod error;
+mod histogram;
 mod random;
 mod result;
 
