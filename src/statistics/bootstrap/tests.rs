@@ -7,12 +7,14 @@
 // 2. Sorteios
 // 3. A função bootstrap: resultados
 // 4. A função bootstrap: situações especiais (erros)
+// 5. Comparação com referências: o bootstrap ideal e o exemplo do guia
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
 use super::random::{SplitMix64, uniform_index};
 use super::{BootstrapConfig, BootstrapError, BootstrapResult, bootstrap};
-use crate::statistics::mean;
+use crate::statistics::helpers::assert_close;
+use crate::statistics::{mean, median};
 
 // ---------------------------------------------------------------------------
 // 1. Erros e configuração
@@ -603,4 +605,180 @@ fn a_primeira_conferencia_que_falha_e_a_relatada() {
         erro(&[1.0, 2.0], nenhuma, &config(usize::MAX, 0.95)),
         BootstrapError::StatisticUndefined
     );
+}
+
+// ---------------------------------------------------------------------------
+// 5. Comparação com referências: o bootstrap ideal e o exemplo do guia
+// ---------------------------------------------------------------------------
+//
+// O "bootstrap ideal" usa **todas** as nⁿ reamostras possíveis, cada uma com a
+// mesma chance, em vez de B sorteadas. Ele dá o erro padrão, o viés e os
+// quantis **exatos** que o bootstrap sorteado tenta aproximar. Com B grande,
+// o resultado sorteado tem de chegar perto, dentro da variação natural do
+// sorteio (a "variação de Monte Carlo"):
+//
+// - o erro padrão sorteado varia em torno do ideal σ com desvio de cerca de
+//   σ·√((κ − 1) ÷ (4B)), em que κ é a curtose das réplicas ideais (para a
+//   distribuição normal, κ = 3 e o desvio fica σ ÷ √(2B));
+// - a média das réplicas varia com desvio σ ÷ √B, e o viés junto com ela.
+//
+// Os testes aceitam até 4 desvios: um bootstrap correto passa disso menos de
+// 1 vez em 10.000, e a semente fixa deixa o resultado igual em toda execução.
+
+/// Média, desvio padrão (dividindo pelo total) e curtose κ de uma lista.
+fn momentos(valores: &[f64]) -> (f64, f64, f64) {
+    let total = valores.len() as f64;
+    let media = valores.iter().sum::<f64>() / total;
+    let m2 = valores.iter().map(|x| (x - media).powi(2)).sum::<f64>() / total;
+    let m4 = valores.iter().map(|x| (x - media).powi(4)).sum::<f64>() / total;
+    (media, m2.sqrt(), m4 / (m2 * m2))
+}
+
+/// As réplicas do bootstrap ideal: a estatística em cada uma das nⁿ
+/// reamostras, em ordem crescente.
+fn replicas_ideais(dados: &[f64], estatistica: impl Fn(&[f64]) -> Option<f64>) -> Vec<f64> {
+    let n = dados.len();
+    let mut reamostra = vec![0.0; n];
+    let mut replicas = Vec::new();
+    // Cada número de 0 a nⁿ − 1, escrito na base n, é uma reamostra: os
+    // algarismos são as posições sorteadas (como um odômetro de n rodas).
+    for codigo in 0..n.pow(n as u32) {
+        let mut resto = codigo;
+        for valor in reamostra.iter_mut() {
+            *valor = dados[resto % n];
+            resto /= n;
+        }
+        replicas.push(estatistica(&reamostra).expect("estatística definida"));
+    }
+    replicas.sort_by(f64::total_cmp);
+    replicas
+}
+
+/// Confere o bootstrap sorteado (B reamostras) contra o ideal: erro padrão e
+/// viés dentro de 4 desvios de Monte Carlo, e cada limite do intervalo entre
+/// os quantis exatos de p − 0,01 e p + 0,01.
+fn confere_com_o_ideal(dados: &[f64], estatistica: impl Fn(&[f64]) -> Option<f64>, b: usize) {
+    let ideal = replicas_ideais(dados, &estatistica);
+    let (media_ideal, ep_ideal, curtose) = momentos(&ideal);
+    let vies_ideal = media_ideal - estatistica(dados).unwrap();
+
+    let r = rodar(dados, &estatistica, &com_reamostras(b));
+
+    let b = b as f64;
+    let folga_ep = 4.0 * ep_ideal * ((curtose - 1.0) / (4.0 * b)).sqrt();
+    assert!(
+        (r.standard_error - ep_ideal).abs() < folga_ep,
+        "erro padrão {} longe do ideal {ep_ideal} (folga {folga_ep})",
+        r.standard_error
+    );
+    let folga_vies = 4.0 * ep_ideal / b.sqrt();
+    assert!(
+        (r.bias - vies_ideal).abs() < folga_vies,
+        "viés {} longe do ideal {vies_ideal} (folga {folga_vies})",
+        r.bias
+    );
+    // O quantil exato de p: o menor valor com pelo menos p das réplicas
+    // ideais até ele.
+    let quantil_exato = |p: f64| ideal[(p * ideal.len() as f64).ceil() as usize - 1];
+    let limites = (r.interval.lower, r.interval.upper);
+    assert!(
+        quantil_exato(0.015) <= limites.0 && limites.0 <= quantil_exato(0.035),
+        "limite de baixo {} fora de [{}, {}]",
+        limites.0,
+        quantil_exato(0.015),
+        quantil_exato(0.035)
+    );
+    assert!(
+        quantil_exato(0.965) <= limites.1 && limites.1 <= quantil_exato(0.985),
+        "limite de cima {} fora de [{}, {}]",
+        limites.1,
+        quantil_exato(0.965),
+        quantil_exato(0.985)
+    );
+}
+
+#[test]
+fn media_bate_com_o_bootstrap_ideal_dos_ratos() {
+    // Tempos de sobrevivência dos 7 ratos do grupo tratado (Efron e
+    // Tibshirani, 1993, cap. 2). Para a média há fórmula fechada do ideal:
+    // erro padrão = √(Σ(xᵢ − x̄)²) ÷ n = 23,36 e viés = 0. (A fórmula de
+    // livro, s ÷ √n, dá 25,24: ela divide por n − 1, o ideal divide por n.)
+    let ratos = [94.0, 197.0, 16.0, 38.0, 99.0, 141.0, 23.0];
+    let n = ratos.len() as f64;
+    let (_, desvio, curtose_dados) = momentos(&ratos);
+    let ep_ideal = desvio * n.sqrt() / n; // = √(Σ(xᵢ − x̄)²) ÷ n
+    assert!((ep_ideal - 23.36).abs() < 0.005);
+    // A curtose da média de n sorteios: κ = 3 + (κ_dados − 3) ÷ n.
+    let curtose = 3.0 + (curtose_dados - 3.0) / n;
+
+    let b = 100_000;
+    let r = rodar(&ratos, mean, &com_reamostras(b));
+    let b = b as f64;
+    let folga_ep = 4.0 * ep_ideal * ((curtose - 1.0) / (4.0 * b)).sqrt();
+    assert!(
+        (r.standard_error - ep_ideal).abs() < folga_ep,
+        "erro padrão {} longe de {ep_ideal} (folga {folga_ep})",
+        r.standard_error
+    );
+    assert!(r.bias.abs() < 4.0 * ep_ideal / b.sqrt(), "viés {}", r.bias);
+}
+
+#[test]
+fn mediana_bate_com_a_enumeracao_de_todas_as_reamostras() {
+    // 5 valores: 5⁵ = 3.125 reamostras no bootstrap ideal.
+    confere_com_o_ideal(&[1.0, 3.0, 4.0, 8.0, 15.0], median, 100_000);
+}
+
+#[test]
+fn media_bate_com_a_enumeracao_de_todas_as_reamostras() {
+    // A média tem muitas réplicas diferentes, então os quantis exatos de
+    // 1,5% e 3,5% ficam longe um do outro: o teste confere de verdade de que
+    // ponta saem os limites do intervalo.
+    confere_com_o_ideal(&[1.0, 3.0, 4.0, 8.0, 15.0], mean, 100_000);
+}
+
+#[test]
+fn exemplo_resolvido_do_guia() {
+    // O exemplo feito à mão no guia: [2, 4, 9], B = 5, semente padrão (2026).
+    // A estatística anota cada lista que recebe, para conferir as reamostras.
+    let vistas = RefCell::new(Vec::new());
+    let anotadora = |lista: &[f64]| {
+        vistas.borrow_mut().push(lista.to_vec());
+        mean(lista)
+    };
+    let config = BootstrapConfig {
+        resamples: 5,
+        ..Default::default()
+    };
+    let r = rodar(&[2.0, 4.0, 9.0], anotadora, &config);
+
+    // A 1ª chamada é nos dados originais; depois vêm as 5 reamostras.
+    let vistas = vistas.into_inner();
+    assert_eq!(vistas[0], [2.0, 4.0, 9.0]);
+    assert_eq!(
+        vistas[1..],
+        [
+            [4.0, 9.0, 9.0],
+            [2.0, 2.0, 2.0],
+            [2.0, 4.0, 9.0],
+            [9.0, 4.0, 4.0],
+            [9.0, 4.0, 9.0],
+        ]
+    );
+    // Réplicas: 22/3, 2, 5, 17/3 e 22/3.
+    let esperadas = [22.0 / 3.0, 2.0, 5.0, 17.0 / 3.0, 22.0 / 3.0];
+    for (obtida, esperada) in r.replicates.iter().zip(esperadas) {
+        assert_close(Some(*obtida), esperada);
+    }
+    assert_close(Some(r.estimate), 5.0);
+    // Média das réplicas = 82/15; viés = 82/15 − 5 = 7/15.
+    assert_close(Some(r.bias), 7.0 / 15.0);
+    // Desvios das réplicas em quinze avos: 28, −52, −7, 3, 28; quadrados
+    // somados = 4330/225; ÷ (5 − 1) e raiz: √4330 ÷ 30 ≈ 2,193.
+    assert_close(Some(r.standard_error), 4330.0_f64.sqrt() / 30.0);
+    // Réplicas em ordem: 2, 5, 17/3, 22/3, 22/3. Quantil 2,5%: posição
+    // h = 4 × 0,025 = 0,1 → 2 + 0,1 × (5 − 2) = 2,3. Quantil 97,5%:
+    // h = 3,9 → 22/3 + 0,9 × (22/3 − 22/3) = 22/3.
+    assert_close(Some(r.interval.lower), 2.3);
+    assert_close(Some(r.interval.upper), 22.0 / 3.0);
 }
