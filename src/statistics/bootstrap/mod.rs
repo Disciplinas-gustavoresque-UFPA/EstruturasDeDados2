@@ -17,6 +17,7 @@
 //! | `config.rs` | as escolhas: quantas reamostras, a confiança e a semente |
 //! | `error.rs` | os erros, com mensagens em português |
 //! | `histogram.rs` | as faixas do histograma das réplicas (comum ao texto e ao gráfico) |
+//! | `plot.rs` | o histograma em SVG: [`histogram_svg`] desenha as réplicas, o intervalo e a estimativa |
 //! | `random.rs` | os sorteios, escritos à mão: o gerador SplitMix64 e a posição sem viés |
 //! | `report.rs` | o relatório em texto: `println!("{r}")` mostra os números e o histograma |
 //! | `result.rs` | o que a função devolve: estimativa, erro padrão, viés, intervalo e réplicas |
@@ -28,6 +29,7 @@ mod algorithm;
 mod config;
 mod error;
 mod histogram;
+mod plot;
 mod random;
 mod report;
 mod result;
@@ -38,4 +40,5 @@ mod tests;
 pub use algorithm::bootstrap;
 pub use config::BootstrapConfig;
 pub use error::BootstrapError;
+pub use plot::histogram_svg;
 pub use result::{BootstrapResult, ConfidenceInterval};

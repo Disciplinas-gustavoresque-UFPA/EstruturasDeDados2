@@ -10,13 +10,17 @@
 // 5. Comparação com referências: o bootstrap ideal e o exemplo do guia
 // 6. Faixas do histograma das réplicas
 // 7. O relatório em texto
+// 8. O histograma em SVG
 
 use std::cell::{Cell, RefCell};
 
 use super::histogram::{Bin, histogram};
+use super::plot::{BOTTOM, HEIGHT, LEFT, RIGHT, TOP, WIDTH};
 use super::random::{SplitMix64, uniform_index};
 use super::report::{number, percent};
-use super::{BootstrapConfig, BootstrapError, BootstrapResult, ConfidenceInterval, bootstrap};
+use super::{
+    BootstrapConfig, BootstrapError, BootstrapResult, ConfidenceInterval, bootstrap, histogram_svg,
+};
 use crate::statistics::helpers::assert_close;
 use crate::statistics::{mean, median};
 
@@ -1060,4 +1064,176 @@ fn relatorio_de_resultado_montado_a_mao_nao_derruba() {
     assert!(vazio.ends_with("Réplicas por faixa: nenhuma réplica"));
     let com_nan = montado(vec![f64::NAN, 1.0, f64::INFINITY], f64::NAN).to_string();
     assert!(com_nan.contains("Réplicas por faixa"));
+}
+
+// ---------------------------------------------------------------------------
+// 8. O histograma em SVG
+// ---------------------------------------------------------------------------
+
+/// O SVG de um bootstrap da média.
+fn svg_da_media(dados: &[f64], config: &BootstrapConfig) -> String {
+    histogram_svg(
+        &rodar(dados, mean, config),
+        "Título",
+        "média das reamostras",
+    )
+}
+
+/// O valor numérico do atributo `nome="..."` dentro de uma tag.
+fn atributo(tag: &str, nome: &str) -> f64 {
+    // Um espaço na frente, para o primeiro atributo da tag também ter um.
+    let tag = format!(" {tag}");
+    let chave = format!(" {nome}=\"");
+    let inicio = tag.find(&chave).expect("atributo existe") + chave.len();
+    let resto = &tag[inicio..];
+    resto[..resto.find('"').unwrap()].parse().expect("número")
+}
+
+/// As tags `<tag ...>` do SVG que têm `class="classe"`.
+fn tags<'a>(svg: &'a str, tag: &str, classe: &str) -> Vec<&'a str> {
+    let marca = format!("class=\"{classe}\"");
+    svg.split(&format!("<{tag} "))
+        .skip(1)
+        .map(|pedaco| &pedaco[..pedaco.find('>').unwrap()])
+        .filter(|t| t.contains(&marca))
+        .collect()
+}
+
+/// Os retângulos (x, y, largura, altura) de uma classe.
+fn retangulos(svg: &str, classe: &str) -> Vec<(f64, f64, f64, f64)> {
+    tags(svg, "rect", classe)
+        .iter()
+        .map(|t| {
+            let (x, y) = (atributo(t, "x"), atributo(t, "y"));
+            (x, y, atributo(t, "width"), atributo(t, "height"))
+        })
+        .collect()
+}
+
+#[test]
+fn svg_tem_uma_barra_por_faixa_com_valores() {
+    // Os ratos: 8 faixas, todas com réplicas.
+    let ratos = [94.0, 197.0, 16.0, 38.0, 99.0, 141.0, 23.0];
+    let svg = svg_da_media(&ratos, &BootstrapConfig::default());
+    assert!(svg.starts_with("<svg ") && svg.trim_end().ends_with("</svg>"));
+    assert_eq!(retangulos(&svg, "barra").len(), 8);
+    // No exemplo pequeno, as faixas vazias não ganham barra: 4 de 11.
+    let svg = svg_da_media(&[2.0, 4.0, 9.0], &com_reamostras(5));
+    assert_eq!(retangulos(&svg, "barra").len(), 4);
+}
+
+#[test]
+fn alturas_proporcionais_as_contagens() {
+    // A faixa mais cheia (633 réplicas) e a de 31: a razão das alturas é a
+    // razão das contagens.
+    let ratos = [94.0, 197.0, 16.0, 38.0, 99.0, 141.0, 23.0];
+    let barras = retangulos(&svg_da_media(&ratos, &BootstrapConfig::default()), "barra");
+    let razao = barras[3].3 / barras[0].3;
+    assert!((razao - 633.0 / 31.0).abs() < 0.01, "razão {razao}");
+}
+
+#[test]
+fn svg_marca_a_estimativa_dentro_do_intervalo() {
+    let ratos = [94.0, 197.0, 16.0, 38.0, 99.0, 141.0, 23.0];
+    let svg = svg_da_media(&ratos, &BootstrapConfig::default());
+    let faixa = retangulos(&svg, "intervalo");
+    assert_eq!(faixa.len(), 1);
+    let linha = tags(&svg, "line", "estimativa");
+    assert_eq!(linha.len(), 1);
+    let x = atributo(linha[0], "x1");
+    assert!(faixa[0].0 < x && x < faixa[0].0 + faixa[0].2);
+    // A legenda traz os números, no mesmo formato do relatório em texto.
+    assert!(svg.contains("86,8571") && svg.contains("23,5137"));
+    assert!(svg.contains("[43,4214; 135,5714]"));
+}
+
+#[test]
+fn bordas_do_intervalo_e_estimativa_ficam_na_frente_das_barras() {
+    // No SVG, o que vem depois no texto é pintado por cima. A faixa laranja
+    // vem antes das barras (fica atrás); as bordas tracejadas e a linha da
+    // estimativa vêm depois (ficam visíveis mesmo dentro de uma barra).
+    let ratos = [94.0, 197.0, 16.0, 38.0, 99.0, 141.0, 23.0];
+    let svg = svg_da_media(&ratos, &BootstrapConfig::default());
+    let primeira_barra = svg.find("class=\"barra\"").unwrap();
+    let ultima_barra = svg.rfind("class=\"barra\"").unwrap();
+    assert_eq!(tags(&svg, "line", "borda").len(), 2);
+    assert!(svg.find("class=\"intervalo\"").unwrap() < primeira_barra);
+    assert!(svg.find("class=\"borda\"").unwrap() > ultima_barra);
+    assert!(svg.find("class=\"estimativa\"").unwrap() > ultima_barra);
+}
+
+#[test]
+fn barras_ficam_dentro_da_area_do_desenho() {
+    let ratos = [94.0, 197.0, 16.0, 38.0, 99.0, 141.0, 23.0];
+    for svg in [
+        svg_da_media(&ratos, &BootstrapConfig::default()),
+        svg_da_media(&[2.0, 4.0, 9.0], &com_reamostras(5)),
+        svg_da_media(&[-7.5, -1.0, 2.0], &BootstrapConfig::default()),
+        svg_da_media(&[1.0, 5.0], &com_reamostras(2)),
+    ] {
+        for (x, y, largura, altura) in retangulos(&svg, "barra") {
+            assert!(largura > 0.0 && altura > 0.0);
+            assert!(
+                LEFT - 0.01 <= x && x + largura <= WIDTH - RIGHT + 0.01,
+                "x {x}"
+            );
+            assert!(
+                TOP - 0.01 <= y && y + altura <= HEIGHT - BOTTOM + 0.01,
+                "y {y}"
+            );
+        }
+    }
+}
+
+#[test]
+fn svg_de_dados_iguais_nao_tem_nan() {
+    // Sem variação (e até perto do limite do f64): uma barra, nada de NaN.
+    for dados in [vec![3.0; 5], vec![1e308; 3]] {
+        let svg = svg_da_media(&dados, &BootstrapConfig::default());
+        assert!(!svg.contains("NaN") && !svg.contains("inf"), "{svg}");
+        assert_eq!(retangulos(&svg, "barra").len(), 1);
+    }
+}
+
+#[test]
+fn titulo_e_rotulo_sao_protegidos() {
+    // Caracteres especiais do SVG viram códigos, para não estragar o desenho.
+    let r = rodar(&[1.0, 2.0, 3.0], mean, &BootstrapConfig::default());
+    let svg = histogram_svg(&r, "a < b & \"c\"", "x > 'y'");
+    assert!(svg.contains("a &lt; b &amp; &quot;c&quot;"));
+    assert!(svg.contains("x &gt; &#39;y&#39;"));
+    assert!(!svg.contains("a < b"));
+}
+
+#[test]
+fn svg_sem_replicas_nao_derruba() {
+    // Um resultado montado à mão, sem réplicas: o desenho sai, sem barras.
+    let r = BootstrapResult {
+        estimate: 1.0,
+        standard_error: 0.0,
+        bias: 0.0,
+        interval: ConfidenceInterval {
+            lower: 1.0,
+            upper: 1.0,
+            confidence: 0.95,
+        },
+        replicates: Vec::new(),
+    };
+    let svg = histogram_svg(&r, "vazio", "x");
+    assert!(retangulos(&svg, "barra").is_empty());
+    assert!(!svg.contains("NaN"));
+    // Montado à mão com NaN e infinito (a função `bootstrap` nunca devolve
+    // isso): o desenho sai inteiro, sem derrubar o programa.
+    let estranho = BootstrapResult {
+        estimate: f64::NAN,
+        interval: ConfidenceInterval {
+            lower: f64::NEG_INFINITY,
+            upper: f64::NAN,
+            confidence: 0.95,
+        },
+        replicates: vec![f64::NAN, 1.0, f64::INFINITY],
+        ..r
+    };
+    let svg = histogram_svg(&estranho, "estranho", "x");
+    assert!(svg.starts_with("<svg ") && svg.ends_with("</svg>\n"));
 }
