@@ -23,6 +23,7 @@ pub struct MonotonicQueue<T: Ord> {
 }
 
 impl<T: Ord> MonotonicQueue<T> {
+    #[must_use]
     pub fn new(order: MonotonicOrder) -> Self {
         Self {
             deque: VecDeque::new(),
@@ -31,14 +32,17 @@ impl<T: Ord> MonotonicQueue<T> {
         }
     }
 
+    #[must_use]
     pub fn new_min() -> Self {
         Self::new(MonotonicOrder::Min)
     }
 
+    #[must_use]
     pub fn new_max() -> Self {
         Self::new(MonotonicOrder::Max)
     }
 
+    #[must_use]
     pub fn with_capacity(order: MonotonicOrder, capacity: usize) -> Self {
         Self {
             deque: VecDeque::with_capacity(capacity),
@@ -47,35 +51,41 @@ impl<T: Ord> MonotonicQueue<T> {
         }
     }
 
+    #[must_use]
     pub fn order(&self) -> MonotonicOrder {
         self.order
     }
 
-    /// Retorna a quantidade lógica de elementos presentes na fila.
+    /// Retorna a quantidade lógica de elementos presentes na fila em tempo `O(1)`.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.len
     }
 
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.len == 0
     }
 
+    /// Remove todos os elementos da fila em tempo `O(n)` no pior caso.
     pub fn clear(&mut self) {
         self.deque.clear();
         self.len = 0;
     }
 
-    /// Retorna referência ao menor (ou maior) elemento atual.
+    /// Retorna referência ao menor (ou maior) elemento atual em tempo `O(1)`.
+    #[must_use]
     pub fn peek(&self) -> Option<&T> {
         self.deque.front().map(|entry| &entry.value)
     }
 
-    /// Alias de `peek` para consultar o extremo atual.
+    /// Alias de `peek` para consultar o extremo atual em tempo `O(1)`.
+    #[must_use]
     pub fn extremum(&self) -> Option<&T> {
         self.peek()
     }
 
-    /// Insere um elemento e descarta entradas anteriores dominadas por ele.
+    /// Insere um elemento e descarta entradas anteriores dominadas por ele em tempo `O(1)` amortizado.
     pub fn push(&mut self, value: T) {
         let mut discarded = 0usize;
         while let Some(back) = self.deque.back() {
@@ -90,7 +100,7 @@ impl<T: Ord> MonotonicQueue<T> {
         self.len += 1;
     }
 
-    /// Remove o elemento mais antigo da fila. Retorna `false` se estiver vazia.
+    /// Remove o elemento mais antigo da fila em tempo `O(1)`. Retorna `false` se estiver vazia.
     pub fn pop(&mut self) -> bool {
         let Some(front) = self.deque.front_mut() else {
             return false;
