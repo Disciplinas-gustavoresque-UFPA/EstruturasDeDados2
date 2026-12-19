@@ -5,9 +5,14 @@
 // Seções:
 // 1. Erros e configuração
 // 2. Sorteios
+// 3. A função bootstrap: resultados
+// 4. A função bootstrap: situações especiais (erros)
+
+use std::cell::Cell;
 
 use super::random::{SplitMix64, uniform_index};
-use super::{BootstrapConfig, BootstrapError};
+use super::{BootstrapConfig, BootstrapError, BootstrapResult, bootstrap};
+use crate::statistics::mean;
 
 // ---------------------------------------------------------------------------
 // 1. Erros e configuração
@@ -211,4 +216,391 @@ fn sorteios_sao_uniformes() {
         .sum();
     assert!(contagem.iter().all(|&c| c > 0), "contagem: {contagem:?}");
     assert!(qui_quadrado < 27.88, "qui-quadrado = {qui_quadrado}");
+}
+
+// ---------------------------------------------------------------------------
+// 3. A função bootstrap: resultados
+// ---------------------------------------------------------------------------
+
+/// Uma configuração com B reamostras e o resto como no padrão.
+fn com_reamostras(resamples: usize) -> BootstrapConfig {
+    BootstrapConfig {
+        resamples,
+        ..Default::default()
+    }
+}
+
+/// Roda o bootstrap e para o teste se ele der erro.
+fn rodar(
+    data: &[f64],
+    statistic: impl Fn(&[f64]) -> Option<f64>,
+    config: &BootstrapConfig,
+) -> BootstrapResult {
+    bootstrap(data, statistic, config).expect("o bootstrap deveria rodar")
+}
+
+#[test]
+fn exemplo_da_documentacao() {
+    // O mesmo exemplo da documentação de `bootstrap`: as notas de 6 alunos.
+    let notas = [7.5, 8.0, 6.0, 9.5, 7.0, 8.5];
+    let r = rodar(&notas, mean, &BootstrapConfig::default());
+    assert_eq!(r.estimate, 7.75); // 46,5 ÷ 6
+    assert_eq!(r.replicates.len(), 2000);
+    assert!(r.standard_error > 0.0);
+    assert!(r.interval.lower < 7.75 && 7.75 < r.interval.upper);
+    assert_eq!(r.interval.confidence, 0.95);
+}
+
+#[test]
+fn dados_iguais_tem_erro_padrao_zero() {
+    // Todos os valores iguais: toda reamostra é igual à amostra. Não é erro:
+    // os dados simplesmente não variam.
+    let r = rodar(&[3.0; 5], mean, &BootstrapConfig::default());
+    assert_eq!(r.estimate, 3.0);
+    assert_eq!(r.standard_error, 0.0);
+    assert_eq!(r.bias, 0.0);
+    assert_eq!((r.interval.lower, r.interval.upper), (3.0, 3.0));
+}
+
+#[test]
+fn menor_caso_valido_dois_valores_e_duas_reamostras() {
+    // O menor caso que roda (o "melhor caso" do custo): n = 2 e B = 2.
+    // As reamostras de [1, 2] são [1, 1], [1, 2], [2, 1] e [2, 2], então
+    // cada média só pode ser 1; 1,5 ou 2.
+    let r = rodar(&[1.0, 2.0], mean, &com_reamostras(2));
+    assert_eq!(r.replicates.len(), 2);
+    for replica in &r.replicates {
+        assert!([1.0, 1.5, 2.0].contains(replica), "réplica {replica}");
+    }
+    assert!(r.interval.lower <= r.interval.upper);
+}
+
+#[test]
+fn caso_grande_dez_mil_valores() {
+    // Um caso grande dos testes: n = 10.000 e B = 200 (2 milhões de
+    // sorteios). Os dados são 0, 1, 2, ..., 9.999, com média 4.999,5.
+    let dados: Vec<f64> = (0..10_000).map(|i| i as f64).collect();
+    let r = rodar(&dados, mean, &com_reamostras(200));
+    assert_eq!(r.estimate, 4999.5);
+    assert_eq!(r.replicates.len(), 200);
+    assert!(r.interval.lower < 4999.5 && 4999.5 < r.interval.upper);
+}
+
+#[test]
+fn conta_as_chamadas_da_estatistica() {
+    // A complexidade na prática: a estatística é chamada B + 1 vezes (uma nos
+    // dados originais e uma em cada reamostra) e recebe n valores em cada
+    // chamada, B·n + n no total. Os valores dos dados não mudam essas contas.
+    let chamadas = Cell::new(0_usize);
+    let valores = Cell::new(0_usize);
+    let contadora = |reamostra: &[f64]| {
+        chamadas.set(chamadas.get() + 1);
+        valores.set(valores.get() + reamostra.len());
+        mean(reamostra)
+    };
+    let dados = [94.0, 197.0, 16.0, 38.0, 99.0, 141.0, 23.0];
+    rodar(&dados, contadora, &com_reamostras(50));
+    assert_eq!(chamadas.get(), 50 + 1);
+    assert_eq!(valores.get(), 50 * 7 + 7);
+}
+
+#[test]
+fn reamostras_so_tem_valores_dos_dados() {
+    // Cada reamostra tem o mesmo tamanho da amostra e só valores dela.
+    let dados = [2.0, 4.0, 9.0];
+    let conferida = |reamostra: &[f64]| {
+        assert_eq!(reamostra.len(), dados.len());
+        assert!(reamostra.iter().all(|v| dados.contains(v)), "{reamostra:?}");
+        mean(reamostra)
+    };
+    rodar(&dados, conferida, &com_reamostras(500));
+}
+
+#[test]
+fn a_lista_original_nao_muda() {
+    let dados = vec![5.0, 1.0, 4.0, 2.0, 3.0];
+    let copia = dados.clone();
+    rodar(&dados, mean, &BootstrapConfig::default());
+    assert_eq!(dados, copia);
+}
+
+#[test]
+fn mesma_semente_mesmas_replicas() {
+    let dados = [94.0, 197.0, 16.0, 38.0, 99.0, 141.0, 23.0];
+    let config = BootstrapConfig::default();
+    assert_eq!(rodar(&dados, mean, &config), rodar(&dados, mean, &config));
+}
+
+#[test]
+fn semente_diferente_replicas_diferentes() {
+    let dados = [94.0, 197.0, 16.0, 38.0, 99.0, 141.0, 23.0];
+    let outra = BootstrapConfig {
+        seed: 7,
+        ..Default::default()
+    };
+    let a = rodar(&dados, mean, &BootstrapConfig::default());
+    let b = rodar(&dados, mean, &outra);
+    assert_ne!(a.replicates, b.replicates);
+    // A estimativa vem dos dados originais: não depende da semente.
+    assert_eq!(a.estimate, b.estimate);
+}
+
+#[test]
+fn intervalo_fica_entre_a_menor_e_a_maior_replica() {
+    let dados = [94.0, 197.0, 16.0, 38.0, 99.0, 141.0, 23.0];
+    let r = rodar(&dados, mean, &BootstrapConfig::default());
+    let menor = r.replicates.iter().copied().fold(f64::INFINITY, f64::min);
+    let maior = r
+        .replicates
+        .iter()
+        .copied()
+        .fold(f64::NEG_INFINITY, f64::max);
+    assert!(menor <= r.interval.lower);
+    assert!(r.interval.lower <= r.interval.upper);
+    assert!(r.interval.upper <= maior);
+}
+
+#[test]
+fn intervalo_guarda_a_confianca_pedida() {
+    let config = BootstrapConfig {
+        confidence: 0.90,
+        ..Default::default()
+    };
+    let r = rodar(&[1.0, 2.0, 3.0, 4.0], mean, &config);
+    assert_eq!(r.interval.confidence, 0.90);
+}
+
+#[test]
+fn valores_grandes_mas_validos_funcionam() {
+    // Perto do maior f64 (cerca de 1,8 × 10³⁰⁸), mas sem estourar: a média de
+    // [1e308, 1e308, 1e308] é 1e308, mesmo que a soma não caiba no f64.
+    let r = rodar(&[1e308; 3], mean, &BootstrapConfig::default());
+    assert_eq!(r.estimate, 1e308);
+    assert_eq!(r.standard_error, 0.0);
+    assert_eq!(r.bias, 0.0);
+}
+
+#[test]
+fn confianca_quase_extrema_funciona() {
+    // Confianças válidas bem perto de 0 e de 1, com o mínimo de reamostras.
+    for confidence in [0.001, 0.999] {
+        let config = BootstrapConfig {
+            resamples: 2,
+            confidence,
+            seed: 2026,
+        };
+        let r = rodar(&[1.0, 5.0, 9.0], mean, &config);
+        assert!(
+            r.interval.lower <= r.interval.upper,
+            "confiança {confidence}"
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 4. A função bootstrap: situações especiais (erros)
+// ---------------------------------------------------------------------------
+
+/// Roda o bootstrap esperando um erro, e devolve o erro.
+fn erro(
+    data: &[f64],
+    statistic: impl Fn(&[f64]) -> Option<f64>,
+    config: &BootstrapConfig,
+) -> BootstrapError {
+    bootstrap(data, statistic, config).expect_err("o bootstrap deveria recusar")
+}
+
+#[test]
+fn lista_vazia_vira_erro() {
+    assert_eq!(
+        erro(&[], mean, &BootstrapConfig::default()),
+        BootstrapError::TooFewValues { n: 0 }
+    );
+}
+
+#[test]
+fn um_valor_so_vira_erro() {
+    assert_eq!(
+        erro(&[42.0], mean, &BootstrapConfig::default()),
+        BootstrapError::TooFewValues { n: 1 }
+    );
+}
+
+#[test]
+fn nan_vira_erro_com_a_posicao() {
+    assert_eq!(
+        erro(
+            &[1.0, 2.0, f64::NAN, 4.0],
+            mean,
+            &BootstrapConfig::default()
+        ),
+        BootstrapError::NotFinite { index: 2 }
+    );
+}
+
+#[test]
+fn infinito_vira_erro() {
+    // Com dois valores ruins, a posição relatada é a do primeiro.
+    assert_eq!(
+        erro(
+            &[1.0, f64::NEG_INFINITY, f64::INFINITY],
+            mean,
+            &BootstrapConfig::default()
+        ),
+        BootstrapError::NotFinite { index: 1 }
+    );
+}
+
+#[test]
+fn zero_reamostras_vira_erro() {
+    assert_eq!(
+        erro(&[1.0, 2.0], mean, &com_reamostras(0)),
+        BootstrapError::TooFewResamples { resamples: 0 }
+    );
+}
+
+#[test]
+fn uma_reamostra_vira_erro() {
+    assert_eq!(
+        erro(&[1.0, 2.0], mean, &com_reamostras(1)),
+        BootstrapError::TooFewResamples { resamples: 1 }
+    );
+}
+
+#[test]
+fn confianca_invalida_vira_erro() {
+    for confidence in [0.0, 1.0, -0.1, 1.5, f64::INFINITY] {
+        let config = BootstrapConfig {
+            confidence,
+            ..Default::default()
+        };
+        assert_eq!(
+            erro(&[1.0, 2.0], mean, &config),
+            BootstrapError::InvalidConfidence { confidence }
+        );
+    }
+    // NaN não é igual a nada (nem a ele mesmo), então o `assert_eq!` acima
+    // não serve: confere-se só o tipo do erro e que a confiança guardada é NaN.
+    let config = BootstrapConfig {
+        confidence: f64::NAN,
+        ..Default::default()
+    };
+    match erro(&[1.0, 2.0], mean, &config) {
+        BootstrapError::InvalidConfidence { confidence } => assert!(confidence.is_nan()),
+        outro => panic!("esperado InvalidConfidence, veio {outro:?}"),
+    }
+}
+
+#[test]
+fn estatistica_indefinida_nos_dados_vira_erro() {
+    let config = BootstrapConfig::default();
+    let dados = [1.0, 2.0, 3.0];
+    assert_eq!(
+        erro(&dados, |_| None, &config),
+        BootstrapError::StatisticUndefined
+    );
+    assert_eq!(
+        erro(&dados, |_| Some(f64::NAN), &config),
+        BootstrapError::StatisticUndefined
+    );
+    assert_eq!(
+        erro(&dados, |_| Some(f64::INFINITY), &config),
+        BootstrapError::StatisticUndefined
+    );
+}
+
+#[test]
+fn estatistica_falha_numa_reamostra_vira_erro() {
+    // A 1ª chamada é nos dados originais; a 38ª é na reamostra 37.
+    // Primeiro, uma estatística que devolve None na 38ª chamada.
+    let chamadas = Cell::new(0_usize);
+    let falha_na_38 = |reamostra: &[f64]| {
+        chamadas.set(chamadas.get() + 1);
+        if chamadas.get() == 38 {
+            None
+        } else {
+            mean(reamostra)
+        }
+    };
+    assert_eq!(
+        erro(&[1.0, 2.0, 3.0], falha_na_38, &BootstrapConfig::default()),
+        BootstrapError::StatisticFailedOnResample {
+            resample: 37,
+            resamples: 2000,
+        }
+    );
+    // O bootstrap para na falha: não chama a estatística de novo.
+    assert_eq!(chamadas.get(), 38);
+
+    // Agora uma que devolve infinito (e não None) na 6ª chamada.
+    let chamadas = Cell::new(0_usize);
+    let infinita_na_6 = |reamostra: &[f64]| {
+        chamadas.set(chamadas.get() + 1);
+        if chamadas.get() == 6 {
+            Some(f64::INFINITY)
+        } else {
+            mean(reamostra)
+        }
+    };
+    assert_eq!(
+        erro(&[1.0, 2.0, 3.0], infinita_na_6, &com_reamostras(10)),
+        BootstrapError::StatisticFailedOnResample {
+            resample: 5,
+            resamples: 10,
+        }
+    );
+}
+
+#[test]
+fn reamostras_demais_vira_erro_sem_derrubar() {
+    // Pedir usize::MAX réplicas não pode derrubar o programa: o pedido de
+    // memória é recusado e vira um erro comum.
+    assert_eq!(
+        erro(&[1.0, 2.0], mean, &com_reamostras(usize::MAX)),
+        BootstrapError::TooManyResamples {
+            resamples: usize::MAX,
+        }
+    );
+}
+
+#[test]
+fn valores_enormes_viram_erro_de_escala() {
+    // A média de [−1,7e308; 1,7e308] é 0, mas as réplicas vão de −1,7e308 a
+    // 1,7e308: o erro padrão não cabe no f64.
+    assert_eq!(
+        erro(&[-1.7e308, 1.7e308], mean, &BootstrapConfig::default()),
+        BootstrapError::OutOfRange
+    );
+}
+
+#[test]
+fn a_primeira_conferencia_que_falha_e_a_relatada() {
+    // Vários problemas ao mesmo tempo: só o primeiro da ordem é relatado
+    // (tamanho → valores → reamostras → confiança → estatística → memória).
+    let config = |resamples, confidence| BootstrapConfig {
+        resamples,
+        confidence,
+        seed: 2026,
+    };
+    let nenhuma = |_: &[f64]| None;
+    assert_eq!(
+        erro(&[], nenhuma, &config(0, f64::NAN)),
+        BootstrapError::TooFewValues { n: 0 }
+    );
+    assert_eq!(
+        erro(&[f64::NAN, 1.0], nenhuma, &config(0, 2.0)),
+        BootstrapError::NotFinite { index: 0 }
+    );
+    assert_eq!(
+        erro(&[1.0, 2.0], nenhuma, &config(0, 2.0)),
+        BootstrapError::TooFewResamples { resamples: 0 }
+    );
+    assert_eq!(
+        erro(&[1.0, 2.0], nenhuma, &config(10, 2.0)),
+        BootstrapError::InvalidConfidence { confidence: 2.0 }
+    );
+    assert_eq!(
+        erro(&[1.0, 2.0], nenhuma, &config(usize::MAX, 0.95)),
+        BootstrapError::StatisticUndefined
+    );
 }

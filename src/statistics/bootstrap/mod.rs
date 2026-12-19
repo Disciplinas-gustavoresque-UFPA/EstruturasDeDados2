@@ -13,19 +13,25 @@
 //!
 //! | Arquivo | O que tem |
 //! |---|---|
+//! | `algorithm.rs` | a função [`bootstrap`]: a receita, das conferências ao resumo |
 //! | `config.rs` | as escolhas: quantas reamostras, a confiança e a semente |
 //! | `error.rs` | os erros, com mensagens em português |
 //! | `random.rs` | os sorteios, escritos à mão: o gerador SplitMix64 e a posição sem viés |
+//! | `result.rs` | o que a função devolve: estimativa, erro padrão, viés, intervalo e réplicas |
 //!
 //! O guia completo, com um exemplo feito à mão e a lista das situações
 //! especiais, está em `docs/estatistica/bootstrap.md`.
 
+mod algorithm;
 mod config;
 mod error;
 mod random;
+mod result;
 
 #[cfg(test)]
 mod tests;
 
+pub use algorithm::bootstrap;
 pub use config::BootstrapConfig;
 pub use error::BootstrapError;
+pub use result::{BootstrapResult, ConfidenceInterval};
