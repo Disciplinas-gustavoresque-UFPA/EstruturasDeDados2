@@ -1,3 +1,4 @@
+pub mod bloom_filter;
 pub mod min_max_heap;
 pub mod monotonic_queue;
 pub mod patricia_trie;
