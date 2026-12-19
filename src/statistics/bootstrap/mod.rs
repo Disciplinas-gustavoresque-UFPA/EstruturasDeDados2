@@ -1,0 +1,29 @@
+//! # Bootstrap
+//!
+//! Responde à pergunta "quanto esta estimativa mudaria se eu tivesse colhido
+//! outra amostra?" sem fórmula pronta e sem colher dados novos.
+//!
+//! A ideia: a amostra é a melhor imagem que temos da população. Então
+//! sorteamos, **com reposição**, muitas listas do mesmo tamanho a partir da
+//! própria amostra (as **reamostras**), calculamos a estatística em cada uma
+//! (as **réplicas**) e olhamos como as réplicas variam. Daí saem o erro
+//! padrão, o viés e um intervalo de confiança, para qualquer estatística:
+//! média, mediana, desvio padrão, um quantil, ou uma função escrita por quem
+//! usa.
+//!
+//! | Arquivo | O que tem |
+//! |---|---|
+//! | `config.rs` | as escolhas: quantas reamostras, a confiança e a semente |
+//! | `error.rs` | os erros, com mensagens em português |
+//!
+//! O guia completo, com um exemplo feito à mão e a lista das situações
+//! especiais, está em `docs/estatistica/bootstrap.md`.
+
+mod config;
+mod error;
+
+#[cfg(test)]
+mod tests;
+
+pub use config::BootstrapConfig;
+pub use error::BootstrapError;
