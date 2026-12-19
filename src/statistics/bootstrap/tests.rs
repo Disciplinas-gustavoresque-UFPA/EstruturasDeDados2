@@ -123,9 +123,8 @@ fn fonte_fixa(numeros: &[u64], usados: &mut usize) -> impl FnMut() -> u64 {
 
 #[test]
 fn splitmix64_bate_com_o_algoritmo_publicado() {
-    // Valores calculados por uma implementação independente do algoritmo
-    // publicado (Steele, Lea e Flood, 2014). O primeiro número da semente 0,
-    // 0xe220a8397b1dcdaf, é o valor de referência mais citado do SplitMix64.
+    // Valores calculados por uma implementação independente (em outra
+    // linguagem) do algoritmo publicado (Steele, Lea e Flood, 2014).
     assert_eq!(
         primeiros(0, 5),
         [
