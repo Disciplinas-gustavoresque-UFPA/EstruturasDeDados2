@@ -180,6 +180,55 @@ A lista está vazia. O bootstrap precisa de pelo menos 2 valores.
 
 Note que a mediana (94) tem erro padrão bem maior que o da média (37,90 contra 23,51): com 7 valores, ela depende muito de qual valor cai no meio.
 
+### Relatório e gráfico prontos
+
+Em vez de imprimir campo por campo, `println!("{r}")` mostra um **relatório** com os números e o histograma das réplicas, e `histogram_svg` desenha o mesmo histograma numa **imagem SVG**, que abre no navegador:
+
+```rust
+use crate::statistics::bootstrap::{BootstrapConfig, bootstrap, histogram_svg};
+use crate::statistics::mean;
+
+let ratos = [94.0, 197.0, 16.0, 38.0, 99.0, 141.0, 23.0];
+let r = bootstrap(&ratos, mean, &BootstrapConfig::default()).unwrap();
+
+println!("{r}");
+
+let svg = histogram_svg(&r, "Bootstrap da média: 7 ratos tratados", "média das reamostras (dias)");
+std::fs::write("bootstrap_ratos.svg", svg).unwrap();
+```
+
+Saída:
+
+```text
+Bootstrap com 2.000 reamostras
+Estimativa ............. 86,8571
+Erro padrão ............ 23,5137
+Viés ................... −0,1440
+Intervalo de 95% ....... [43,4214; 135,5714]
+
+Réplicas por faixa
+   20 a  40 │█▊                                    31
+   40 a  60 │█████████████▍                       236
+   60 a  80 │██████████████████████████████       527
+   80 a 100 │████████████████████████████████████ 633
+  100 a 120 │███████████████████████▎             409
+  120 a 140 │███████▌                             131
+  140 a 160 │█▋                                    29
+  160 a 180 │▎                                      4
+```
+
+A imagem gravada:
+
+![Histograma das 2.000 réplicas da média dos ratos, com o intervalo de 95% e a estimativa](bootstrap_ratos.svg)
+
+Como ler:
+
+- **Cada linha do relatório é uma faixa** de valores das réplicas (aqui, de 20 em 20 dias), e o número no fim é quantas réplicas caíram nela. As 8 contagens somam 2.000.
+- **A barra é proporcional à contagem.** A faixa mais cheia ganha 36 blocos `█`; as outras, a mesma proporção, com frações de bloco (`▏▎▍▌▋▊▉` são oitavos). Uma faixa com pelo menos uma réplica sempre mostra algum traço.
+- **Os números** usam vírgula decimal, ponto nos milhares e o sinal de menos (−), como os gráficos da regressão. Valores muito grandes ou muito pequenos saem em notação científica (`1,0000e308`).
+- **No gráfico**, a faixa laranja, entre as linhas tracejadas, é o intervalo de 95%; a linha escura é a estimativa; a legenda traz os números.
+- **Todas as réplicas iguais** (dados sem variação) viram uma faixa só, e o gráfico mostra uma barra estreita no valor.
+
 | Função ou tipo | Arquivo | O que faz |
 |---|---|---|
 | `bootstrap(dados, estatística, &config)` | `algorithm.rs` | a receita completa; devolve `Ok(resultado)` ou `Err(erro)` |
@@ -187,6 +236,8 @@ Note que a mediana (94) tem erro padrão bem maior que o da média (37,90 contra
 | `BootstrapResult` | `result.rs` | `estimate`, `standard_error`, `bias`, `interval` e `replicates` (as B réplicas, na ordem do sorteio) |
 | `ConfidenceInterval` | `result.rs` | `lower`, `upper` e a `confidence` usada |
 | `BootstrapError` | `error.rs` | o motivo de não rodar, com mensagem em português: `println!("{erro}")` |
+| `println!("{r}")` | `report.rs` | o relatório em texto: os números e o histograma das réplicas |
+| `histogram_svg(&r, título, nome_do_eixo)` | `plot.rs` | o histograma numa imagem SVG, com o intervalo e a estimativa |
 
 A estatística pode ser qualquer função que recebe uma lista e devolve `Option<f64>`: as do módulo (`mean`, `median`, `std_dev`, `coefficient_of_variation`...) ou uma escrita por quem usa.
 
@@ -281,9 +332,11 @@ Para a média, o desvio padrão e a mediana, T(n) = O(n) (a mediana usa o `quick
 
 **Dobrar n ou dobrar B dobra o tempo** (razão ≈ 2), como prevê O(B·n). A mediana custa mais por valor que a média (copia a lista e a reparte várias vezes para achar o meio), mas também cresce em linha reta.
 
+**Relatório e gráfico.** Montar as faixas do histograma custa O(B): duas passadas pelas réplicas para achar a menor e a maior, e uma para contar quantas caem em cada faixa (cada réplica vai direto à sua faixa por uma conta). São no máximo 16 faixas, porque a largura fica perto de um décimo da distância entre a menor e a maior réplica; então o texto do relatório e o do SVG têm tamanho O(1), seja qual for B. O total do bootstrap continua O(B·(n + T(n))).
+
 ## Testes e validação
 
-- **38 testes automáticos** em `src/statistics/bootstrap/tests.rs`, com nomes em português, organizados assim:
+- **64 testes automáticos** em `src/statistics/bootstrap/tests.rs`, com nomes em português, organizados assim:
 
   | Seção | Testes | O que conferem |
   |---|---|---|
@@ -292,13 +345,17 @@ Para a média, o desvio padrão e a mediana, T(n) = O(n) (a mediana usa o `quick
   | Resultados | 13 | o exemplo da documentação, dados iguais, o menor caso (n = 2, B = 2), um caso grande (n = 10.000), a contagem de chamadas, reprodutibilidade, o intervalo, valores enormes e confianças quase extremas |
   | Situações especiais | 12 | cada erro da tabela acima e a ordem em que são relatados |
   | Referências | 4 | o bootstrap ideal e o exemplo resolvido deste guia |
+  | Faixas do histograma | 6 | as faixas somam todas as réplicas, têm largura "redonda" (1, 2 ou 5 × 10ᵏ) e cobrem da menor à maior réplica, também com dados iguais, negativos, enormes e minúsculos |
+  | Relatório em texto | 10 | o relatório dos ratos letra por letra, o exemplo resolvido, dados iguais, B = 2, vírgula decimal e sinal de menos, notação científica (também nas faixas de valores minúsculos), porcentagens, o traço mínimo de uma faixa com pouquíssimas réplicas, e resultados montados à mão sem réplicas ou com NaN |
+  | Histograma em SVG | 8 | uma barra por faixa com réplicas, alturas proporcionais às contagens, a estimativa dentro do intervalo, barras dentro da área do desenho, a ordem em que as marcas são pintadas, dados iguais sem NaN, títulos com `<`, `&` e aspas, e resultados montados à mão |
+  | O guia | 2 | a imagem e o relatório mostrados neste guia são exatamente o que o código produz |
 
 - **Comparação com o bootstrap ideal:**
   - **Ratos (média):** com B = 100.000, o erro padrão tem de ficar perto do ideal 23,36 da fórmula fechada, e o viés perto de 0.
   - **5 valores (média e mediana):** as 5⁵ = 3.125 reamostras são enumeradas uma a uma dentro do teste, o que dá o erro padrão, o viés e os quantis exatos. Com B = 100.000, o resultado sorteado tem de ficar perto deles.
   - **Quanto é "perto":** a folga é de 4 vezes a variação natural do sorteio, calculada em cada teste. Um bootstrap correto passa disso menos de 1 vez em 10.000, e a semente fixa deixa o resultado igual em toda execução.
   - **Resultado:** com a semente padrão, a diferença no erro padrão ficou entre 1,5 e 2,2 vezes essa variação, e a do viés, abaixo de 1,4 vez: tudo dentro da folga.
-- **Uma segunda implementação, independente**, escrita em outra linguagem e com o mesmo gerador, reproduz as reamostras do exemplo resolvido e os números da seção "Como usar no código".
+- **Uma segunda implementação, independente**, escrita em outra linguagem e com o mesmo gerador, reproduz as reamostras do exemplo resolvido, os números da seção "Como usar no código" e o relatório em texto dos ratos, letra por letra.
 
 Para rodar:
 

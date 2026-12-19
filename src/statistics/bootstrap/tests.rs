@@ -11,6 +11,7 @@
 // 6. Faixas do histograma das réplicas
 // 7. O relatório em texto
 // 8. O histograma em SVG
+// 9. O guia mostra o que o código produz
 
 use std::cell::{Cell, RefCell};
 
@@ -1045,6 +1046,53 @@ fn porcentagens() {
 }
 
 #[test]
+fn faixa_com_poucas_replicas_ainda_mostra_um_traco() {
+    // 1000 réplicas numa faixa e 1 noutra: pela proporção, a barra da faixa
+    // de 1 teria 0 oitavos de bloco. Ela ganha o menor traço (▏), para não
+    // parecer vazia.
+    let mut replicates = vec![1.0; 1000];
+    replicates.push(2.0);
+    let r = BootstrapResult {
+        estimate: 1.0,
+        standard_error: 0.0,
+        bias: 0.0,
+        interval: ConfidenceInterval {
+            lower: 1.0,
+            upper: 1.0,
+            confidence: 0.95,
+        },
+        replicates,
+    };
+    let texto = r.to_string();
+    let ultima = texto.lines().last().unwrap();
+    assert!(ultima.contains("│▏ ") && ultima.ends_with(" 1"), "{ultima}");
+}
+
+#[test]
+fn faixas_de_valores_minusculos_em_notacao_cientifica() {
+    // Réplicas perto de 10⁻⁶: os rótulos das faixas saem em notação
+    // científica ("1,0e−6 a 1,5e−6"), e não "0,0000010 a 0,0000015".
+    let r = rodar(&[1e-6, 2e-6, 5e-6], mean, &BootstrapConfig::default());
+    let texto = r.to_string();
+    let faixas: Vec<&str> = texto
+        .lines()
+        .skip_while(|linha| *linha != "Réplicas por faixa")
+        .skip(1)
+        .collect();
+    assert!(
+        faixas[0].starts_with("  1,0e−6 a 1,5e−6 │"),
+        "{}",
+        faixas[0]
+    );
+    for linha in faixas {
+        assert!(
+            linha.contains("e−6 │") && !linha.contains("0,000"),
+            "{linha}"
+        );
+    }
+}
+
+#[test]
 fn relatorio_de_resultado_montado_a_mao_nao_derruba() {
     // Os campos do resultado são públicos: alguém pode montar um à mão, sem
     // réplicas ou com NaN. Imprimir não pode derrubar o programa.
@@ -1170,6 +1218,9 @@ fn barras_ficam_dentro_da_area_do_desenho() {
         svg_da_media(&[2.0, 4.0, 9.0], &com_reamostras(5)),
         svg_da_media(&[-7.5, -1.0, 2.0], &BootstrapConfig::default()),
         svg_da_media(&[1.0, 5.0], &com_reamostras(2)),
+        // Dados iguais: a barra única tem largura própria (a faixa não tem).
+        svg_da_media(&[3.0; 5], &BootstrapConfig::default()),
+        svg_da_media(&[1e308; 3], &BootstrapConfig::default()),
     ] {
         for (x, y, largura, altura) in retangulos(&svg, "barra") {
             assert!(largura > 0.0 && altura > 0.0);
@@ -1236,4 +1287,38 @@ fn svg_sem_replicas_nao_derruba() {
     };
     let svg = histogram_svg(&estranho, "estranho", "x");
     assert!(svg.starts_with("<svg ") && svg.ends_with("</svg>\n"));
+}
+
+// ---------------------------------------------------------------------------
+// 9. O guia mostra o que o código produz
+// ---------------------------------------------------------------------------
+
+/// O exemplo dos ratos, como no guia.
+fn ratos_do_guia() -> BootstrapResult {
+    let ratos = [94.0, 197.0, 16.0, 38.0, 99.0, 141.0, 23.0];
+    rodar(&ratos, mean, &BootstrapConfig::default())
+}
+
+#[test]
+fn imagem_do_guia_esta_atualizada() {
+    // A imagem do guia é a saída de `histogram_svg`, byte por byte. Se o
+    // desenho mudar, este teste lembra de gerar a imagem de novo.
+    let svg = histogram_svg(
+        &ratos_do_guia(),
+        "Bootstrap da média: 7 ratos tratados",
+        "média das reamostras (dias)",
+    );
+    assert_eq!(
+        include_str!("../../../docs/estatistica/bootstrap_ratos.svg"),
+        svg
+    );
+}
+
+#[test]
+fn relatorio_do_guia_esta_atualizado() {
+    // O relatório em texto que aparece no guia é o que `println!("{r}")`
+    // imprime de verdade.
+    let guia = include_str!("../../../docs/estatistica/bootstrap.md");
+    let relatorio = ratos_do_guia().to_string();
+    assert!(guia.contains(&format!("```text\n{relatorio}\n```")));
 }
