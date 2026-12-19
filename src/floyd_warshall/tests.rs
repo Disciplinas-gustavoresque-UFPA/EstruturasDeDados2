@@ -1,6 +1,7 @@
 //! Testes do Floyd–Warshall.
 
 use super::algorithm::{filled_vec, table_len};
+use super::shortest_paths::Predecessor;
 use super::*;
 use crate::graph_core::{EdgeId, Graph, NodeId};
 
@@ -286,9 +287,33 @@ fn path_stops_on_inconsistent_predecessors() {
     let broken = ShortestPaths {
         node_count: 2,
         distances: vec![0.0, 1.0, 1.0, 0.0],
-        predecessors: vec![None, Some(id(1)), Some(id(0)), None],
+        predecessors: vec![
+            None,
+            Some(Predecessor::new(id(1))),
+            Some(Predecessor::new(id(0))),
+            None,
+        ],
     };
     assert_eq!(broken.path(id(0), id(1)), None);
+}
+
+#[test]
+fn tables_use_12_bytes_per_pair() {
+    // Cada par guarda a distância (f64, 8 bytes) e o vértice anterior
+    // (4 bytes: o número do vértice mais 1, com o 0 para "nenhum").
+    let paths = floyd_warshall(&directed(2, &[(0, 1, 1.0)])).unwrap();
+    let per_pair =
+        std::mem::size_of_val(&paths.distances[0]) + std::mem::size_of_val(&paths.predecessors[0]);
+    assert_eq!(per_pair, 12);
+}
+
+#[test]
+fn predecessor_keeps_the_vertex_number() {
+    // Do primeiro vértice ao maior número que cabe (u32::MAX − 1): guardar
+    // em 4 bytes e ler de volta dá o mesmo vértice.
+    for i in [0, 1, 65_535, u32::MAX as usize - 1] {
+        assert_eq!(Predecessor::new(id(i)).node(), id(i));
+    }
 }
 
 // ---------------------------------------------------------------------------

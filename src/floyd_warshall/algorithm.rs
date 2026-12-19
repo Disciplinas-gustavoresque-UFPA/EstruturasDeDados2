@@ -1,7 +1,7 @@
 //! O algoritmo de Floyd–Warshall.
 
 use super::error::FloydWarshallError;
-use super::shortest_paths::ShortestPaths;
+use super::shortest_paths::{Predecessor, ShortestPaths};
 use crate::graph_core::{Graph, NodeId};
 
 /// Maior soma permitida dos pesos em valor absoluto: `f64::MAX / 4`.
@@ -44,8 +44,8 @@ pub const MAX_TOTAL_ABS_WEIGHT: f64 = f64::MAX / 4.0;
 /// Uma ressalva sobre a memória: num computador de 64 bits, o sistema pode
 /// aceitar a reserva mesmo sem ter toda essa memória livre. Aí a falta só
 /// aparece ao preencher as tabelas, e o programa pode ser encerrado pelo
-/// próprio sistema. Em grafos grandes, vale estimar antes: 24 bytes por par
-/// de vértices (cerca de 2,4 GB com 10.000 vértices).
+/// próprio sistema. Em grafos grandes, vale estimar antes: 12 bytes por par
+/// de vértices (cerca de 1,2 GB com 10.000 vértices).
 ///
 /// # Complexidade
 ///
@@ -55,7 +55,7 @@ pub const MAX_TOTAL_ABS_WEIGHT: f64 = f64::MAX / 4.0;
 ///   cada rodada, conferir a diagonal custa Θ(n), Θ(n²) no total, e não muda
 ///   essas contas. Com ciclo negativo, o algoritmo para nessa rodada.
 /// - Memória: Θ(n²): uma tabela n × n de distâncias e outra de predecessores
-///   (24 bytes por par num computador de 64 bits).
+///   (12 bytes por par: 8 da distância e 4 do vértice anterior).
 pub fn floyd_warshall<N>(graph: &Graph<N, f64>) -> Result<ShortestPaths, FloydWarshallError> {
     // 1. Pesos: todos finitos e com soma segura (antes de reservar memória).
     let mut total_abs_weight = 0.0;
@@ -85,10 +85,10 @@ pub fn floyd_warshall<N>(graph: &Graph<N, f64>) -> Result<ShortestPaths, FloydWa
         let (u, v) = (edge.source().index(), edge.target().index());
         let weight = *edge.weight();
         distances[u * n + v] = weight;
-        predecessors[u * n + v] = Some(edge.source());
+        predecessors[u * n + v] = Some(Predecessor::new(edge.source()));
         if !graph.is_directed() {
             distances[v * n + u] = weight;
-            predecessors[v * n + u] = Some(edge.target());
+            predecessors[v * n + u] = Some(Predecessor::new(edge.target()));
         }
     }
 

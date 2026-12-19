@@ -1,6 +1,28 @@
 //! Resultado do Floyd–Warshall: a tabela de distâncias e a de predecessores.
 
 use crate::graph_core::NodeId;
+use std::num::NonZeroU32;
+
+/// Um vértice da tabela de predecessores, guardado em 4 bytes: o número do
+/// vértice mais 1. O 0 fica livre para "nenhum vértice anterior", e o
+/// `Option` aproveita esse 0 sem gastar espaço a mais: `Option<Predecessor>`
+/// ocupa 4 bytes, contra 16 de um `Option<NodeId>`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Predecessor(NonZeroU32);
+
+impl Predecessor {
+    /// Guarda `node`. Sempre cabe: as tabelas n × n só existem se n × n cabe
+    /// num `usize`, então n < 2³², e o número do vértice mais 1 cabe num `u32`.
+    pub(super) fn new(node: NodeId) -> Self {
+        let plus_one = u32::try_from(node.index() + 1).expect("com tabelas n × n, n < 2³²");
+        Self(NonZeroU32::new(plus_one).expect("o número do vértice mais 1 nunca é 0"))
+    }
+
+    /// O vértice guardado.
+    pub(super) fn node(self) -> NodeId {
+        NodeId::new(self.0.get() as usize - 1)
+    }
+}
 
 /// Menores distâncias entre todos os pares de vértices, com os caminhos.
 ///
@@ -15,8 +37,9 @@ pub struct ShortestPaths {
     /// distância de `i` até `j` (`f64::INFINITY` quando não há caminho).
     pub(super) distances: Vec<f64>,
     /// Matriz de predecessores do livro (Π): a casa `i * n + j` é o vértice
-    /// que vem logo antes de `j` no menor caminho de `i` até `j`.
-    pub(super) predecessors: Vec<Option<NodeId>>,
+    /// que vem logo antes de `j` no menor caminho de `i` até `j`, guardado em
+    /// 4 bytes ([`Predecessor`]).
+    pub(super) predecessors: Vec<Option<Predecessor>>,
 }
 
 impl ShortestPaths {
@@ -61,7 +84,7 @@ impl ShortestPaths {
             if path.len() >= self.node_count {
                 return None;
             }
-            current = self.predecessors[row + current.index()]?;
+            current = self.predecessors[row + current.index()]?.node();
             path.push(current);
         }
         path.reverse();

@@ -253,7 +253,7 @@ Com n vértices e m arestas:
 | Etapa | Tempo | Memória |
 |---|---|---|
 | conferir os pesos | O(m) | O(1) |
-| montar as tabelas | Θ(n² + m) | Θ(n²): distâncias e predecessores, 24 bytes por par |
+| montar as tabelas | Θ(n² + m) | Θ(n²): distâncias e predecessores, 12 bytes por par |
 | as n rodadas | Θ(n³) no pior caso; Θ(n²) no melhor | nada além das tabelas |
 | conferir a diagonal ao fim de cada rodada | Θ(n) por rodada, Θ(n²) no total | O(1) |
 | `distance`, `distances_from`, `node_count` | O(1) | O(1) |
@@ -263,18 +263,18 @@ Como m ≤ n², o total é **Θ(n³) no pior caso e Θ(n²) no melhor caso**, co
 
 - **Pior caso:** todos chegam a todos desde a primeira rodada, como num grafo completo. Cada rodada faz as n × n contas.
 - **Melhor caso:** um grafo sem arestas. Na rodada k, o código pula a linha de i quando i ainda não chega a k, porque passar por k não ajuda ninguém. Sem arestas, ninguém chega a ninguém, e cada rodada só examina a linha do próprio k.
-- **Com ciclo negativo:** o código para ao fim da rodada em que o ciclo aparece. Se ele aparece cedo, sobram poucas rodadas: num grafo de 2.000 vértices em que todos chegam a todos e o ciclo aparece na rodada 1, a resposta saiu em 14 ms, contra 4,2 s fazendo todas as rodadas.
+- **Com ciclo negativo:** o código para ao fim da rodada em que o ciclo aparece. Se ele aparece cedo, sobram poucas rodadas: num grafo de 2.000 vértices em que todos chegam a todos e o ciclo aparece na rodada 1, a resposta saiu em 9 ms, contra 4,2 s fazendo todas as rodadas.
 
 Tempos medidos, dobrando n (compilação `--release`, num computador pessoal com processador Apple M5; cada tempo é a mediana de várias repetições):
 
 | n | Melhor caso (sem arestas) | Pior caso (grafo completo) |
 |---|---|---|
-| 250 | 0,10 ms | 6,0 ms |
-| 500 | 0,34 ms (× 3,5) | 44 ms (× 7,4) |
-| 1.000 | 1,4 ms (× 4,2) | 0,34 s (× 7,8) |
-| 2.000 | 7,2 ms (× 5,0) | 2,7 s (× 7,9) |
+| 250 | 0,09 ms | 5,9 ms |
+| 500 | 0,29 ms (× 3,2) | 45 ms (× 7,5) |
+| 1.000 | 1,1 ms (× 3,9) | 0,34 s (× 7,7) |
+| 2.000 | 6,0 ms (× 5,2) | 2,7 s (× 7,9) |
 
-No pior caso, cada vez que n dobra, o tempo fica cerca de 8 vezes maior (2³), como prevê o Θ(n³). No melhor caso, a razão ficou entre 3,5 e 5,0, em torno das 4 vezes (2²) do Θ(n²).
+No pior caso, cada vez que n dobra, o tempo fica cerca de 8 vezes maior (2³), como prevê o Θ(n³). No melhor caso, a razão ficou entre 3,2 e 5,2, em torno das 4 vezes (2²) do Θ(n²).
 
 ## Testes e validação
 
@@ -297,7 +297,7 @@ cargo test floyd_warshall
 
 ## Limitações e próximos passos
 
-- **Memória Θ(n²):** num computador de 64 bits, as duas tabelas ocupam 24 bytes por par de vértices: com 10.000 vértices, cerca de 2,4 GB. Em grafos grandes com poucas arestas, rodar o Dijkstra a partir de cada vértice (ou o algoritmo de Johnson, quando há pesos negativos) é mais rápido; e, se só interessam algumas origens, basta rodá-lo a partir delas.
+- **Memória Θ(n²):** as duas tabelas ocupam 12 bytes por par de vértices (8 da distância e 4 do vértice anterior, guardado como o número do vértice mais 1, com o 0 para "nenhum"): com 10.000 vértices, cerca de 1,2 GB. Em grafos grandes com poucas arestas, rodar o Dijkstra a partir de cada vértice (ou o algoritmo de Johnson, quando há pesos negativos) é mais rápido; e, se só interessam algumas origens, basta rodá-lo a partir delas.
 - **Arredondamento:** com pesos decimais, as contas seguem o arredondamento do computador. Por isso, um ciclo de peso exatamente zero com pesos de tamanhos muito diferentes (como 1 e 10⁻¹⁶) pode ser acusado como negativo. Com pesos inteiros cuja soma em valor absoluto não passa de 2⁵³ (cerca de 9 × 10¹⁵), isso não acontece: as distâncias saem exatas.
 - **Ciclo negativo:** o código informa um vértice do ciclo, mas não devolve o ciclo em si.
 - **Só pesos `f64`:** o grafo precisa ter pesos `f64`; outro tipo de peso precisa ser convertido antes.
