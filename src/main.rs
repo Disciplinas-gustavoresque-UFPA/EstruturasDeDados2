@@ -2,6 +2,7 @@ pub mod avl_tree;
 pub mod bm;
 pub mod data_structures;
 pub mod encryption;
+pub mod graphs;
 pub mod pca;
 #[allow(dead_code)]
 pub mod radix_tree;
