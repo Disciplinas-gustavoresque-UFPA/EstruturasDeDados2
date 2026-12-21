@@ -1,5 +1,5 @@
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
-use estruturas_de_dados_2::searching::kd_tree::{KdTree, Point};
+use estruturas_de_dados2::searching::kd_tree::{KdTree, Point};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 use std::hint::black_box;
