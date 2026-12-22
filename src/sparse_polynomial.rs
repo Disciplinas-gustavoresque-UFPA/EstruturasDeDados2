@@ -248,3 +248,11 @@ fn division() {
     assert_eq!(r.coefficient(0), 5);
     assert_eq!(q.checked_mul(&d).unwrap().checked_add(&r), Some(p));
 }
+
+#[test]
+fn invalid_divisors() {
+    let constant = |v| Polynomial::from_terms([(0, v)]).unwrap();
+    assert!(constant(1).div_rem(&constant(0)).is_none());
+    assert!(constant(3).div_rem(&constant(2)).is_none());
+    assert!(constant(i64::MIN).div_rem(&constant(-1)).is_none());
+}
