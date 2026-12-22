@@ -1,0 +1,71 @@
+//! Rede temporal simples. Cada índice representa um instante inteiro.
+//! Um limite ausente indica que a diferença não é limitada superiormente.
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Error {
+    InvalidEvent,
+    Inconsistent,
+    Overflow,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Network {
+    bounds: Vec<Vec<Option<i128>>>,
+}
+impl Network {
+    /// Espaço e tempo de inicialização O(n²).
+    pub fn new(n: usize) -> Self {
+        let mut bounds = vec![vec![None; n]; n];
+        for (i, row) in bounds.iter_mut().enumerate() {
+            row[i] = Some(0)
+        }
+        Self { bounds }
+    }
+    /// Maior valor permitido para tempo[b] − tempo[a].
+    pub fn upper(&self, a: usize, b: usize) -> Result<Option<i128>, Error> {
+        self.bounds
+            .get(a)
+            .and_then(|r| r.get(b))
+            .copied()
+            .ok_or(Error::InvalidEvent)
+    }
+    /// Impõe tempo[b] − tempo[a] ≤ limit. Retorna se houve mudança.
+    /// Calcula o fechamento em O(n²) sem alterar a rede em caso de erro.
+    pub fn constrain(&mut self, a: usize, b: usize, limit: i128) -> Result<bool, Error> {
+        if self.upper(a, b)?.is_some_and(|old| old <= limit) {
+            return Ok(false);
+        }
+        if self.bounds[b][a].is_some_and(|back| limit.saturating_add(back) < 0) {
+            return Err(Error::Inconsistent);
+        }
+        // Sem ciclo negativo, um caminho mínimo só precisa usar a nova aresta uma vez.
+        let mut next = self.bounds.clone();
+        for (i, row) in next.iter_mut().enumerate() {
+            let Some(before) = self.bounds[i][a] else {
+                continue;
+            };
+            for (j, cell) in row.iter_mut().enumerate() {
+                let Some(after) = self.bounds[b][j] else {
+                    continue;
+                };
+                let value = before
+                    .checked_add(limit)
+                    .and_then(|s| s.checked_add(after))
+                    .ok_or(Error::Overflow)?;
+                if cell.is_none_or(|old| value < old) {
+                    *cell = Some(value)
+                }
+            }
+        }
+        self.bounds = next;
+        Ok(true)
+    }
+}
+#[test]
+fn propagation() {
+    let mut g = Network::new(3);
+    g.constrain(0, 1, 7).unwrap();
+    g.constrain(1, 2, -2).unwrap();
+    assert_eq!(g.upper(0, 2), Ok(Some(5)));
+    assert_eq!(g.upper(2, 0), Ok(None));
+}

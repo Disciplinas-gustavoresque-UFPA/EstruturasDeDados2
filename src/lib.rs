@@ -8,6 +8,7 @@ pub mod machine_learning;
 pub mod metaheuristics;
 pub mod searching;
 pub mod sorting;
+pub mod temporal_network;
 pub mod utils;
 
 #[wasm_bindgen]
