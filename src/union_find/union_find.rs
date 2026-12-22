@@ -19,12 +19,13 @@ impl UnionFind{
 
     }
 
-    pub fn find(&self, i: usize) -> usize{
-        if self.pai[i] == i{ 
-            i
-        } else {
-            self.find(self.pai[i]) //se não for raiz, vai chamar a função de forma recursiva até achar uma raiz
+    pub fn find(&mut self, i: usize) -> usize{
+        if self.pai[i] != i{ 
+            let raiz = self.find(self.pai[i]);
+            self.pai[i] = raiz; // path compression
         }
+
+        self.pai[i]
     }
 
     pub fn union(&mut self, x: usize, y: usize){
@@ -37,7 +38,7 @@ impl UnionFind{
         }
     }
 
-    pub fn is_same_set(&self, x: usize, y: usize) -> bool { 
+    pub fn is_same_set(&mut self, x: usize, y: usize) -> bool {
         self.find(x) == self.find(y)
     }
 
