@@ -237,3 +237,17 @@ fn total() {
     let t: Eertree = "ababa".chars().collect();
     assert_eq!(t.total_occurrences(), 9);
 }
+
+impl Eertree {
+    /// Comprimentos das bordas palindrômicas próprias e não vazias.
+    pub fn borders(&self) -> impl Iterator<Item = usize> + '_ {
+        self.suffixes()
+            .map(<[char]>::len)
+            .filter(|&n| n < self.text.len() && self.nodes[self.history[n - 1]].len as usize == n)
+    }
+}
+#[test]
+fn proper_borders() {
+    let t: Eertree = "aaaa".chars().collect();
+    assert_eq!(t.borders().collect::<Vec<_>>(), [3, 2, 1]);
+}
