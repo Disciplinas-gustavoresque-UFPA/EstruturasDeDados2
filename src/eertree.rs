@@ -15,6 +15,7 @@ pub struct Eertree {
     text: Vec<char>,
     nodes: Vec<Node>,
     last: usize,
+    history: Vec<usize>,
 }
 impl Default for Eertree {
     fn default() -> Self {
@@ -28,6 +29,7 @@ impl Default for Eertree {
                 Node::default(),
             ],
             last: 1,
+            history: Vec::new(),
         }
     }
 }
@@ -53,6 +55,7 @@ impl Eertree {
         let parent = self.extendable(self.last, pos);
         if let Some(&id) = self.nodes[parent].edges.get(&c) {
             self.last = id;
+            self.history.push(id);
             return false;
         }
         let len = self.nodes[parent].len + 2;
@@ -63,6 +66,7 @@ impl Eertree {
             self.nodes[suffix].edges[&c]
         };
         self.last = self.nodes.len();
+        self.history.push(self.last);
         self.nodes.push(Node {
             len,
             link,
@@ -185,4 +189,15 @@ fn membership() {
     assert!(t.contains(&['b', 'b']));
     assert!(!t.contains(&['b', 'a']));
     assert!(!t.contains(&[]));
+}
+
+impl Eertree {
+    pub fn suffix_lengths(&self) -> impl Iterator<Item = usize> + '_ {
+        self.history.iter().map(|&id| self.nodes[id].len as usize)
+    }
+}
+#[test]
+fn previous_suffixes() {
+    let t: Eertree = "abca".chars().collect();
+    assert_eq!(t.suffix_lengths().collect::<Vec<_>>(), [1, 1, 1, 1]);
 }
