@@ -235,3 +235,22 @@ fn star() {
     let g = Bipartite::new(3, 1, &[(0, 0), (1, 0), (2, 0)]).unwrap();
     assert_eq!(g.minimum_vertex_cover(), (vec![], vec![0]));
 }
+
+impl Bipartite {
+    pub fn maximum_independent_set(&self) -> (Vec<usize>, Vec<usize>) {
+        let (l, r) = self.minimum_vertex_cover();
+        let complement = |n: usize, selected: Vec<usize>| {
+            let mut keep = vec![true; n];
+            for i in selected {
+                keep[i] = false
+            }
+            (0..n).filter(|&i| keep[i]).collect()
+        };
+        (complement(self.edges.len(), l), complement(self.right, r))
+    }
+}
+#[test]
+fn independent() {
+    let g = Bipartite::new(2, 2, &[(1, 1)]).unwrap();
+    assert_eq!(g.maximum_independent_set(), (vec![0], vec![0, 1]));
+}
