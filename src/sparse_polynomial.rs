@@ -77,15 +77,24 @@ fn cancellation() {
 impl Polynomial {
     pub fn checked_sub(&self, other: &Self) -> Option<Self> {
         let mut diff = self.clone();
+        diff.subtract_scaled(other, 0, 1)?;
+        Some(diff)
+    }
+
+    // O destino é sempre temporário e descartado se algum termo transbordar.
+    fn subtract_scaled(&mut self, other: &Self, shift: u32, scale: i64) -> Option<()> {
         for (&e, &c) in &other.0 {
-            let value = self.coefficient(e).checked_sub(c)?;
+            let degree = e.checked_add(shift)?;
+            let value = self
+                .coefficient(degree)
+                .checked_sub(c.checked_mul(scale)?)?;
             if value == 0 {
-                diff.0.remove(&e);
+                self.0.remove(&degree);
             } else {
-                diff.0.insert(e, value);
+                self.0.insert(degree, value);
             }
         }
-        Some(diff)
+        Some(())
     }
 }
 #[test]
@@ -179,14 +188,14 @@ impl Polynomial {
     /// Expoente zero devolve um, inclusive para a base zero.
     pub fn power(&self, mut n: u32) -> Option<Self> {
         let mut out = Self::from_terms([(0, 1)])?;
-        let mut factor = self.clone();
+        let mut factor = std::borrow::Cow::Borrowed(self);
         while n > 0 {
             if n & 1 != 0 {
                 out = out.checked_mul(&factor)?
             }
             n >>= 1;
             if n > 0 {
-                factor = factor.checked_mul(&factor)?
+                factor = std::borrow::Cow::Owned(factor.checked_mul(&factor)?)
             }
         }
         Some(out)
@@ -235,7 +244,7 @@ impl Polynomial {
             }
             let v = c.checked_div(lead)?;
             q.0.insert(e - d, v);
-            r = r.checked_sub(&divisor.shift_scale(e - d, v)?)?;
+            r.subtract_scaled(divisor, e - d, v)?;
         }
         Some((q, r))
     }
