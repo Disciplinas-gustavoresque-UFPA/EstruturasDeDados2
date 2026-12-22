@@ -4,6 +4,7 @@ pub mod alignment;
 pub mod floyd_warshall;
 pub mod graph_algorithms;
 pub mod graph_core;
+pub mod hopcroft_karp;
 pub mod machine_learning;
 pub mod metaheuristics;
 pub mod searching;
