@@ -114,3 +114,20 @@ fn suffix() {
     assert_eq!(t.longest_suffix(), ['c', 'ç', 'c']);
     assert!(Eertree::default().longest_suffix().is_empty());
 }
+
+impl Eertree {
+    /// Visita somente os sufixos não vazios, em tempo proporcional à quantidade.
+    pub fn suffixes(&self) -> impl Iterator<Item = &[char]> {
+        std::iter::successors(Some(self.last), |&i| (i > 1).then(|| self.nodes[i].link))
+            .take_while(|&i| i > 1)
+            .map(|i| &self.text[self.text.len() - self.nodes[i].len as usize..])
+    }
+}
+#[test]
+fn chain() {
+    let t: Eertree = "ababa".chars().collect();
+    assert_eq!(
+        t.suffixes().map(<[char]>::len).collect::<Vec<_>>(),
+        [5, 3, 1]
+    );
+}
