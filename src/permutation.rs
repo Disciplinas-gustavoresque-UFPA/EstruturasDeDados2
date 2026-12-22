@@ -183,3 +183,14 @@ fn moves() {
     assert!(p.apply(&mut data));
     assert_eq!(data, ["y", "z", "x"]);
 }
+
+impl Permutation {
+    pub fn is_even(&self) -> bool {
+        (self.0.len() - self.cycles().len()).is_multiple_of(2)
+    }
+}
+#[test]
+fn parity() {
+    assert!(Permutation(vec![2, 0, 1]).is_even());
+    assert!(!Permutation(vec![1, 0]).is_even());
+}
