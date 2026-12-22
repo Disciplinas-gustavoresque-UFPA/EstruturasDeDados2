@@ -143,3 +143,51 @@ fn alternating_distance() {
     assert_eq!(g.greedy_distance(), Some(3));
     assert_eq!(Bipartite::new(0, 0, &[]).unwrap().greedy_distance(), None);
 }
+
+impl Bipartite {
+    /// Emparelhamento máximo em O((V+E) √V), com O(V) de memória auxiliar.
+    pub fn maximum(&self) -> Matching {
+        let mut m = self.greedy();
+        loop {
+            let (mut dist, limit) = self.layers(&m);
+            if limit == usize::MAX {
+                return m;
+            }
+            let mut next = vec![0; self.edges.len()];
+            for start in 0..self.edges.len() {
+                if m.left[start].is_some() {
+                    continue;
+                }
+                let mut stack = vec![start];
+                while let Some(&u) = stack.last() {
+                    let Some(&v) = self.edges[u].get(next[u]) else {
+                        dist[u] = usize::MAX;
+                        stack.pop();
+                        continue;
+                    };
+                    next[u] += 1;
+                    match m.right[v] {
+                        Some(w) if dist[u] + 1 < limit && dist[w] == dist[u] + 1 => stack.push(w),
+                        None if dist[u] + 1 == limit => {
+                            // O antigo parceiro de cada vértice passa ao anterior na pilha.
+                            let mut free = v;
+                            while let Some(w) = stack.pop() {
+                                dist[w] = usize::MAX;
+                                m.right[free] = Some(w);
+                                if let Some(old) = m.left[w].replace(free) {
+                                    free = old
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+    }
+}
+#[test]
+fn reroute() {
+    let g = Bipartite::new(2, 2, &[(0, 0), (0, 1), (1, 0)]).unwrap();
+    assert_eq!(g.maximum().pairs().collect::<Vec<_>>(), [(0, 1), (1, 0)]);
+}
