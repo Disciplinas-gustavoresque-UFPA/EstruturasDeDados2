@@ -50,3 +50,28 @@ fn decomposition() {
         [vec![0, 2, 3], vec![1]]
     );
 }
+
+impl Permutation {
+    /// Índices omitidos permanecem fixos. Ciclos vazios são ignorados.
+    pub fn from_cycles(n: usize, cycles: &[Vec<usize>]) -> Option<Self> {
+        let mut seen = vec![false; n];
+        let mut image: Vec<_> = (0..n).collect();
+        for cycle in cycles {
+            for (i, &v) in cycle.iter().enumerate() {
+                if std::mem::replace(seen.get_mut(v)?, true) {
+                    return None;
+                }
+                image[v] = cycle[(i + 1) % cycle.len()];
+            }
+        }
+        Some(Self(image))
+    }
+}
+#[test]
+fn cycle_input() {
+    assert_eq!(
+        Permutation::from_cycles(3, &[vec![2, 0]]).unwrap().image(),
+        [2, 1, 0]
+    );
+    assert!(Permutation::from_cycles(3, &[vec![0], vec![0, 1]]).is_none());
+}
