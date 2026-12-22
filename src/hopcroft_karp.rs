@@ -254,3 +254,27 @@ fn independent() {
     let g = Bipartite::new(2, 2, &[(1, 1)]).unwrap();
     assert_eq!(g.maximum_independent_set(), (vec![0], vec![0, 1]));
 }
+
+impl Bipartite {
+    /// Quando não há saturação, devolve S e sua vizinhança com |N(S)| menor que |S|.
+    pub fn hall_witness(&self) -> Option<(Vec<usize>, Vec<usize>)> {
+        let (cover, neighbors) = self.minimum_vertex_cover();
+        let mut selected = vec![true; self.edges.len()];
+        for u in cover {
+            selected[u] = false
+        }
+        let subset: Vec<_> = (0..selected.len()).filter(|&i| selected[i]).collect();
+        (subset.len() > neighbors.len()).then_some((subset, neighbors))
+    }
+}
+#[test]
+fn hall() {
+    let g = Bipartite::new(3, 3, &[(0, 0), (1, 0), (2, 2)]).unwrap();
+    assert_eq!(g.hall_witness(), Some((vec![0, 1], vec![0])));
+    assert!(
+        Bipartite::new(1, 2, &[(0, 1)])
+            .unwrap()
+            .hall_witness()
+            .is_none()
+    );
+}
