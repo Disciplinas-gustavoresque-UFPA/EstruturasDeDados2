@@ -61,10 +61,10 @@ pub fn tarjan_scc_adj(adj: &[Vec<usize>]) -> (Vec<Vec<usize>>, Vec<usize>) {
                     }
                 }
             } else {
-                if let Some(p) = parent {
-                    if lowlink[v] < lowlink[p] {
-                        lowlink[p] = lowlink[v];
-                    }
+                if let Some(p) = parent
+                    && lowlink[v] < lowlink[p]
+                {
+                    lowlink[p] = lowlink[v];
                 }
 
                 if lowlink[v] == indices[v].unwrap_or(0) {
@@ -161,8 +161,8 @@ mod tests {
     fn stress_cadeia_profunda_sem_stack_overflow() {
         let n = 100_000;
         let mut adj = vec![Vec::new(); n];
-        for i in 0..(n - 1) {
-            adj[i].push(i + 1);
+        for (i, neighbors) in adj.iter_mut().enumerate().take(n - 1) {
+            neighbors.push(i + 1);
         }
         let dag = condense_scc(&adj);
         assert_eq!(dag.components.len(), n);
