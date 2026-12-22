@@ -6,6 +6,7 @@
 
 pub mod aco;
 pub mod bfs;
+pub mod condensation;
 pub mod dijkstra;
 pub mod error;
 pub mod flow;
@@ -17,6 +18,9 @@ mod tests;
 
 pub use aco::{AcoConfig, AcoResult, aco_path, aco_path_with, aco_search, aco_search_with};
 pub use bfs::{BfsResult, bfs_all, bfs_path};
+pub use condensation::{
+    CondensationDag, CondensationError, condense_scc, tarjan_scc_adj, topological_order,
+};
 pub use dijkstra::{
     DijkstraResult, dijkstra_all, dijkstra_all_with, dijkstra_path, dijkstra_path_with,
 };
