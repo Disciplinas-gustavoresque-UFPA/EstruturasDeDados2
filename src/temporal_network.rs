@@ -199,3 +199,20 @@ fn latest() {
     g.constrain_all(&[(0, 1, 4), (1, 2, 7)]).unwrap();
     assert_eq!(g.latest(0), Ok(Some(vec![0, 4, 11])));
 }
+
+impl Network {
+    /// None se algum evento puder ser antecipado indefinidamente.
+    pub fn earliest(&self, origin: usize) -> Result<Option<Vec<i128>>, Error> {
+        self.upper(origin, origin)?;
+        (0..self.bounds.len())
+            .map(|j| self.lower(origin, j))
+            .collect()
+    }
+}
+#[test]
+fn earliest() {
+    let mut g = Network::new(3);
+    g.window(0, 1, 2, 5).unwrap();
+    g.window(1, 2, 1, 3).unwrap();
+    assert_eq!(g.earliest(0), Ok(Some(vec![0, 2, 3])));
+}
