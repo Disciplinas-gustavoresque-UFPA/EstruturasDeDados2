@@ -306,3 +306,29 @@ fn edge_cover() {
             .is_none()
     );
 }
+
+#[test]
+fn brute_force() {
+    fn optimum(rows: &[Vec<usize>], used: usize) -> usize {
+        let Some((row, rest)) = rows.split_first() else {
+            return 0;
+        };
+        let mut best = optimum(rest, used);
+        for &v in row {
+            if used & (1 << v) == 0 {
+                best = best.max(1 + optimum(rest, used | 1 << v));
+            }
+        }
+        best
+    }
+    for mask in 0..512 {
+        let edges: Vec<_> = (0..9)
+            .filter(|i| mask & (1 << i) != 0)
+            .map(|i| (i / 3, i % 3))
+            .collect();
+        let g = Bipartite::new(3, 3, &edges).unwrap();
+        let pairs: Vec<_> = g.maximum().pairs().collect();
+        assert!(g.is_matching(&pairs));
+        assert_eq!(pairs.len(), optimum(&g.edges, 0));
+    }
+}
