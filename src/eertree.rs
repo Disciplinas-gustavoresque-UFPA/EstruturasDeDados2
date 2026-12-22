@@ -266,3 +266,37 @@ fn complete() {
     let t: Eertree = "abcc".chars().collect();
     assert_eq!(t.completion().collect::<String>(), "ba");
 }
+
+impl Eertree {
+    /// O(n²) no pior caso e O(n) de memória auxiliar.
+    pub fn partition(&self) -> Vec<&[char]> {
+        let mut dp = vec![(0, 0)];
+        for (i, &last) in self.history.iter().enumerate() {
+            let mut id = last;
+            let mut best = (usize::MAX, 0);
+            while id > 1 {
+                let start = i + 1 - self.nodes[id].len as usize;
+                best = best.min((dp[start].0 + 1, start));
+                id = self.nodes[id].link;
+            }
+            dp.push(best);
+        }
+        let mut end = self.text.len();
+        let mut parts = Vec::new();
+        while end > 0 {
+            let start = dp[end].1;
+            parts.push(&self.text[start..end]);
+            end = start;
+        }
+        parts.reverse();
+        parts
+    }
+}
+#[test]
+fn factors() {
+    let t: Eertree = "aabcb".chars().collect();
+    assert_eq!(
+        t.partition().iter().map(|s| s.len()).collect::<Vec<_>>(),
+        [2, 3]
+    );
+}
