@@ -269,3 +269,22 @@ fn truncation() {
     assert_eq!(p.truncate(4).degree(), Some(0));
     assert_eq!(p.truncate(0).degree(), None);
 }
+
+impl Polynomial {
+    /// Calcula somente os termos de grau estritamente menor que limit.
+    pub fn mul_truncated(&self, other: &Self, limit: u32) -> Option<Self> {
+        let mut product = Self::default();
+        for (&e, &c) in self.0.range(..limit) {
+            for (&j, &v) in other.0.range(..limit - e) {
+                product.accumulate(e + j, c.checked_mul(v)?)?
+            }
+        }
+        Some(product)
+    }
+}
+#[test]
+fn skip_overflow() {
+    let p = Polynomial::from_terms([(3, i64::MAX), (0, 1)]).unwrap();
+    assert!(p.checked_mul(&p).is_none());
+    assert_eq!(p.mul_truncated(&p, 3), Some(p.truncate(3)));
+}
