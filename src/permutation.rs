@@ -162,3 +162,24 @@ impl Permutation {
 fn transpositions() {
     assert_eq!(Permutation(vec![2, 0, 1]).swaps(), [(0, 2), (0, 1)]);
 }
+
+impl Permutation {
+    /// Devolve false e preserva o vetor se os tamanhos divergirem.
+    pub fn apply<T>(&self, values: &mut [T]) -> bool {
+        if values.len() != self.0.len() {
+            return false;
+        }
+        for (i, j) in self.swaps() {
+            values.swap(i, j)
+        }
+        true
+    }
+}
+#[test]
+fn moves() {
+    let mut data = ["x", "y", "z"].map(String::from);
+    let p = Permutation(vec![2, 0, 1]);
+    assert!(!p.apply(&mut data[..2]));
+    assert!(p.apply(&mut data));
+    assert_eq!(data, ["y", "z", "x"]);
+}
