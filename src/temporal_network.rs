@@ -327,3 +327,14 @@ fn alternatives() {
     assert!(g.implies(&envelope) && h.implies(&envelope));
     assert!(envelope.accepts(&[0, 3]));
 }
+
+#[test]
+fn overflow() {
+    let mut g = Network::new(3);
+    g.constrain(0, 1, i128::MAX).unwrap();
+    let old = g.clone();
+    assert_eq!(g.constrain(1, 2, 1), Err(Error::Overflow));
+    assert_eq!(old, g);
+    assert_eq!(g.window(1, 2, i128::MIN, 0), Err(Error::Overflow));
+    assert_eq!(old, g);
+}
