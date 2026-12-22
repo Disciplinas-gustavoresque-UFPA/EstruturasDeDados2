@@ -2,12 +2,13 @@
 //!
 //! Fornece tipos comuns de resultado e erro (`SearchPath`, `SearchError`)
 //! e implementacoes dos algoritmos de BFS (Busca em Largura), Dijkstra e
-//! Ant Colony Optimization (ACO).
+//! Ant Colony Optimization (ACO), alem de arvore geradora minima (Prim e Kruskal).
 
 pub mod aco;
 pub mod bfs;
 pub mod dijkstra;
 pub mod error;
+pub mod mst;
 pub mod result;
 
 #[cfg(test)]
@@ -19,4 +20,5 @@ pub use dijkstra::{
     DijkstraResult, dijkstra_all, dijkstra_all_with, dijkstra_path, dijkstra_path_with,
 };
 pub use error::SearchError;
+pub use mst::{SpanningForest, kruskal, kruskal_with, prim, prim_with};
 pub use result::SearchPath;
