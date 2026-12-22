@@ -81,3 +81,18 @@ fn rollback() {
     assert_eq!(g.constrain(2, 0, 0), Err(Error::InvalidEvent));
     assert_eq!(g, old);
 }
+
+impl Network {
+    pub fn lower(&self, a: usize, b: usize) -> Result<Option<i128>, Error> {
+        self.upper(b, a)?
+            .map(|v| v.checked_neg().ok_or(Error::Overflow))
+            .transpose()
+    }
+}
+#[test]
+fn lower_bound() {
+    let mut g = Network::new(2);
+    g.constrain(1, 0, -5).unwrap();
+    assert_eq!(g.lower(0, 1), Ok(Some(5)));
+    assert_eq!(g.lower(1, 0), Ok(None));
+}
