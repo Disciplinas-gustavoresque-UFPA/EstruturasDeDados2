@@ -233,3 +233,25 @@ fn flexibility() {
     g.window(0, 1, -3, 4).unwrap();
     assert_eq!(g.slack(0, 1), Ok(Some(7)));
 }
+
+impl Network {
+    /// A matriz fechada preserva relações induzidas pelos eventos removidos.
+    /// Índices repetidos representam cópias sincronizadas do mesmo instante.
+    pub fn project(&self, events: &[usize]) -> Result<Self, Error> {
+        let mut out = Self::new(events.len());
+        for (i, &a) in events.iter().enumerate() {
+            for (j, &b) in events.iter().enumerate() {
+                out.bounds[i][j] = self.upper(a, b)?;
+            }
+        }
+        Ok(out)
+    }
+}
+#[test]
+fn elimination() {
+    let mut g = Network::new(3);
+    g.constrain_all(&[(0, 1, 4), (1, 2, 3)]).unwrap();
+    let h = g.project(&[2, 0, 2]).unwrap();
+    assert_eq!(h.upper(1, 0), Ok(Some(7)));
+    assert_eq!(h.slack(0, 2), Ok(Some(0)));
+}
