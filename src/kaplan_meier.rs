@@ -8,8 +8,13 @@ pub fn curve(observations: &[(u64, bool)]) -> Vec<(u64, f64)> {
     sorted.sort_unstable_by_key(|x| x.0);
     let mut risk = sorted.len();
     let mut survival = 1.;
-    let mut points = Vec::new();
-    for group in sorted.chunk_by(|a, b| a.0 == b.0) {
+    let groups = sorted.chunk_by(|a, b| a.0 == b.0);
+    let size = groups
+        .clone()
+        .filter(|group| group.iter().any(|x| x.1))
+        .count();
+    let mut points = Vec::with_capacity(size);
+    for group in groups {
         let events = group.iter().filter(|x| x.1).count();
         // Censuras simultâneas ainda participam do denominador.
         if events > 0 {
