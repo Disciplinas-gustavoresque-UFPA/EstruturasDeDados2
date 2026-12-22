@@ -10,3 +10,4 @@ pub use generic_fenwick_tree::GenericFenwickTree;
 pub use red_black_tree::RedBlackTree;
 pub use segment_tree::SegmentTree;
 pub use treap::Treap;
+pub mod b_tree;
