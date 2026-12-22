@@ -20,11 +20,17 @@ impl Bipartite {
         (self.edges.len(), self.right)
     }
 }
+#[cfg(test)]
+fn graph(left: usize, right: usize, edges: &[(usize, usize)]) -> Result<Bipartite, &'static str> {
+    Bipartite::new(left, right, edges).ok_or("Índices inválidos no grafo de teste")
+}
+
 #[test]
-fn domains() {
+fn domains() -> Result<(), &'static str> {
     assert!(Bipartite::new(1, 2, &[(1, 0)]).is_none());
     assert!(Bipartite::new(2, 1, &[(0, 1)]).is_none());
-    assert_eq!(Bipartite::new(2, 0, &[]).unwrap().sizes(), (2, 0));
+    assert_eq!(graph(2, 0, &[])?.sizes(), (2, 0));
+    Ok(())
 }
 
 impl Bipartite {
@@ -42,9 +48,10 @@ impl Bipartite {
     }
 }
 #[test]
-fn reverse() {
-    let g = Bipartite::new(1, 3, &[(0, 2)]).unwrap().transpose();
+fn reverse() -> Result<(), &'static str> {
+    let g = graph(1, 3, &[(0, 2)])?.transpose();
     assert_eq!(g.edges, [vec![], vec![], vec![0]]);
+    Ok(())
 }
 
 #[derive(Debug, Clone)]
@@ -77,9 +84,10 @@ impl Bipartite {
     }
 }
 #[test]
-fn greedy_trap() {
-    let g = Bipartite::new(2, 2, &[(0, 0), (0, 1), (1, 0)]).unwrap();
+fn greedy_trap() -> Result<(), &'static str> {
+    let g = graph(2, 2, &[(0, 0), (0, 1), (1, 0)])?;
     assert_eq!(g.greedy().pairs().count(), 1);
+    Ok(())
 }
 
 impl Bipartite {
@@ -95,11 +103,12 @@ impl Bipartite {
     }
 }
 #[test]
-fn conflicts() {
-    let g = Bipartite::new(2, 1, &[(0, 0), (1, 0)]).unwrap();
+fn conflicts() -> Result<(), &'static str> {
+    let g = graph(2, 1, &[(0, 0), (1, 0)])?;
     assert!(!g.is_matching(&[(0, 0), (1, 0)]));
     assert!(!g.is_matching(&[(0, usize::MAX)]));
     assert!(g.is_matching(&[(1, 0)]));
+    Ok(())
 }
 
 impl Bipartite {
@@ -138,10 +147,11 @@ impl Bipartite {
     }
 }
 #[test]
-fn alternating_distance() {
-    let g = Bipartite::new(2, 2, &[(0, 0), (0, 1), (1, 0)]).unwrap();
+fn alternating_distance() -> Result<(), &'static str> {
+    let g = graph(2, 2, &[(0, 0), (0, 1), (1, 0)])?;
     assert_eq!(g.greedy_distance(), Some(3));
-    assert_eq!(Bipartite::new(0, 0, &[]).unwrap().greedy_distance(), None);
+    assert_eq!(graph(0, 0, &[])?.greedy_distance(), None);
+    Ok(())
 }
 
 impl Bipartite {
@@ -187,9 +197,10 @@ impl Bipartite {
     }
 }
 #[test]
-fn reroute() {
-    let g = Bipartite::new(2, 2, &[(0, 0), (0, 1), (1, 0)]).unwrap();
+fn reroute() -> Result<(), &'static str> {
+    let g = graph(2, 2, &[(0, 0), (0, 1), (1, 0)])?;
     assert_eq!(g.maximum().pairs().collect::<Vec<_>>(), [(0, 1), (1, 0)]);
+    Ok(())
 }
 
 impl Matching {
@@ -204,14 +215,12 @@ impl Matching {
     }
 }
 #[test]
-fn isolated() {
+fn isolated() -> Result<(), &'static str> {
     assert_eq!(
-        Bipartite::new(2, 3, &[(1, 2)])
-            .unwrap()
-            .maximum()
-            .unmatched(),
+        graph(2, 3, &[(1, 2)])?.maximum().unmatched(),
         (vec![0], vec![0, 1])
     );
+    Ok(())
 }
 
 impl Bipartite {
@@ -231,9 +240,10 @@ impl Bipartite {
     }
 }
 #[test]
-fn star() {
-    let g = Bipartite::new(3, 1, &[(0, 0), (1, 0), (2, 0)]).unwrap();
+fn star() -> Result<(), &'static str> {
+    let g = graph(3, 1, &[(0, 0), (1, 0), (2, 0)])?;
     assert_eq!(g.minimum_vertex_cover(), (vec![], vec![0]));
+    Ok(())
 }
 
 impl Bipartite {
@@ -250,9 +260,10 @@ impl Bipartite {
     }
 }
 #[test]
-fn independent() {
-    let g = Bipartite::new(2, 2, &[(1, 1)]).unwrap();
+fn independent() -> Result<(), &'static str> {
+    let g = graph(2, 2, &[(1, 1)])?;
     assert_eq!(g.maximum_independent_set(), (vec![0], vec![0, 1]));
+    Ok(())
 }
 
 impl Bipartite {
@@ -268,15 +279,11 @@ impl Bipartite {
     }
 }
 #[test]
-fn hall() {
-    let g = Bipartite::new(3, 3, &[(0, 0), (1, 0), (2, 2)]).unwrap();
+fn hall() -> Result<(), &'static str> {
+    let g = graph(3, 3, &[(0, 0), (1, 0), (2, 2)])?;
     assert_eq!(g.hall_witness(), Some((vec![0, 1], vec![0])));
-    assert!(
-        Bipartite::new(1, 2, &[(0, 1)])
-            .unwrap()
-            .hall_witness()
-            .is_none()
-    );
+    assert!(graph(1, 2, &[(0, 1)])?.hall_witness().is_none());
+    Ok(())
 }
 
 impl Bipartite {
@@ -296,19 +303,20 @@ impl Bipartite {
     }
 }
 #[test]
-fn edge_cover() {
-    let g = Bipartite::new(2, 1, &[(0, 0), (1, 0)]).unwrap();
-    assert_eq!(g.minimum_edge_cover().unwrap().len(), 2);
-    assert!(
-        Bipartite::new(0, 1, &[])
-            .unwrap()
-            .minimum_edge_cover()
-            .is_none()
+fn edge_cover() -> Result<(), &'static str> {
+    let g = graph(2, 1, &[(0, 0), (1, 0)])?;
+    assert_eq!(
+        g.minimum_edge_cover()
+            .ok_or("O grafo sem vértices isolados deve admitir cobertura")?
+            .len(),
+        2
     );
+    assert!(graph(0, 1, &[])?.minimum_edge_cover().is_none());
+    Ok(())
 }
 
 #[test]
-fn brute_force() {
+fn brute_force() -> Result<(), &'static str> {
     fn optimum(rows: &[Vec<usize>], used: usize) -> usize {
         let Some((row, rest)) = rows.split_first() else {
             return 0;
@@ -326,44 +334,49 @@ fn brute_force() {
             .filter(|i| mask & (1 << i) != 0)
             .map(|i| (i / 3, i % 3))
             .collect();
-        let g = Bipartite::new(3, 3, &edges).unwrap();
+        let g = graph(3, 3, &edges)?;
         let pairs: Vec<_> = g.maximum().pairs().collect();
         assert!(g.is_matching(&pairs));
         assert_eq!(pairs.len(), optimum(&g.edges, 0));
     }
+    Ok(())
 }
 
 #[test]
-fn certificates() {
+fn certificates() -> Result<(), &'static str> {
     for mask in 0..256 {
         let edges: Vec<_> = (0..8)
             .filter(|i| mask & (1 << i) != 0)
             .map(|i| (i / 2, i % 2))
             .collect();
-        let g = Bipartite::new(4, 2, &edges).unwrap();
+        let g = graph(4, 2, &edges)?;
         let (l, r) = g.minimum_vertex_cover();
         assert_eq!(l.len() + r.len(), g.maximum().pairs().count());
         assert!(edges.iter().all(|(u, v)| l.contains(u) || r.contains(v)));
-        let (s, n) = g.hall_witness().unwrap();
+        let (s, n) = g
+            .hall_witness()
+            .ok_or("Quatro vértices à esquerda e dois à direita exigem uma testemunha")?;
         assert!(s.len() > n.len());
         for v in 0..2 {
             assert_eq!(n.contains(&v), s.iter().any(|&u| g.edges[u].contains(&v)));
         }
     }
+    Ok(())
 }
 
 #[test]
-fn long_chain() {
+fn long_chain() -> Result<(), &'static str> {
     let n = 10000;
     let mut edges: Vec<_> = (0..n - 1).flat_map(|i| [(i, i), (i, i + 1)]).collect();
     edges.push((n - 1, 0));
-    let g = Bipartite::new(n, n, &edges).unwrap();
+    let g = graph(n, n, &edges)?;
     assert_eq!(g.greedy_distance(), Some(2 * n - 1));
     assert_eq!(g.maximum().pairs().count(), n);
+    Ok(())
 }
 
 #[test]
-fn phases() {
+fn phases() -> Result<(), &'static str> {
     let edges = [
         (0, 0),
         (0, 0),
@@ -375,8 +388,9 @@ fn phases() {
         (3, 4),
         (4, 2),
     ];
-    let g = Bipartite::new(5, 5, &edges).unwrap();
+    let g = graph(5, 5, &edges)?;
     assert_eq!(g.greedy_distance(), Some(3));
     assert_eq!(g.maximum().pairs().count(), 5);
     assert_eq!(g.transpose().maximum().pairs().count(), 5);
+    Ok(())
 }
