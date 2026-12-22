@@ -191,3 +191,25 @@ fn reroute() {
     let g = Bipartite::new(2, 2, &[(0, 0), (0, 1), (1, 0)]).unwrap();
     assert_eq!(g.maximum().pairs().collect::<Vec<_>>(), [(0, 1), (1, 0)]);
 }
+
+impl Matching {
+    pub fn unmatched(&self) -> (Vec<usize>, Vec<usize>) {
+        let free = |side: &[Option<usize>]| {
+            side.iter()
+                .enumerate()
+                .filter_map(|(i, v)| v.is_none().then_some(i))
+                .collect()
+        };
+        (free(&self.left), free(&self.right))
+    }
+}
+#[test]
+fn isolated() {
+    assert_eq!(
+        Bipartite::new(2, 3, &[(1, 2)])
+            .unwrap()
+            .maximum()
+            .unmatched(),
+        (vec![0], vec![0, 1])
+    );
+}
