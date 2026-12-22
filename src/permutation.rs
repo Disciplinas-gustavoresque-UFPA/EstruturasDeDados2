@@ -274,3 +274,21 @@ fn rank_bounds() {
     assert!(Permutation::unrank(3, 6).is_none());
     assert_eq!(Permutation::unrank(0, 0).unwrap().image().len(), 0);
 }
+
+#[test]
+fn exhaustive() {
+    for rank in 0..5040 {
+        let p = Permutation::unrank(7, rank).unwrap();
+        assert_eq!(p.rank(), Some(rank));
+        assert_eq!(Permutation::from_cycles(7, &p.cycles()), Some(p.clone()));
+        assert_eq!(
+            p.power(p.order().unwrap() as i128),
+            p.then(&p.inverse()).unwrap()
+        );
+        assert_eq!(p.power(2), p.then(&p).unwrap());
+        assert_eq!(
+            p.is_even(),
+            p.lehmer().iter().sum::<usize>().is_multiple_of(2)
+        );
+    }
+}
