@@ -1,4 +1,5 @@
 pub mod bitset;
+pub mod bloom_filter;
 pub mod chained_hash_table;
 pub mod double_hash_table;
 pub mod leftist_heap;
