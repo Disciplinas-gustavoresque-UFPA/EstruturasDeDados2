@@ -3,7 +3,7 @@
 /// Minimiza a soma dos quadrados dos resíduos sob ordem não decrescente.
 /// Cada bloco entra e sai da pilha no máximo uma vez. Tempo e espaço O(n).
 pub fn fit(values: &[i32]) -> Vec<f64> {
-    let mut blocks: Vec<(i128, usize)> = Vec::new();
+    let mut blocks: Vec<(i128, usize)> = Vec::with_capacity(values.len());
     for &value in values {
         let (mut sum, mut count) = (i128::from(value), 1usize);
         // Uma inversão entre médias obriga os dois blocos a compartilhar o ajuste.
@@ -17,10 +17,11 @@ pub fn fit(values: &[i32]) -> Vec<f64> {
         }
         blocks.push((sum, count));
     }
-    blocks
-        .into_iter()
-        .flat_map(|(s, n)| std::iter::repeat_n(s as f64 / n as f64, n))
-        .collect()
+    let mut fitted = Vec::with_capacity(values.len());
+    for (sum, count) in blocks {
+        fitted.extend(std::iter::repeat_n(sum as f64 / count as f64, count));
+    }
+    fitted
 }
 
 #[cfg(test)]
