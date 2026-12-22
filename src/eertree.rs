@@ -147,3 +147,18 @@ fn first_positions() {
     let t: Eertree = "🦀x🦀".chars().collect();
     assert_eq!(t.spans().collect::<Vec<_>>(), [0..1, 1..2, 0..3]);
 }
+
+impl Eertree {
+    pub fn longest(&self) -> &[char] {
+        let best = self
+            .spans()
+            .min_by_key(|r| std::cmp::Reverse(r.len()))
+            .unwrap_or(0..0);
+        &self.text[best]
+    }
+}
+#[test]
+fn tied_max() {
+    let t: Eertree = "abacdcd".chars().collect();
+    assert_eq!(t.longest(), ['a', 'b', 'a']);
+}
