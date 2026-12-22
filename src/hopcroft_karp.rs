@@ -213,3 +213,25 @@ fn isolated() {
         (vec![0], vec![0, 1])
     );
 }
+
+impl Bipartite {
+    /// Devolve os índices escolhidos de cada lado.
+    pub fn minimum_vertex_cover(&self) -> (Vec<usize>, Vec<usize>) {
+        let m = self.maximum();
+        let (dist, _) = self.layers(&m);
+        // Na ausência de caminhos aumentantes, as camadas percorrem toda a
+        // região alternante Z. A cobertura é (L menos Z) união (R interseção Z).
+        let l = (0..self.edges.len())
+            .filter(|&u| dist[u] == usize::MAX)
+            .collect();
+        let r = (0..self.right)
+            .filter(|&v| m.right[v].is_some_and(|u| dist[u] != usize::MAX))
+            .collect();
+        (l, r)
+    }
+}
+#[test]
+fn star() {
+    let g = Bipartite::new(3, 1, &[(0, 0), (1, 0), (2, 0)]).unwrap();
+    assert_eq!(g.minimum_vertex_cover(), (vec![], vec![0]));
+}
