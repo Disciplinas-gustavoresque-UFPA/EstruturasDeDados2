@@ -15,11 +15,12 @@ impl Node {
         }
 
         let mid = lo + (hi - lo) / 2;
+        let left_len = seq.iter().filter(|&&sym| sym <= mid).count();
         let mut prefix_left = Vec::with_capacity(seq.len() + 1);
         prefix_left.push(0);
 
-        let mut left_seq = Vec::new();
-        let mut right_seq = Vec::new();
+        let mut left_seq = Vec::with_capacity(left_len);
+        let mut right_seq = Vec::with_capacity(seq.len() - left_len);
         let mut count = 0;
 
         for &sym in seq {
@@ -65,11 +66,7 @@ impl<T: Ord + Clone> WaveletTree<T> {
 
         let compressed: Vec<usize> = slice
             .iter()
-            .map(|val| {
-                alphabet
-                    .binary_search(val)
-                    .expect("todo elemento do slice pertence ao alfabeto")
-            })
+            .filter_map(|val| alphabet.binary_search(val).ok())
             .collect();
 
         let sigma = alphabet.len();
@@ -82,10 +79,12 @@ impl<T: Ord + Clone> WaveletTree<T> {
         }
     }
 
+    /// Retorna a quantidade de elementos armazenados na sequência.
     pub fn len(&self) -> usize {
         self.len
     }
 
+    /// Retorna `true` se a árvore estiver vazia.
     pub fn is_empty(&self) -> bool {
         self.len == 0
     }
@@ -109,7 +108,9 @@ impl<T: Ord + Clone> WaveletTree<T> {
         let mut hi = self.alphabet.len() - 1;
 
         while lo < hi {
-            let node = curr.expect("nó interno deve existir enquanto lo < hi");
+            let Some(node) = curr else {
+                break;
+            };
             let mid = lo + (hi - lo) / 2;
             let left_before = node.prefix_left[idx];
 
@@ -156,7 +157,9 @@ impl<T: Ord + Clone> WaveletTree<T> {
         let mut hi = self.alphabet.len() - 1;
 
         while lo < hi && count > 0 {
-            let node = curr.expect("nó interno deve existir enquanto lo < hi");
+            let Some(node) = curr else {
+                break;
+            };
             let mid = lo + (hi - lo) / 2;
 
             if sym <= mid {
@@ -172,7 +175,8 @@ impl<T: Ord + Clone> WaveletTree<T> {
 
         count
     }
-    /// Retorna o `k`-ésimo menor elemento no intervalo inclusivo `[left, right]`.
+
+    /// Retorna o `k`-ésimo menor elemento (*1-based*) no intervalo inclusivo `[left, right]`.
     ///
     /// # Panics
     /// Entra em *panic* se `left > right`, `right >= self.len()`, `k == 0` ou `k > right - left + 1`.
@@ -196,7 +200,9 @@ impl<T: Ord + Clone> WaveletTree<T> {
         let mut hi = self.alphabet.len() - 1;
 
         while lo < hi {
-            let node = curr.expect("nó interno deve existir enquanto lo < hi");
+            let Some(node) = curr else {
+                break;
+            };
             let mid = lo + (hi - lo) / 2;
             let left_before = node.prefix_left[left];
             let left_until = node.prefix_left[right + 1];
@@ -267,7 +273,9 @@ impl<T: Ord + Clone> WaveletTree<T> {
             return r_excl - l;
         }
 
-        let n = node.expect("nó interno deve existir enquanto lo < hi");
+        let Some(n) = node else {
+            return 0;
+        };
         let mid = lo + (hi - lo) / 2;
         let left_l = n.prefix_left[l];
         let left_r = n.prefix_left[r_excl];
