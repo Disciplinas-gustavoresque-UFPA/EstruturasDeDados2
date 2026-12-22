@@ -332,3 +332,22 @@ fn brute_force() {
         assert_eq!(pairs.len(), optimum(&g.edges, 0));
     }
 }
+
+#[test]
+fn certificates() {
+    for mask in 0..256 {
+        let edges: Vec<_> = (0..8)
+            .filter(|i| mask & (1 << i) != 0)
+            .map(|i| (i / 2, i % 2))
+            .collect();
+        let g = Bipartite::new(4, 2, &edges).unwrap();
+        let (l, r) = g.minimum_vertex_cover();
+        assert_eq!(l.len() + r.len(), g.maximum().pairs().count());
+        assert!(edges.iter().all(|(u, v)| l.contains(u) || r.contains(v)));
+        let (s, n) = g.hall_witness().unwrap();
+        assert!(s.len() > n.len());
+        for v in 0..2 {
+            assert_eq!(n.contains(&v), s.iter().any(|&u| g.edges[u].contains(&v)));
+        }
+    }
+}
