@@ -114,3 +114,21 @@ fn degree_limit() {
     assert!(p.shift_scale(1, 1).is_none());
     assert_eq!(p.shift_scale(1, 0), Some(Polynomial::default()));
 }
+
+impl Polynomial {
+    pub fn checked_mul(&self, other: &Self) -> Option<Self> {
+        let mut product = Self::default();
+        for (&e, &c) in &self.0 {
+            for (&j, &v) in &other.0 {
+                product.accumulate(e.checked_add(j)?, c.checked_mul(v)?)?
+            }
+        }
+        Some(product)
+    }
+}
+#[test]
+fn difference_of_squares() {
+    let p = Polynomial::from_terms([(1, 1), (0, -1)]).unwrap();
+    let q = Polynomial::from_terms([(1, 1), (0, 1)]).unwrap();
+    assert_eq!(p.checked_mul(&q), Polynomial::from_terms([(2, 1), (0, -1)]));
+}
