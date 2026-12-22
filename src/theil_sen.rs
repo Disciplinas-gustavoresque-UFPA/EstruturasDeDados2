@@ -36,3 +36,25 @@ fn full_range() {
         Some(-1.)
     );
 }
+
+/// Retorna (a, b) da reta y = ax + b, com b igual à mediana de y − ax.
+/// A condição de existência é a mesma de [slope].
+pub fn fit(points: &[(i32, i32)]) -> Option<(f64, f64)> {
+    let a = slope(points)?;
+    let b = median(
+        points
+            .iter()
+            .map(|&(x, y)| f64::from(y) - a * f64::from(x))
+            .collect(),
+    )?;
+    Some((a, b))
+}
+
+#[test]
+fn resists_one_outlier() {
+    let mut points = [(0, 3), (1, 5), (2, 7), (3, 9), (4, -200)];
+    assert_eq!(fit(&points), Some((2., 3.)));
+    points.reverse();
+    assert_eq!(fit(&points), Some((2., 3.)));
+    assert_eq!(fit(&points[..1]), None);
+}
