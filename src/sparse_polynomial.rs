@@ -73,3 +73,24 @@ fn cancellation() {
     let b = Polynomial::from_terms([(3, -2), (2, 8)]).unwrap();
     assert_eq!(a.checked_add(&b).unwrap().degree(), Some(2));
 }
+
+impl Polynomial {
+    pub fn checked_sub(&self, other: &Self) -> Option<Self> {
+        let mut diff = self.clone();
+        for (&e, &c) in &other.0 {
+            let value = self.coefficient(e).checked_sub(c)?;
+            if value == 0 {
+                diff.0.remove(&e);
+            } else {
+                diff.0.insert(e, value);
+            }
+        }
+        Some(diff)
+    }
+}
+#[test]
+fn minimum() {
+    let p = Polynomial::from_terms([(1, i64::MIN)]).unwrap();
+    assert_eq!(p.checked_sub(&p), Some(Polynomial::default()));
+    assert!(Polynomial::default().checked_sub(&p).is_none());
+}
