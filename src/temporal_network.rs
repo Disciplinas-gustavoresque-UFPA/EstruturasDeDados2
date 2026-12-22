@@ -118,3 +118,23 @@ fn bounded() {
     assert_eq!(g.window(0, 1, 10, 12), Err(Error::Inconsistent));
     assert_eq!(g, old);
 }
+
+impl Network {
+    pub fn constrain_all(&mut self, limits: &[(usize, usize, i128)]) -> Result<(), Error> {
+        let mut trial = self.clone();
+        for &(a, b, v) in limits {
+            trial.constrain(a, b, v)?;
+        }
+        *self = trial;
+        Ok(())
+    }
+}
+#[test]
+fn batch() {
+    let mut g = Network::new(3);
+    assert_eq!(
+        g.constrain_all(&[(0, 1, 1), (1, 2, 2), (2, 0, -4)]),
+        Err(Error::Inconsistent)
+    );
+    assert_eq!(g, Network::new(3));
+}
