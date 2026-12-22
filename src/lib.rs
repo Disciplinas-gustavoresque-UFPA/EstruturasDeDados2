@@ -8,6 +8,7 @@ pub mod machine_learning;
 pub mod metaheuristics;
 pub mod searching;
 pub mod sorting;
+pub mod theil_sen;
 pub mod utils;
 
 #[wasm_bindgen]
