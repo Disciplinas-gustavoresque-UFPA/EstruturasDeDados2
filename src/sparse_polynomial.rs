@@ -256,3 +256,16 @@ fn invalid_divisors() {
     assert!(constant(3).div_rem(&constant(2)).is_none());
     assert!(constant(i64::MIN).div_rem(&constant(-1)).is_none());
 }
+
+impl Polynomial {
+    /// Resto módulo x elevado a limit.
+    pub fn truncate(&self, limit: u32) -> Self {
+        Self(self.0.range(..limit).map(|(&k, &v)| (k, v)).collect())
+    }
+}
+#[test]
+fn truncation() {
+    let p = Polynomial::from_terms([(0, -1), (4, 3), (u32::MAX, 1)]).unwrap();
+    assert_eq!(p.truncate(4).degree(), Some(0));
+    assert_eq!(p.truncate(0).degree(), None);
+}
