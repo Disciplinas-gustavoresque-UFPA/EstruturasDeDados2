@@ -276,3 +276,24 @@ fn release() {
     assert_eq!(g.upper(0, 2), Ok(Some(5)));
     assert_eq!(g.upper(0, 1), Ok(None));
 }
+
+impl Network {
+    /// Todas as agendas desta rede também são aceitas pela outra?
+    pub fn implies(&self, other: &Self) -> bool {
+        self.bounds.len() == other.bounds.len()
+            && self
+                .bounds
+                .iter()
+                .flatten()
+                .zip(other.bounds.iter().flatten())
+                .all(|(a, b)| b.is_none_or(|limit| a.is_some_and(|v| v <= limit)))
+    }
+}
+#[test]
+fn refinement() {
+    let mut g = Network::new(2);
+    let h = g.clone();
+    g.window(0, 1, 2, 4).unwrap();
+    assert!(g.implies(&h));
+    assert!(!h.implies(&g));
+}
