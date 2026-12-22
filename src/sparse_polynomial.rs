@@ -36,3 +36,24 @@ fn canonical() {
     assert_eq!(p.degree(), None);
     assert!(Polynomial::from_terms([(0, i64::MAX), (0, 1)]).is_none());
 }
+
+impl Polynomial {
+    pub fn evaluate(&self, x: i64) -> Option<i64> {
+        let mut prev = self.degree().unwrap_or(0);
+        let mut value = 0i64;
+        for (&e, &c) in self.0.iter().rev() {
+            value = value
+                .checked_mul(x.checked_pow(prev - e)?)?
+                .checked_add(c)?;
+            prev = e;
+        }
+        value.checked_mul(x.checked_pow(prev)?)
+    }
+}
+#[test]
+fn gaps() {
+    let p = Polynomial::from_terms([(u32::MAX, 2), (1, 3)]).unwrap();
+    assert_eq!(p.evaluate(-1), Some(-5));
+    assert_eq!(p.evaluate(2), None);
+    assert_eq!(p.evaluate(0), Some(0));
+}
