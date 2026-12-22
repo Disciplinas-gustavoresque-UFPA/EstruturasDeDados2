@@ -1,4 +1,5 @@
 pub mod bitset;
+pub mod chained_hash_table;
 pub mod leftist_heap;
 pub mod max_heap;
 pub mod min_heap;
