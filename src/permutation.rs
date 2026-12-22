@@ -17,10 +17,16 @@ impl Permutation {
     }
 }
 #[test]
-fn bijection() {
+fn bijection() -> Result<(), &'static str> {
     assert!(Permutation::new(vec![1, 1]).is_none());
     assert!(Permutation::new(vec![usize::MAX]).is_none());
-    assert_eq!(Permutation::new(vec![1, 0]).unwrap().image(), [1, 0]);
+    assert_eq!(
+        Permutation::new(vec![1, 0])
+            .ok_or("A entrada válida deveria representar uma permutação")?
+            .image(),
+        [1, 0]
+    );
+    Ok(())
 }
 
 impl Permutation {
@@ -44,11 +50,14 @@ impl Permutation {
     }
 }
 #[test]
-fn decomposition() {
+fn decomposition() -> Result<(), &'static str> {
     assert_eq!(
-        Permutation::new(vec![2, 1, 3, 0]).unwrap().cycles(),
+        Permutation::new(vec![2, 1, 3, 0])
+            .ok_or("A entrada válida deveria representar uma permutação")?
+            .cycles(),
         [vec![0, 2, 3], vec![1]]
     );
+    Ok(())
 }
 
 impl Permutation {
@@ -68,12 +77,15 @@ impl Permutation {
     }
 }
 #[test]
-fn cycle_input() {
+fn cycle_input() -> Result<(), &'static str> {
     assert_eq!(
-        Permutation::from_cycles(3, &[vec![2, 0]]).unwrap().image(),
+        Permutation::from_cycles(3, &[vec![2, 0]])
+            .ok_or("A entrada válida deveria representar uma permutação")?
+            .image(),
         [2, 1, 0]
     );
     assert!(Permutation::from_cycles(3, &[vec![0], vec![0, 1]]).is_none());
+    Ok(())
 }
 
 impl Permutation {
@@ -86,9 +98,11 @@ impl Permutation {
     }
 }
 #[test]
-fn reversal() {
-    let p = Permutation::new(vec![2, 0, 1]).unwrap();
+fn reversal() -> Result<(), &'static str> {
+    let p = Permutation::new(vec![2, 0, 1])
+        .ok_or("A entrada válida deveria representar uma permutação")?;
     assert_eq!(p.inverse().image(), [1, 2, 0]);
+    Ok(())
 }
 
 impl Permutation {
@@ -98,11 +112,19 @@ impl Permutation {
     }
 }
 #[test]
-fn composition() {
-    let p = Permutation::new(vec![1, 0, 2]).unwrap();
-    let q = Permutation::new(vec![0, 2, 1]).unwrap();
-    assert_eq!(p.then(&q).unwrap().image(), [2, 0, 1]);
+fn composition() -> Result<(), &'static str> {
+    let p = Permutation::new(vec![1, 0, 2])
+        .ok_or("A entrada válida deveria representar uma permutação")?;
+    let q = Permutation::new(vec![0, 2, 1])
+        .ok_or("A entrada válida deveria representar uma permutação")?;
+    assert_eq!(
+        p.then(&q)
+            .ok_or("Os dois domínios têm tamanho três")?
+            .image(),
+        [2, 0, 1]
+    );
     assert!(p.then(&Permutation(vec![])).is_none());
+    Ok(())
 }
 
 impl Permutation {
@@ -234,9 +256,15 @@ impl Permutation {
     }
 }
 #[test]
-fn decode() {
+fn decode() -> Result<(), &'static str> {
     assert!(Permutation::from_lehmer(&[1, 1]).is_none());
-    assert_eq!(Permutation::from_lehmer(&[1, 0]).unwrap().image(), [1, 0]);
+    assert_eq!(
+        Permutation::from_lehmer(&[1, 0])
+            .ok_or("A entrada válida deveria representar uma permutação")?
+            .image(),
+        [1, 0]
+    );
+    Ok(())
 }
 
 impl Permutation {
@@ -271,25 +299,42 @@ impl Permutation {
     }
 }
 #[test]
-fn rank_bounds() {
+fn rank_bounds() -> Result<(), &'static str> {
     assert!(Permutation::unrank(3, 6).is_none());
-    assert_eq!(Permutation::unrank(0, 0).unwrap().image().len(), 0);
+    assert_eq!(
+        Permutation::unrank(0, 0)
+            .ok_or("A entrada válida deveria representar uma permutação")?
+            .image()
+            .len(),
+        0
+    );
+    Ok(())
 }
 
 #[test]
-fn exhaustive() {
+fn exhaustive() -> Result<(), &'static str> {
     for rank in 0..5040 {
-        let p = Permutation::unrank(7, rank).unwrap();
+        let p = Permutation::unrank(7, rank).ok_or("Posição válida em 0..5040")?;
         assert_eq!(p.rank(), Some(rank));
-        assert_eq!(Permutation::from_cycles(7, &p.cycles()), Some(p.clone()));
+        assert_eq!(Permutation::from_cycles(7, &p.cycles()).as_ref(), Some(&p));
         assert_eq!(
-            p.power(p.order().unwrap() as i128),
-            p.then(&p.inverse()).unwrap()
+            p.power(
+                p.order()
+                    .ok_or("A ordem de uma permutação de sete elementos cabe em u128")?
+                    as i128
+            ),
+            p.then(&p.inverse())
+                .ok_or("A inversa deve preservar o domínio")?
         );
-        assert_eq!(p.power(2), p.then(&p).unwrap());
+        assert_eq!(
+            p.power(2),
+            p.then(&p)
+                .ok_or("A composição consigo mesma deve existir")?
+        );
         assert_eq!(
             p.is_even(),
             p.lehmer().iter().sum::<usize>().is_multiple_of(2)
         );
     }
+    Ok(())
 }
