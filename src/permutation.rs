@@ -126,3 +126,22 @@ fn signed_power() {
     assert_eq!(p.power(i128::MIN), p);
     assert_eq!(p.power(0).image(), [0, 1, 2]);
 }
+
+impl Permutation {
+    /// Menor expoente positivo que produz a identidade, se couber em u128.
+    pub fn order(&self) -> Option<u128> {
+        self.cycles().iter().try_fold(1u128, |acc, c| {
+            let n = c.len() as u128;
+            let (mut a, mut b) = (acc, n);
+            while b != 0 {
+                (a, b) = (b, a % b);
+            }
+            (acc / a).checked_mul(n)
+        })
+    }
+}
+#[test]
+fn period() {
+    assert_eq!(Permutation(vec![1, 0, 3, 4, 2]).order(), Some(6));
+    assert_eq!(Permutation(vec![]).order(), Some(1));
+}
