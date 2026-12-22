@@ -184,3 +184,18 @@ fn disconnected() {
     assert!(g.accepts(&g.schedule()));
     assert!(Network::new(0).schedule().is_empty());
 }
+
+impl Network {
+    /// None quando algum evento não tem limite superior relativo à origem.
+    pub fn latest(&self, origin: usize) -> Result<Option<Vec<i128>>, Error> {
+        let row = self.bounds.get(origin).ok_or(Error::InvalidEvent)?;
+        Ok(row.iter().copied().collect())
+    }
+}
+#[test]
+fn latest() {
+    let mut g = Network::new(3);
+    assert_eq!(g.latest(0), Ok(None));
+    g.constrain_all(&[(0, 1, 4), (1, 2, 7)]).unwrap();
+    assert_eq!(g.latest(0), Ok(Some(vec![0, 4, 11])));
+}
