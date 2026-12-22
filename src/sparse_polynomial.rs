@@ -288,3 +288,23 @@ fn skip_overflow() {
     assert!(p.checked_mul(&p).is_none());
     assert_eq!(p.mul_truncated(&p, 3), Some(p.truncate(3)));
 }
+
+#[test]
+fn identities() {
+    for a in -3..=3 {
+        for b in -3..=3 {
+            let p = Polynomial::from_terms([(3, a), (0, b)]).unwrap();
+            let q = Polynomial::from_terms([(1, b), (2, a)]).unwrap();
+            let product = p.checked_mul(&q).unwrap();
+            for x in -4i64..=4 {
+                assert_eq!(
+                    product.evaluate(x),
+                    Some((a * x.pow(3) + b) * (b * x + a * x * x))
+                );
+            }
+            let left = p.derivative().unwrap().checked_mul(&q).unwrap();
+            let right = q.derivative().unwrap().checked_mul(&p).unwrap();
+            assert_eq!(left.checked_add(&right), product.derivative());
+        }
+    }
+}
