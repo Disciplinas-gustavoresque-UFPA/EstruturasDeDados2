@@ -194,3 +194,16 @@ fn parity() {
     assert!(Permutation(vec![2, 0, 1]).is_even());
     assert!(!Permutation(vec![1, 0]).is_even());
 }
+
+impl Permutation {
+    /// O(n log n) no pior caso, preservando a ordem relativa de chaves iguais.
+    pub fn sorting<T: Ord>(keys: &[T]) -> Self {
+        let mut indices: Vec<_> = (0..keys.len()).collect();
+        indices.sort_by_key(|&i| &keys[i]);
+        Self(indices).inverse()
+    }
+}
+#[test]
+fn stable() {
+    assert_eq!(Permutation::sorting(&[4, 1, 4, 0]).image(), [2, 1, 3, 0]);
+}
