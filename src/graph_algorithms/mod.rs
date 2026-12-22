@@ -22,3 +22,5 @@ pub use dijkstra::{
 pub use error::SearchError;
 pub use mst::{SpanningForest, kruskal, kruskal_with, prim, prim_with};
 pub use result::SearchPath;
+pub mod tarjan;
+pub use tarjan::tarjan_scc;
