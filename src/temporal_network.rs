@@ -297,3 +297,33 @@ fn refinement() {
     assert!(g.implies(&h));
     assert!(!h.implies(&g));
 }
+
+impl Network {
+    /// Envoltória por limites de diferenças. Pode aceitar agendas intermediárias.
+    /// Requer os mesmos eventos nas mesmas posições.
+    pub fn hull(&self, other: &Self) -> Option<Self> {
+        if self.bounds.len() != other.bounds.len() {
+            return None;
+        }
+        let mut result = self.clone();
+        for (a, &b) in result
+            .bounds
+            .iter_mut()
+            .flatten()
+            .zip(other.bounds.iter().flatten())
+        {
+            *a = a.zip(b).map(|(x, y)| x.max(y));
+        }
+        Some(result)
+    }
+}
+#[test]
+fn alternatives() {
+    let mut g = Network::new(2);
+    let mut h = g.clone();
+    g.window(0, 1, 1, 1).unwrap();
+    h.window(0, 1, 5, 5).unwrap();
+    let envelope = g.hull(&h).unwrap();
+    assert!(g.implies(&envelope) && h.implies(&envelope));
+    assert!(envelope.accepts(&[0, 3]));
+}
