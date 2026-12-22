@@ -75,3 +75,18 @@ fn cycle_input() {
     );
     assert!(Permutation::from_cycles(3, &[vec![0], vec![0, 1]]).is_none());
 }
+
+impl Permutation {
+    pub fn inverse(&self) -> Self {
+        let mut inv = vec![0; self.0.len()];
+        for (i, &j) in self.0.iter().enumerate() {
+            inv[j] = i
+        }
+        Self(inv)
+    }
+}
+#[test]
+fn reversal() {
+    let p = Permutation::new(vec![2, 0, 1]).unwrap();
+    assert_eq!(p.inverse().image(), [1, 2, 0]);
+}
