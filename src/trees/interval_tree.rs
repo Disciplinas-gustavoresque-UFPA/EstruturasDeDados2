@@ -92,7 +92,14 @@ struct Node<K, V> {
 /// Armazena intervalos fechados `[low, high]` opcionalmente associados a valores `V`.
 /// Cada nó mantém o maior limite superior (`max_high`) de sua subárvore, permitindo
 /// podar subárvores inteiras durante consultas de sobreposição e pertinência de ponto.
-#[derive(Clone, Debug)]
+///
+/// # Gestão de memória da arena
+/// Remoções movem os índices liberados para uma *free-list* interna para reutilização em `O(1)`,
+/// sem reduzir automaticamente o tamanho da arena. Para compactar os nós ativos e devolver
+/// capacidade não utilizada após grandes remoções (ou após [`IntervalTree::clear`]), utilize
+/// [`IntervalTree::shrink_to_fit`]. O [`Clone`] já constrói uma cópia compacta contendo apenas
+/// os nós ativos.
+#[derive(Debug)]
 pub struct IntervalTree<K, V = ()> {
     nodes: Vec<Option<Node<K, V>>>,
     // Índices liberados em remoções para reutilização sem crescimento ilimitado da arena.
@@ -141,7 +148,10 @@ impl<K, V> IntervalTree<K, V> {
         self.subtree_height(self.root)
     }
 
-    /// Remove todos os intervalos da árvore.
+    /// Remove todos os intervalos da árvore, mantendo a capacidade alocada para reutilização.
+    ///
+    /// Para liberar também a memória reservada pela arena, chame [`IntervalTree::shrink_to_fit`]
+    /// em seguida.
     ///
     /// Complexidade: O(n).
     pub fn clear(&mut self) {
@@ -149,6 +159,52 @@ impl<K, V> IntervalTree<K, V> {
         self.free_slots.clear();
         self.root = None;
         self.len = 0;
+    }
+
+    /// Compacta os nós ativos da arena removendo slots livres e reduzindo a capacidade alocada.
+    ///
+    /// Preserva exatamente a estrutura AVL, as alturas e os metadados `max_high` sem exigir
+    /// `K: Clone` nem `V: Clone`.
+    ///
+    /// Complexidade: O(capacidade utilizada na arena) em tempo e O(n) de espaço final.
+    pub fn shrink_to_fit(&mut self) {
+        if self.len == 0 {
+            self.nodes.clear();
+            self.nodes.shrink_to_fit();
+            self.free_slots.clear();
+            self.free_slots.shrink_to_fit();
+            self.root = None;
+            return;
+        }
+
+        if self.free_slots.is_empty() {
+            self.nodes.shrink_to_fit();
+            self.free_slots.shrink_to_fit();
+            return;
+        }
+
+        let mut remap = vec![0usize; self.nodes.len()];
+        let mut next_idx = 0usize;
+        for (old_idx, slot) in self.nodes.iter().enumerate() {
+            if slot.is_some() {
+                remap[old_idx] = next_idx;
+                next_idx += 1;
+            }
+        }
+        debug_assert_eq!(next_idx, self.len);
+
+        let mut compact_nodes = Vec::with_capacity(self.len);
+        for mut node in self.nodes.drain(..).flatten() {
+            node.left = node.left.map(|i| remap[i]);
+            node.right = node.right.map(|i| remap[i]);
+            node.max_high_node = remap[node.max_high_node];
+            compact_nodes.push(Some(node));
+        }
+
+        self.root = self.root.map(|r| remap[r]);
+        self.nodes = compact_nodes;
+        self.free_slots.clear();
+        self.free_slots.shrink_to_fit();
     }
 
     /// Retorna um iterador em ordem crescente de `(low, high)` sobre os pares `(&Interval<K>, &V)`.
@@ -568,6 +624,69 @@ impl<K: Ord, V> IntervalTree<K, V> {
         self.refresh(x);
         self.refresh(y);
         y
+    }
+}
+
+impl<K: Clone, V: Clone> IntervalTree<K, V> {
+    // Clona recursivamente a subárvore em uma arena compacta sem copiar slots vazios.
+    fn clone_subtree(
+        &self,
+        old_idx: usize,
+        new_nodes: &mut Vec<Option<Node<K, V>>>,
+    ) -> (usize, usize) {
+        let old_node = self.node(old_idx);
+        let left = old_node.left.map(|l| self.clone_subtree(l, new_nodes));
+        let right = old_node.right.map(|r| self.clone_subtree(r, new_nodes));
+        let new_idx = new_nodes.len();
+
+        let new_max_high_node = if old_node.max_high_node == old_idx {
+            new_idx
+        } else if let (Some(old_l), Some((_, l_max_new))) = (old_node.left, left)
+            && old_node.max_high_node == self.node(old_l).max_high_node
+        {
+            l_max_new
+        } else if let Some((_, r_max_new)) = right {
+            r_max_new
+        } else {
+            new_idx
+        };
+
+        new_nodes.push(Some(Node {
+            interval: old_node.interval.clone(),
+            value: old_node.value.clone(),
+            left: left.map(|(idx, _)| idx),
+            right: right.map(|(idx, _)| idx),
+            height: old_node.height,
+            max_high_node: new_max_high_node,
+        }));
+
+        (new_idx, new_max_high_node)
+    }
+}
+
+impl<K: Clone, V: Clone> Clone for IntervalTree<K, V> {
+    fn clone(&self) -> Self {
+        let Some(root) = self.root else {
+            return Self::new();
+        };
+
+        if self.free_slots.is_empty() {
+            return Self {
+                nodes: self.nodes.clone(),
+                free_slots: Vec::new(),
+                root: self.root,
+                len: self.len,
+            };
+        }
+
+        let mut new_nodes = Vec::with_capacity(self.len);
+        let (new_root, _) = self.clone_subtree(root, &mut new_nodes);
+        Self {
+            nodes: new_nodes,
+            free_slots: Vec::new(),
+            root: Some(new_root),
+            len: self.len,
+        }
     }
 }
 

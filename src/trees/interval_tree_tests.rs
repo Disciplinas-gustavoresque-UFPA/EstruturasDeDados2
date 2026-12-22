@@ -553,3 +553,66 @@ fn stress_test_large_dataset() {
     assert_eq!(tree.len(), inserted.len() - half);
     assert_invariants(&tree);
 }
+
+#[test]
+fn shrink_to_fit_e_clone_compacto_apos_grandes_remocoes() {
+    let mut tree = IntervalTree::new();
+    for i in 0..20_000i32 {
+        tree.insert(Interval::new(i, i + 5), i);
+    }
+    for i in 0..19_999i32 {
+        assert_eq!(tree.remove(&Interval::new(i, i + 5)), Some(i));
+    }
+
+    assert_eq!(tree.len(), 1);
+    assert_eq!(tree.nodes.len(), 20_000);
+    assert_eq!(tree.free_slots.len(), 19_999);
+    assert_invariants(&tree);
+
+    // Clone deve produzir arena compacta sem copiar os 19.999 slots vazios.
+    let cloned = tree.clone();
+    assert_eq!(cloned, tree);
+    assert_eq!(cloned.len(), 1);
+    assert_eq!(cloned.nodes.len(), 1);
+    assert!(cloned.free_slots.is_empty());
+    assert_invariants(&cloned);
+    assert_eq!(
+        cloned.find_containing_point(&20_000),
+        vec![(&Interval::new(19_999, 20_004), &19_999)]
+    );
+
+    // shrink_to_fit compacta a própria árvore preservando consultas e invariantes.
+    tree.shrink_to_fit();
+    assert_eq!(tree.len(), 1);
+    assert_eq!(tree.nodes.len(), 1);
+    assert!(tree.free_slots.is_empty());
+    assert!(tree.nodes.capacity() < 20_000);
+    assert_invariants(&tree);
+    assert_eq!(
+        tree.find_containing_point(&20_000),
+        vec![(&Interval::new(19_999, 20_004), &19_999)]
+    );
+
+    // Novas inserções e remoções após shrink_to_fit continuam consistentes.
+    for i in 0..500i32 {
+        tree.insert(Interval::new(i * 2, i * 2 + 10), i);
+    }
+    for i in 0..300i32 {
+        tree.remove(&Interval::new(i * 2, i * 2 + 10));
+    }
+    let before_shrink: Vec<_> = tree.iter().map(|(&iv, &v)| (iv, v)).collect();
+    tree.shrink_to_fit();
+    assert_eq!(tree.nodes.len(), tree.len());
+    assert!(tree.free_slots.is_empty());
+    assert_invariants(&tree);
+    let after_shrink: Vec<_> = tree.iter().map(|(&iv, &v)| (iv, v)).collect();
+    assert_eq!(after_shrink, before_shrink);
+
+    // clear() seguido de shrink_to_fit() libera a capacidade da arena.
+    tree.clear();
+    tree.shrink_to_fit();
+    assert!(tree.is_empty());
+    assert_eq!(tree.nodes.capacity(), 0);
+    assert_eq!(tree.free_slots.capacity(), 0);
+    assert_invariants(&tree);
+}
