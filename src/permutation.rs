@@ -104,3 +104,25 @@ fn composition() {
     assert_eq!(p.then(&q).unwrap().image(), [2, 0, 1]);
     assert!(p.then(&Permutation(vec![])).is_none());
 }
+
+impl Permutation {
+    /// O(n) inclusive para expoentes negativos e i128::MIN.
+    pub fn power(&self, exponent: i128) -> Self {
+        let mut out = self.clone();
+        for cycle in self.cycles() {
+            let n = cycle.len();
+            let shift = exponent.rem_euclid(n as i128) as usize;
+            for (i, &v) in cycle.iter().enumerate() {
+                out.0[v] = cycle[(i + shift) % n];
+            }
+        }
+        out
+    }
+}
+#[test]
+fn signed_power() {
+    let p = Permutation(vec![1, 2, 0]);
+    assert_eq!(p.power(-1), p.inverse());
+    assert_eq!(p.power(i128::MIN), p);
+    assert_eq!(p.power(0).image(), [0, 1, 2]);
+}
