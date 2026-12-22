@@ -351,3 +351,13 @@ fn certificates() {
         }
     }
 }
+
+#[test]
+fn long_chain() {
+    let n = 10000;
+    let mut edges: Vec<_> = (0..n - 1).flat_map(|i| [(i, i), (i, i + 1)]).collect();
+    edges.push((n - 1, 0));
+    let g = Bipartite::new(n, n, &edges).unwrap();
+    assert_eq!(g.greedy_distance(), Some(2 * n - 1));
+    assert_eq!(g.maximum().pairs().count(), n);
+}
