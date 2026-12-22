@@ -12,7 +12,8 @@ fn median(mut values: Vec<f64>) -> Option<f64> {
 /// Retorna None quando todos os pontos estão na mesma vertical ou faltam dados.
 /// Para n pontos, usa O(n²) de memória e O(n² log n) de tempo no pior caso.
 pub fn slope(points: &[(i32, i32)]) -> Option<f64> {
-    let mut slopes = Vec::new();
+    // Uma reserva quadrática desperdiçaria memória em amostras com abscissas repetidas.
+    let mut slopes = Vec::with_capacity(points.len().saturating_sub(1));
     for (i, &(x, y)) in points.iter().enumerate() {
         for &(u, v) in &points[..i] {
             if x != u {
@@ -53,7 +54,9 @@ pub fn fit(points: &[(i32, i32)]) -> Option<(f64, f64)> {
 #[test]
 fn resists_one_outlier() {
     let mut points = [(0, 3), (1, 5), (2, 7), (3, 9), (4, -200)];
-    assert_eq!(fit(&points), Some((2., 3.)));
+    let fitted = fit(&points);
+    println!("Pontos {points:?}, coeficientes (a, b) {fitted:?}");
+    assert_eq!(fitted, Some((2., 3.)));
     points.reverse();
     assert_eq!(fit(&points), Some((2., 3.)));
     assert_eq!(fit(&points[..1]), None);
