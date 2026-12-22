@@ -174,3 +174,27 @@ fn primitive() {
             .is_none()
     );
 }
+
+impl Polynomial {
+    /// Expoente zero devolve um, inclusive para a base zero.
+    pub fn power(&self, mut n: u32) -> Option<Self> {
+        let mut out = Self::from_terms([(0, 1)])?;
+        let mut factor = self.clone();
+        while n > 0 {
+            if n & 1 != 0 {
+                out = out.checked_mul(&factor)?
+            }
+            n >>= 1;
+            if n > 0 {
+                factor = factor.checked_mul(&factor)?
+            }
+        }
+        Some(out)
+    }
+}
+#[test]
+fn binomial() {
+    let p = Polynomial::from_terms([(1, 1), (0, 1)]).unwrap();
+    assert_eq!(p.power(5).unwrap().coefficient(2), 10);
+    assert_eq!(Polynomial::default().power(0).unwrap().coefficient(0), 1);
+}
