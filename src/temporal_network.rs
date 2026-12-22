@@ -138,3 +138,26 @@ fn batch() {
     );
     assert_eq!(g, Network::new(3));
 }
+
+impl Network {
+    /// Compara mesmo diferenças fora do intervalo de i128.
+    pub fn accepts(&self, times: &[i128]) -> bool {
+        times.len() == self.bounds.len()
+            && self.bounds.iter().enumerate().all(|(i, row)| {
+                row.iter().enumerate().all(|(j, bound)| {
+                    bound.is_none_or(|limit| match times[j].checked_sub(times[i]) {
+                        Some(value) => value <= limit,
+                        None => times[j] < times[i],
+                    })
+                })
+            })
+    }
+}
+#[test]
+fn validate() {
+    let mut g = Network::new(2);
+    g.constrain(0, 1, 0).unwrap();
+    assert!(g.accepts(&[i128::MAX, i128::MIN]));
+    assert!(!g.accepts(&[i128::MIN, i128::MAX]));
+    assert!(!g.accepts(&[0]));
+}
