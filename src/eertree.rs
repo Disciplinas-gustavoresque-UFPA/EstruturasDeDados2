@@ -1,0 +1,83 @@
+//! Árvore palindrômica sobre caracteres Unicode, sem normalização.
+use std::collections::BTreeMap;
+
+#[derive(Default)]
+struct Node {
+    len: isize,
+    link: usize,
+    edges: BTreeMap<char, usize>,
+}
+
+/// Um nó por palíndromo distinto, além das raízes de comprimentos -1 e 0.
+/// As arestas envolvem um palíndromo com o mesmo caractere nas duas pontas.
+pub struct Eertree {
+    text: Vec<char>,
+    nodes: Vec<Node>,
+    last: usize,
+}
+impl Default for Eertree {
+    fn default() -> Self {
+        Self {
+            text: vec![],
+            nodes: vec![
+                Node {
+                    len: -1,
+                    ..Node::default()
+                },
+                Node::default(),
+            ],
+            last: 1,
+        }
+    }
+}
+impl Eertree {
+    /// Número de palíndromos distintos não vazios.
+    pub fn distinct(&self) -> usize {
+        self.nodes.len() - 2
+    }
+    fn extendable(&self, mut id: usize, pos: usize) -> usize {
+        loop {
+            // Na raiz de comprimento -1, a comparação sempre usa o próprio caractere.
+            let offset = (self.nodes[id].len + 1) as usize;
+            if pos >= offset && self.text[pos - offset] == self.text[pos] {
+                return id;
+            }
+            id = self.nodes[id].link;
+        }
+    }
+    /// Acrescenta um caractere e indica se surgiu um palíndromo distinto.
+    pub fn push(&mut self, c: char) -> bool {
+        let pos = self.text.len();
+        self.text.push(c);
+        let parent = self.extendable(self.last, pos);
+        if let Some(&id) = self.nodes[parent].edges.get(&c) {
+            self.last = id;
+            return false;
+        }
+        let len = self.nodes[parent].len + 2;
+        let link = if len == 1 {
+            1
+        } else {
+            let suffix = self.extendable(self.nodes[parent].link, pos);
+            self.nodes[suffix].edges[&c]
+        };
+        self.last = self.nodes.len();
+        self.nodes.push(Node {
+            len,
+            link,
+            ..Node::default()
+        });
+        self.nodes[parent].edges.insert(c, self.last);
+        true
+    }
+}
+#[test]
+fn insertion() {
+    let mut t = Eertree::default();
+    assert_eq!(t.distinct(), 0);
+    for c in "abc".chars() {
+        assert!(t.push(c))
+    }
+    assert!(!t.push('a'));
+    assert_eq!(t.distinct(), 3);
+}
