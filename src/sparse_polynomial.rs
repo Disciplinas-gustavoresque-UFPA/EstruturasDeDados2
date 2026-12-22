@@ -132,3 +132,18 @@ fn difference_of_squares() {
     let q = Polynomial::from_terms([(1, 1), (0, 1)]).unwrap();
     assert_eq!(p.checked_mul(&q), Polynomial::from_terms([(2, 1), (0, -1)]));
 }
+
+impl Polynomial {
+    pub fn derivative(&self) -> Option<Self> {
+        let mut p = Self::default();
+        for (&e, &v) in self.0.range(1..) {
+            p.0.insert(e - 1, v.checked_mul(i64::from(e))?);
+        }
+        Some(p)
+    }
+}
+#[test]
+fn derivative() {
+    let p = Polynomial::from_terms([(0, 7), (5, 2)]).unwrap();
+    assert_eq!(p.derivative(), Polynomial::from_terms([(4, 10)]));
+}
