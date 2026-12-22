@@ -1,6 +1,7 @@
 use wasm_bindgen::prelude::*;
 
 pub mod alignment;
+pub mod checksum;
 pub mod floyd_warshall;
 pub mod graph_algorithms;
 pub mod graph_core;
