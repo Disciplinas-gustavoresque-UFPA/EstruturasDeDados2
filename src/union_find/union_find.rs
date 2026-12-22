@@ -1,6 +1,7 @@
 pub struct UnionFind{ //declarar a struct da dsu
     pai: Vec<usize>,  //vetor para guardar os índices dos nós pai de cada elemento
-
+    tamanho: Vec<usize>,
+    num_conjuntos: usize,
 }
 
 impl UnionFind{
@@ -15,7 +16,11 @@ impl UnionFind{
             pai.push(i); 
         }
 
-        UnionFind{ pai }
+        UnionFind{
+            pai, 
+            tamanho: vec![1; n],
+            num_conjuntos: n,
+        }
 
     }
 
@@ -28,18 +33,48 @@ impl UnionFind{
         self.pai[i]
     }
 
-    pub fn union(&mut self, x: usize, y: usize){
+    pub fn union(&mut self, x: usize, y: usize) -> bool {
         //encontrar as raizes dos elementos:
         let raiz_x = self.find(x);
         let raiz_y = self.find(y);
 
-        if raiz_x != raiz_y { //se não forem o mesmo conjunto
-            self.pai[raiz_y] = raiz_x;
+        // se já têm a mesma raiz a união é redundante
+        if raiz_x == raiz_y {
+            return false;
         }
+
+        // union by size: anexa a árvore menor na raiz da árvore maior
+        // para manter a altura da estrutura a menor possível
+        if self.tamanho[raiz_x] < self.tamanho[raiz_y] {
+
+            self.pai[raiz_x] = raiz_y;
+            self.tamanho[raiz_y] += self.tamanho[raiz_x]; // atualiza o tamanho do conjunto resultante
+
+        } else {
+
+            self.pai[raiz_y] = raiz_x;
+            self.tamanho[raiz_x] += self.tamanho[raiz_y]; 
+        }
+
+        // como dois conjuntos viraram um, diminui a contagem total
+        self.num_conjuntos -= 1;
+        true
     }
 
     pub fn is_same_set(&mut self, x: usize, y: usize) -> bool {
         self.find(x) == self.find(y)
+    }
+
+    // retorna o número de elementos do conjunto que x pertence
+    pub fn set_size(&mut self, x: usize) -> usize {
+        // acha a raiz do conjunto (é nela que o tamanho total fica armazenado)
+        let raiz = self.find(x);
+        self.tamanho[raiz]
+    }
+
+    // retorna a quantidade atual de conjuntos disjuntos 
+    pub fn count(&self) -> usize {
+        self.num_conjuntos
     }
 
     pub fn print_state(&self){
