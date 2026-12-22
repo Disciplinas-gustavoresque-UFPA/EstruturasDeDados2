@@ -81,3 +81,23 @@ fn greedy_trap() {
     let g = Bipartite::new(2, 2, &[(0, 0), (0, 1), (1, 0)]).unwrap();
     assert_eq!(g.greedy().pairs().count(), 1);
 }
+
+impl Bipartite {
+    pub fn is_matching(&self, pairs: &[(usize, usize)]) -> bool {
+        let mut used = vec![false; self.right];
+        let mut seen = vec![false; self.edges.len()];
+        pairs.iter().all(|&(u, v)| {
+            u < seen.len()
+                && !std::mem::replace(&mut seen[u], true)
+                && self.edges[u].contains(&v)
+                && !std::mem::replace(&mut used[v], true)
+        })
+    }
+}
+#[test]
+fn conflicts() {
+    let g = Bipartite::new(2, 1, &[(0, 0), (1, 0)]).unwrap();
+    assert!(!g.is_matching(&[(0, 0), (1, 0)]));
+    assert!(!g.is_matching(&[(0, usize::MAX)]));
+    assert!(g.is_matching(&[(1, 0)]));
+}
