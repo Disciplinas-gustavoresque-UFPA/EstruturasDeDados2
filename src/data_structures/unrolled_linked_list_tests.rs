@@ -44,10 +44,11 @@ fn assert_invariants<T>(list: &UnrolledLinkedList<T>) {
         assert!(!node.elements.is_empty());
         assert!(node.elements.len() <= list.node_capacity);
 
-        if list.node_count > 1 {
+        let is_interior = node.prev.is_some() && node.next.is_some();
+        if is_interior {
             assert!(
                 node.elements.len() >= min_load,
-                "nó {id} com {} elementos abaixo do mínimo {min_load}",
+                "nó interno {id} com {} elementos abaixo do mínimo {min_load}",
                 node.elements.len()
             );
         }
@@ -265,8 +266,86 @@ fn iterador_traits_clone_debug_clear_e_igualdade() {
 }
 
 #[test]
+fn ocupacao_otima_em_push_back_e_push_front() {
+    for &cap in &[3, 5, DEFAULT_NODE_CAPACITY] {
+        let n = 16_000usize;
+        let expected_nodes = n.div_ceil(cap);
+
+        let mut back_list = UnrolledLinkedList::with_node_capacity(cap);
+        for i in 0..n {
+            back_list.push_back(i);
+        }
+        assert_eq!(back_list.len(), n);
+        assert_eq!(back_list.node_count(), expected_nodes);
+        assert_invariants(&back_list);
+
+        let mut front_list = UnrolledLinkedList::with_node_capacity(cap);
+        for i in (0..n).rev() {
+            front_list.push_front(i);
+        }
+        assert_eq!(front_list.len(), n);
+        assert_eq!(front_list.node_count(), expected_nodes);
+        assert_eq!(front_list, back_list);
+        assert_invariants(&front_list);
+    }
+}
+
+#[test]
+fn double_ended_iter_e_into_iter() {
+    let mut empty: UnrolledLinkedList<i32> = UnrolledLinkedList::with_node_capacity(3);
+    assert_eq!(empty.iter().next_back(), None);
+    assert_eq!(empty.clone().into_iter().next_back(), None);
+    empty.push_back(42);
+    assert_eq!(empty.iter().rev().copied().collect::<Vec<_>>(), vec![42]);
+    assert_eq!(empty.into_iter().rev().collect::<Vec<_>>(), vec![42]);
+
+    let mut list = UnrolledLinkedList::with_node_capacity(3);
+    list.extend(0..10);
+
+    // Travessia reversa completa.
+    assert_eq!(
+        list.iter().rev().copied().collect::<Vec<_>>(),
+        (0..10).rev().collect::<Vec<_>>()
+    );
+
+    // Intercalação de next() e next_back() em Iter.
+    let mut it = list.iter();
+    let mut interleaved = Vec::new();
+    while it.len() > 0 {
+        if let Some(&f) = it.next() {
+            interleaved.push(f);
+        }
+        if let Some(&b) = it.next_back() {
+            interleaved.push(b);
+        }
+    }
+    assert_eq!(interleaved, vec![0, 9, 1, 8, 2, 7, 3, 6, 4, 5]);
+    assert_eq!(it.next(), None);
+    assert_eq!(it.next_back(), None);
+
+    // IntoIter por valor: reverso e intercalado.
+    assert_eq!(
+        list.clone().into_iter().rev().collect::<Vec<_>>(),
+        (0..10).rev().collect::<Vec<_>>()
+    );
+    let mut owned = list.into_iter();
+    let mut owned_interleaved = Vec::new();
+    while owned.len() > 0 {
+        if let Some(f) = owned.next() {
+            owned_interleaved.push(f);
+        }
+        if let Some(b) = owned.next_back() {
+            owned_interleaved.push(b);
+        }
+    }
+    assert_eq!(owned_interleaved, vec![0, 9, 1, 8, 2, 7, 3, 6, 4, 5]);
+    assert_eq!(owned.next(), None);
+    assert_eq!(owned.next_back(), None);
+}
+
+#[test]
 fn diferencial_aleatorio_contra_vec() {
-    for &cap in &[2, 3, 4, 5, 8] {
+    for &cap in &[2, 3, 4, 5, 7, 8] {
         let mut rng = Rng::new(0xCAFE_BABE_0000_0000 + cap as u64);
         let mut list = UnrolledLinkedList::with_node_capacity(cap);
         let mut reference: Vec<i32> = Vec::new();
@@ -319,6 +398,11 @@ fn diferencial_aleatorio_contra_vec() {
 
         assert_invariants(&list);
         assert_eq!(list.iter().copied().collect::<Vec<_>>(), reference);
+        assert_eq!(
+            list.iter().rev().copied().collect::<Vec<_>>(),
+            reference.iter().rev().copied().collect::<Vec<_>>()
+        );
+        assert_eq!(list.into_iter().collect::<Vec<_>>(), reference);
     }
 }
 
@@ -333,7 +417,7 @@ fn estresse_grande_volume_e_compactacao_de_nos() {
     }
     assert_eq!(list.len(), n);
     assert_invariants(&list);
-    assert!(list.node_count() <= (2 * n) / cap + 2);
+    assert_eq!(list.node_count(), n.div_ceil(cap));
 
     for (expected, &actual) in list.iter().enumerate() {
         assert_eq!(actual, expected);
