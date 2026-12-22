@@ -207,3 +207,18 @@ impl Permutation {
 fn stable() {
     assert_eq!(Permutation::sorting(&[4, 1, 4, 0]).image(), [2, 1, 3, 0]);
 }
+
+impl Permutation {
+    /// Código de Lehmer em O(n²), com um dígito por posição.
+    pub fn lehmer(&self) -> Vec<usize> {
+        self.0
+            .iter()
+            .enumerate()
+            .map(|(i, x)| self.0[i + 1..].iter().filter(|&y| y < x).count())
+            .collect()
+    }
+}
+#[test]
+fn digits() {
+    assert_eq!(Permutation(vec![3, 0, 2, 1]).lehmer(), [3, 0, 1, 0]);
+}
