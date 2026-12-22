@@ -94,3 +94,23 @@ fn minimum() {
     assert_eq!(p.checked_sub(&p), Some(Polynomial::default()));
     assert!(Polynomial::default().checked_sub(&p).is_none());
 }
+
+impl Polynomial {
+    /// Multiplica por c vezes x elevado a e.
+    pub fn shift_scale(&self, e: u32, c: i64) -> Option<Self> {
+        if c == 0 {
+            return Some(Self::default());
+        }
+        let mut p = Self::default();
+        for (&j, &v) in &self.0 {
+            p.0.insert(j.checked_add(e)?, v.checked_mul(c)?);
+        }
+        Some(p)
+    }
+}
+#[test]
+fn degree_limit() {
+    let p = Polynomial::from_terms([(u32::MAX, 1)]).unwrap();
+    assert!(p.shift_scale(1, 1).is_none());
+    assert_eq!(p.shift_scale(1, 0), Some(Polynomial::default()));
+}
