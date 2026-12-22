@@ -57,3 +57,19 @@ fn gaps() {
     assert_eq!(p.evaluate(2), None);
     assert_eq!(p.evaluate(0), Some(0));
 }
+
+impl Polynomial {
+    pub fn checked_add(&self, other: &Self) -> Option<Self> {
+        let mut sum = self.clone();
+        for (&e, &c) in &other.0 {
+            sum.accumulate(e, c)?
+        }
+        Some(sum)
+    }
+}
+#[test]
+fn cancellation() {
+    let a = Polynomial::from_terms([(3, 2)]).unwrap();
+    let b = Polynomial::from_terms([(3, -2), (2, 8)]).unwrap();
+    assert_eq!(a.checked_add(&b).unwrap().degree(), Some(2));
+}
