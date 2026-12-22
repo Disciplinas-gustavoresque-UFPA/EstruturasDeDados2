@@ -46,3 +46,24 @@ fn separates_clusters() {
     assert_eq!(threshold(&[220, 10, 10, 12, 200, 210]), Some(12));
     assert_eq!(threshold(&[0, 1, 2]), Some(0));
 }
+
+/// Binariza no próprio vetor (0 ou 255) e devolve o limiar utilizado.
+/// Preserva a entrada quando não há contraste.
+pub fn binarize(pixels: &mut [u8]) -> Option<u8> {
+    let limit = threshold(pixels)?;
+    for p in pixels {
+        *p = if *p <= limit { 0 } else { 255 };
+    }
+    Some(limit)
+}
+
+#[test]
+fn binarizes_full_range() {
+    let mut ramp: Vec<_> = (0..=255).collect();
+    assert_eq!(binarize(&mut ramp), Some(127));
+    assert_eq!(ramp[..128], [0; 128]);
+    assert_eq!(ramp[128..], [255; 128]);
+    let mut flat = [17; 3];
+    assert_eq!(binarize(&mut flat), None);
+    assert_eq!(flat, [17; 3]);
+}
