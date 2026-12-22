@@ -231,13 +231,58 @@ fn stable() {
     assert_eq!(Permutation::sorting(&[4, 1, 4, 0]).image(), [2, 1, 3, 0]);
 }
 
+// Árvore de Fenwick com uma unidade por destino ainda disponível.
+struct Available(Vec<usize>);
+
+impl Available {
+    fn new(n: usize) -> Self {
+        Self((0..=n).map(usize::isolate_lowest_one).collect())
+    }
+
+    fn remove(&mut self, value: usize) {
+        let mut i = value + 1;
+        while i < self.0.len() {
+            self.0[i] -= 1;
+            i += i.isolate_lowest_one();
+        }
+    }
+
+    fn count_before(&self, mut value: usize) -> usize {
+        let mut count = 0;
+        while value > 0 {
+            count += self.0[value];
+            value &= value - 1;
+        }
+        count
+    }
+
+    // Maior prefixo com no máximo 'digit' destinos disponíveis.
+    fn select(&self, mut digit: usize) -> usize {
+        let mut index = 0;
+        let mut step = 1 << self.0.len().ilog2();
+        while step > 0 {
+            let next = index + step;
+            if next < self.0.len() && self.0[next] <= digit {
+                digit -= self.0[next];
+                index = next;
+            }
+            step >>= 1;
+        }
+        index
+    }
+}
+
 impl Permutation {
-    /// Código de Lehmer em O(n²), com um dígito por posição.
+    /// Código de Lehmer em tempo O(n log n) e espaço O(n).
     pub fn lehmer(&self) -> Vec<usize> {
+        let mut pool = Available::new(self.0.len());
         self.0
             .iter()
-            .enumerate()
-            .map(|(i, x)| self.0[i + 1..].iter().filter(|&y| y < x).count())
+            .map(|&value| {
+                let digit = pool.count_before(value);
+                pool.remove(value);
+                digit
+            })
             .collect()
     }
 }
@@ -247,12 +292,19 @@ fn digits() {
 }
 
 impl Permutation {
+    /// Decodifica em O(n log n), rejeitando dígitos fora da base atual.
     pub fn from_lehmer(code: &[usize]) -> Option<Self> {
-        let mut pool: Vec<_> = (0..code.len()).collect();
-        code.iter()
-            .map(|&d| (d < pool.len()).then(|| pool.remove(d)))
-            .collect::<Option<Vec<_>>>()
-            .map(Self)
+        let mut pool = Available::new(code.len());
+        let mut image = Vec::with_capacity(code.len());
+        for (i, &digit) in code.iter().enumerate() {
+            if digit >= code.len() - i {
+                return None;
+            }
+            let value = pool.select(digit);
+            pool.remove(value);
+            image.push(value);
+        }
+        Some(Self(image))
     }
 }
 #[test]
@@ -337,4 +389,32 @@ fn exhaustive() -> Result<(), &'static str> {
         );
     }
     Ok(())
+}
+
+#[test]
+fn identity_and_empty_cycles() -> Result<(), &'static str> {
+    let mut data = [7, 3, 7];
+    let identity = Permutation::from_cycles(3, &[vec![], vec![1]]).ok_or("Identidade inválida")?;
+    assert!(identity.apply(&mut data));
+    assert_eq!(data, [7, 3, 7]);
+    let empty = Permutation::from_cycles(0, &[]).ok_or("Domínio vazio inválido")?;
+    assert!(empty.apply::<u8>(&mut []));
+    assert!(!identity.apply::<u8>(&mut []));
+    assert_eq!(Permutation::from_cycles(3, &[vec![1, 1]]), None);
+    assert_eq!(Permutation::from_cycles(0, &[vec![0]]), None);
+    Ok(())
+}
+
+#[test]
+fn lehmer_matches_suffix_counts() {
+    for n in 0..=65 {
+        let p = Permutation((0..n).step_by(2).chain((1..n).step_by(2).rev()).collect());
+        let code: Vec<_> =
+            p.0.iter()
+                .enumerate()
+                .map(|(i, x)| p.0[i + 1..].iter().filter(|&y| y < x).count())
+                .collect();
+        assert_eq!(p.lehmer(), code);
+        assert_eq!(Permutation::from_lehmer(&code), Some(p));
+    }
 }
