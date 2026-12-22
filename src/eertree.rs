@@ -331,3 +331,10 @@ fn exhaustive() {
         }
     }
 }
+
+#[test]
+fn deep_links() {
+    let t: Eertree = std::iter::repeat_n('x', 10000).collect();
+    assert_eq!(t.suffixes().count(), 10000);
+    assert_eq!(t.total_occurrences(), 50005000);
+}
