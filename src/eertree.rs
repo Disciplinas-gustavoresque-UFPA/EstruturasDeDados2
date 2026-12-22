@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 #[derive(Default)]
 struct Node {
     len: isize,
+    end: usize,
     link: usize,
     edges: BTreeMap<char, usize>,
 }
@@ -65,6 +66,7 @@ impl Eertree {
         self.nodes.push(Node {
             len,
             link,
+            end: pos + 1,
             ..Node::default()
         });
         self.nodes[parent].edges.insert(c, self.last);
@@ -130,4 +132,18 @@ fn chain() {
         t.suffixes().map(<[char]>::len).collect::<Vec<_>>(),
         [5, 3, 1]
     );
+}
+
+impl Eertree {
+    /// Intervalos semiabertos em caracteres, na ordem de descoberta.
+    pub fn spans(&self) -> impl Iterator<Item = std::ops::Range<usize>> + '_ {
+        self.nodes[2..]
+            .iter()
+            .map(|n| n.end - n.len as usize..n.end)
+    }
+}
+#[test]
+fn first_positions() {
+    let t: Eertree = "🦀x🦀".chars().collect();
+    assert_eq!(t.spans().collect::<Vec<_>>(), [0..1, 1..2, 0..3]);
 }
