@@ -237,3 +237,21 @@ fn decode() {
     assert!(Permutation::from_lehmer(&[1, 1]).is_none());
     assert_eq!(Permutation::from_lehmer(&[1, 0]).unwrap().image(), [1, 0]);
 }
+
+impl Permutation {
+    /// Índice a partir de zero. None se o resultado exceder u128.
+    pub fn rank(&self) -> Option<u128> {
+        self.lehmer()
+            .into_iter()
+            .enumerate()
+            .try_fold(0u128, |r, (i, d)| {
+                r.checked_mul((self.0.len() - i) as u128)?
+                    .checked_add(d as u128)
+            })
+    }
+}
+#[test]
+fn last() {
+    assert_eq!(Permutation(vec![2, 1, 0]).rank(), Some(5));
+    assert_eq!(Permutation((0..40).rev().collect()).rank(), None);
+}
