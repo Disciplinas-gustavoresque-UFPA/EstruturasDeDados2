@@ -222,3 +222,18 @@ fn overlapping() {
     let t: Eertree = "aaaa".chars().collect();
     assert_eq!(t.frequencies(), [4, 3, 2, 1]);
 }
+
+impl Eertree {
+    pub fn total_occurrences(&self) -> u128 {
+        let mut depth = vec![0u128; self.nodes.len()];
+        for i in 2..self.nodes.len() {
+            depth[i] = 1 + depth[self.nodes[i].link]
+        }
+        self.history.iter().map(|&i| depth[i]).sum()
+    }
+}
+#[test]
+fn total() {
+    let t: Eertree = "ababa".chars().collect();
+    assert_eq!(t.total_occurrences(), 9);
+}
