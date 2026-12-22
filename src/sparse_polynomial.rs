@@ -30,11 +30,17 @@ impl Polynomial {
         self.0.last_key_value().map(|(&e, _)| e)
     }
 }
+#[cfg(test)]
+fn polynomial(terms: impl IntoIterator<Item = (u32, i64)>) -> Result<Polynomial, &'static str> {
+    Polynomial::from_terms(terms).ok_or("Estouro ao construir o polinômio de teste")
+}
+
 #[test]
-fn canonical() {
-    let p = Polynomial::from_terms([(2, 4), (2, -4), (9, 0)]).unwrap();
+fn canonical() -> Result<(), &'static str> {
+    let p = polynomial([(2, 4), (2, -4), (9, 0)])?;
     assert_eq!(p.degree(), None);
     assert!(Polynomial::from_terms([(0, i64::MAX), (0, 1)]).is_none());
+    Ok(())
 }
 
 impl Polynomial {
@@ -51,11 +57,12 @@ impl Polynomial {
     }
 }
 #[test]
-fn gaps() {
-    let p = Polynomial::from_terms([(u32::MAX, 2), (1, 3)]).unwrap();
+fn gaps() -> Result<(), &'static str> {
+    let p = polynomial([(u32::MAX, 2), (1, 3)])?;
     assert_eq!(p.evaluate(-1), Some(-5));
     assert_eq!(p.evaluate(2), None);
     assert_eq!(p.evaluate(0), Some(0));
+    Ok(())
 }
 
 impl Polynomial {
@@ -68,10 +75,16 @@ impl Polynomial {
     }
 }
 #[test]
-fn cancellation() {
-    let a = Polynomial::from_terms([(3, 2)]).unwrap();
-    let b = Polynomial::from_terms([(3, -2), (2, 8)]).unwrap();
-    assert_eq!(a.checked_add(&b).unwrap().degree(), Some(2));
+fn cancellation() -> Result<(), &'static str> {
+    let a = polynomial([(3, 2)])?;
+    let b = polynomial([(3, -2), (2, 8)])?;
+    assert_eq!(
+        a.checked_add(&b)
+            .ok_or("Operação polinomial válida retornou None")?
+            .degree(),
+        Some(2)
+    );
+    Ok(())
 }
 
 impl Polynomial {
@@ -98,10 +111,11 @@ impl Polynomial {
     }
 }
 #[test]
-fn minimum() {
-    let p = Polynomial::from_terms([(1, i64::MIN)]).unwrap();
+fn minimum() -> Result<(), &'static str> {
+    let p = polynomial([(1, i64::MIN)])?;
     assert_eq!(p.checked_sub(&p), Some(Polynomial::default()));
     assert!(Polynomial::default().checked_sub(&p).is_none());
+    Ok(())
 }
 
 impl Polynomial {
@@ -118,10 +132,11 @@ impl Polynomial {
     }
 }
 #[test]
-fn degree_limit() {
-    let p = Polynomial::from_terms([(u32::MAX, 1)]).unwrap();
+fn degree_limit() -> Result<(), &'static str> {
+    let p = polynomial([(u32::MAX, 1)])?;
     assert!(p.shift_scale(1, 1).is_none());
     assert_eq!(p.shift_scale(1, 0), Some(Polynomial::default()));
+    Ok(())
 }
 
 impl Polynomial {
@@ -136,10 +151,11 @@ impl Polynomial {
     }
 }
 #[test]
-fn difference_of_squares() {
-    let p = Polynomial::from_terms([(1, 1), (0, -1)]).unwrap();
-    let q = Polynomial::from_terms([(1, 1), (0, 1)]).unwrap();
+fn difference_of_squares() -> Result<(), &'static str> {
+    let p = polynomial([(1, 1), (0, -1)])?;
+    let q = polynomial([(1, 1), (0, 1)])?;
     assert_eq!(p.checked_mul(&q), Polynomial::from_terms([(2, 1), (0, -1)]));
+    Ok(())
 }
 
 impl Polynomial {
@@ -152,9 +168,10 @@ impl Polynomial {
     }
 }
 #[test]
-fn derivative() {
-    let p = Polynomial::from_terms([(0, 7), (5, 2)]).unwrap();
+fn derivative() -> Result<(), &'static str> {
+    let p = polynomial([(0, 7), (5, 2)])?;
     assert_eq!(p.derivative(), Polynomial::from_terms([(4, 10)]));
+    Ok(())
 }
 
 impl Polynomial {
@@ -173,15 +190,16 @@ impl Polynomial {
     }
 }
 #[test]
-fn primitive() {
-    let p = Polynomial::from_terms([(2, -6)]).unwrap();
-    assert_eq!(p.integral().unwrap().derivative(), Some(p));
-    assert!(
-        Polynomial::from_terms([(1, 1)])
-            .unwrap()
-            .integral()
-            .is_none()
+fn primitive() -> Result<(), &'static str> {
+    let p = polynomial([(2, -6)])?;
+    assert_eq!(
+        p.integral()
+            .ok_or("A primitiva de −6x² deve ser inteira")?
+            .derivative(),
+        Some(p)
     );
+    assert!(polynomial([(1, 1)])?.integral().is_none());
+    Ok(())
 }
 
 impl Polynomial {
@@ -202,10 +220,22 @@ impl Polynomial {
     }
 }
 #[test]
-fn binomial() {
-    let p = Polynomial::from_terms([(1, 1), (0, 1)]).unwrap();
-    assert_eq!(p.power(5).unwrap().coefficient(2), 10);
-    assert_eq!(Polynomial::default().power(0).unwrap().coefficient(0), 1);
+fn binomial() -> Result<(), &'static str> {
+    let p = polynomial([(1, 1), (0, 1)])?;
+    assert_eq!(
+        p.power(5)
+            .ok_or("Os coeficientes binomiais devem caber em i64")?
+            .coefficient(2),
+        10
+    );
+    assert_eq!(
+        Polynomial::default()
+            .power(0)
+            .ok_or("Operação polinomial válida retornou None")?
+            .coefficient(0),
+        1
+    );
+    Ok(())
 }
 
 impl Polynomial {
@@ -222,10 +252,16 @@ impl Polynomial {
     }
 }
 #[test]
-fn substitution() {
-    let p = Polynomial::from_terms([(2, 2), (1, -1)]).unwrap();
-    let q = Polynomial::from_terms([(1, 1), (0, 3)]).unwrap();
-    assert_eq!(p.compose(&q).unwrap().evaluate(2), p.evaluate(5));
+fn substitution() -> Result<(), &'static str> {
+    let p = polynomial([(2, 2), (1, -1)])?;
+    let q = polynomial([(1, 1), (0, 3)])?;
+    assert_eq!(
+        p.compose(&q)
+            .ok_or("Operação polinomial válida retornou None")?
+            .evaluate(2),
+        p.evaluate(5)
+    );
+    Ok(())
 }
 
 impl Polynomial {
@@ -250,20 +286,28 @@ impl Polynomial {
     }
 }
 #[test]
-fn division() {
-    let p = Polynomial::from_terms([(3, 1), (0, 4)]).unwrap();
-    let d = Polynomial::from_terms([(1, 1), (0, -1)]).unwrap();
-    let (q, r) = p.div_rem(&d).unwrap();
+fn division() -> Result<(), &'static str> {
+    let p = polynomial([(3, 1), (0, 4)])?;
+    let d = polynomial([(1, 1), (0, -1)])?;
+    let (q, r) = p.div_rem(&d).ok_or("A divisão por x − 1 deve existir")?;
     assert_eq!(r.coefficient(0), 5);
-    assert_eq!(q.checked_mul(&d).unwrap().checked_add(&r), Some(p));
+    assert_eq!(
+        q.checked_mul(&d)
+            .ok_or("Operação polinomial válida retornou None")?
+            .checked_add(&r),
+        Some(p)
+    );
+    Ok(())
 }
 
 #[test]
-fn invalid_divisors() {
-    let constant = |v| Polynomial::from_terms([(0, v)]).unwrap();
-    assert!(constant(1).div_rem(&constant(0)).is_none());
-    assert!(constant(3).div_rem(&constant(2)).is_none());
-    assert!(constant(i64::MIN).div_rem(&constant(-1)).is_none());
+fn invalid_divisors() -> Result<(), &'static str> {
+    for (dividend, divisor) in [(1, 0), (3, 2), (i64::MIN, -1)] {
+        let a = polynomial([(0, dividend)])?;
+        let b = polynomial([(0, divisor)])?;
+        assert!(a.div_rem(&b).is_none());
+    }
+    Ok(())
 }
 
 impl Polynomial {
@@ -273,10 +317,11 @@ impl Polynomial {
     }
 }
 #[test]
-fn truncation() {
-    let p = Polynomial::from_terms([(0, -1), (4, 3), (u32::MAX, 1)]).unwrap();
+fn truncation() -> Result<(), &'static str> {
+    let p = polynomial([(0, -1), (4, 3), (u32::MAX, 1)])?;
     assert_eq!(p.truncate(4).degree(), Some(0));
     assert_eq!(p.truncate(0).degree(), None);
+    Ok(())
 }
 
 impl Polynomial {
@@ -292,28 +337,50 @@ impl Polynomial {
     }
 }
 #[test]
-fn skip_overflow() {
-    let p = Polynomial::from_terms([(3, i64::MAX), (0, 1)]).unwrap();
+fn skip_overflow() -> Result<(), &'static str> {
+    let p = polynomial([(3, i64::MAX), (0, 1)])?;
     assert!(p.checked_mul(&p).is_none());
     assert_eq!(p.mul_truncated(&p, 3), Some(p.truncate(3)));
+    Ok(())
 }
 
 #[test]
-fn identities() {
+fn identities() -> Result<(), &'static str> {
     for a in -3..=3 {
         for b in -3..=3 {
-            let p = Polynomial::from_terms([(3, a), (0, b)]).unwrap();
-            let q = Polynomial::from_terms([(1, b), (2, a)]).unwrap();
-            let product = p.checked_mul(&q).unwrap();
+            let p = polynomial([(3, a), (0, b)])?;
+            let q = polynomial([(1, b), (2, a)])?;
+            let product = p
+                .checked_mul(&q)
+                .ok_or("O produto de coeficientes pequenos deve caber em i64")?;
             for x in -4i64..=4 {
                 assert_eq!(
                     product.evaluate(x),
                     Some((a * x.pow(3) + b) * (b * x + a * x * x))
                 );
             }
-            let left = p.derivative().unwrap().checked_mul(&q).unwrap();
-            let right = q.derivative().unwrap().checked_mul(&p).unwrap();
+            let left = p
+                .derivative()
+                .ok_or("Operação polinomial válida retornou None")?
+                .checked_mul(&q)
+                .ok_or("Operação polinomial válida retornou None")?;
+            let right = q
+                .derivative()
+                .ok_or("Operação polinomial válida retornou None")?
+                .checked_mul(&p)
+                .ok_or("Operação polinomial válida retornou None")?;
             assert_eq!(left.checked_add(&right), product.derivative());
         }
     }
+    Ok(())
+}
+
+#[test]
+fn division_overflow_preserves_inputs() -> Result<(), &'static str> {
+    let p = Polynomial::from_terms([(1, 2)]).ok_or("Dividendo inválido")?;
+    let d = Polynomial::from_terms([(1, 1), (0, i64::MAX)]).ok_or("Divisor inválido")?;
+    assert_eq!(p.div_rem(&d), None);
+    assert_eq!(p.coefficient(1), 2);
+    assert_eq!(d.coefficient(0), i64::MAX);
+    Ok(())
 }
