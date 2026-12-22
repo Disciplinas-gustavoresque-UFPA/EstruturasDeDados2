@@ -81,3 +81,24 @@ fn insertion() {
     assert!(!t.push('a'));
     assert_eq!(t.distinct(), 3);
 }
+
+impl Extend<char> for Eertree {
+    fn extend<I: IntoIterator<Item = char>>(&mut self, it: I) {
+        for c in it {
+            self.push(c);
+        }
+    }
+}
+impl FromIterator<char> for Eertree {
+    fn from_iter<I: IntoIterator<Item = char>>(it: I) -> Self {
+        let mut tree = Self::default();
+        tree.extend(it);
+        tree
+    }
+}
+#[test]
+fn chunks() {
+    let mut t: Eertree = "ab".chars().collect();
+    t.extend("aba".chars());
+    assert_eq!(t.distinct(), 5);
+}
