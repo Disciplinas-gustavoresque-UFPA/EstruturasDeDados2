@@ -43,9 +43,7 @@ fn median(values: &mut [u128; REPETITIONS]) -> u128 {
     while i < REPETITIONS {
         let mut j = i;
         while j > 0 && values[j - 1] > values[j] {
-            let tmp = values[j - 1];
-            values[j - 1] = values[j];
-            values[j] = tmp;
+            values.swap(j - 1, j);
             j -= 1;
         }
         i += 1;
