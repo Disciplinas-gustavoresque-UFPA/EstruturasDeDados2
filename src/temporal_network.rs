@@ -216,3 +216,20 @@ fn earliest() {
     g.window(1, 2, 1, 3).unwrap();
     assert_eq!(g.earliest(0), Ok(Some(vec![0, 2, 3])));
 }
+
+impl Network {
+    /// Amplitude exata da janela ou None para uma janela ilimitada.
+    pub fn slack(&self, origin: usize, event: usize) -> Result<Option<u128>, Error> {
+        Ok(self
+            .lower(origin, event)?
+            .zip(self.upper(origin, event)?)
+            .map(|(l, r)| l.abs_diff(r)))
+    }
+}
+#[test]
+fn flexibility() {
+    let mut g = Network::new(2);
+    assert_eq!(g.slack(0, 1), Ok(None));
+    g.window(0, 1, -3, 4).unwrap();
+    assert_eq!(g.slack(0, 1), Ok(Some(7)));
+}
