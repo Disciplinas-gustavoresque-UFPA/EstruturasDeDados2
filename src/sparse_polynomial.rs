@@ -198,3 +198,23 @@ fn binomial() {
     assert_eq!(p.power(5).unwrap().coefficient(2), 10);
     assert_eq!(Polynomial::default().power(0).unwrap().coefficient(0), 1);
 }
+
+impl Polynomial {
+    /// Substitui x por inner.
+    pub fn compose(&self, inner: &Self) -> Option<Self> {
+        let mut out = Self::default();
+        let mut prev = self.degree().unwrap_or(0);
+        for (&e, &v) in self.0.iter().rev() {
+            out = out.checked_mul(&inner.power(prev - e)?)?;
+            out.accumulate(0, v)?;
+            prev = e;
+        }
+        out.checked_mul(&inner.power(prev)?)
+    }
+}
+#[test]
+fn substitution() {
+    let p = Polynomial::from_terms([(2, 2), (1, -1)]).unwrap();
+    let q = Polynomial::from_terms([(1, 1), (0, 3)]).unwrap();
+    assert_eq!(p.compose(&q).unwrap().evaluate(2), p.evaluate(5));
+}
