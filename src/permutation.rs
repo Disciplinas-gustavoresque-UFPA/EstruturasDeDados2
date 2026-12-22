@@ -108,7 +108,7 @@ fn composition() {
 impl Permutation {
     /// O(n) inclusive para expoentes negativos e i128::MIN.
     pub fn power(&self, exponent: i128) -> Self {
-        let mut out = self.clone();
+        let mut out = Self(vec![0; self.0.len()]);
         for cycle in self.cycles() {
             let n = cycle.len();
             let shift = exponent.rem_euclid(n as i128) as usize;
@@ -149,8 +149,9 @@ fn period() {
 impl Permutation {
     /// Trocas a executar na ordem devolvida. Um ciclo de tamanho k exige k−1 trocas.
     pub fn swaps(&self) -> Vec<(usize, usize)> {
-        let mut swaps = Vec::new();
-        for c in self.cycles() {
+        let cycles = self.cycles();
+        let mut swaps = Vec::with_capacity(self.0.len() - cycles.len());
+        for c in cycles {
             for &j in &c[1..] {
                 swaps.push((c[0], j))
             }
