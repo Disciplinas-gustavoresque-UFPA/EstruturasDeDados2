@@ -147,3 +147,30 @@ fn derivative() {
     let p = Polynomial::from_terms([(0, 7), (5, 2)]).unwrap();
     assert_eq!(p.derivative(), Polynomial::from_terms([(4, 10)]));
 }
+
+impl Polynomial {
+    /// Primitiva com constante zero. Rejeita coeficientes fracionários.
+    pub fn integral(&self) -> Option<Self> {
+        let mut p = Self::default();
+        for (&e, &v) in &self.0 {
+            let j = e.checked_add(1)?;
+            let divisor = i64::from(j);
+            if v % divisor != 0 {
+                return None;
+            }
+            p.0.insert(j, v / divisor);
+        }
+        Some(p)
+    }
+}
+#[test]
+fn primitive() {
+    let p = Polynomial::from_terms([(2, -6)]).unwrap();
+    assert_eq!(p.integral().unwrap().derivative(), Some(p));
+    assert!(
+        Polynomial::from_terms([(1, 1)])
+            .unwrap()
+            .integral()
+            .is_none()
+    );
+}
