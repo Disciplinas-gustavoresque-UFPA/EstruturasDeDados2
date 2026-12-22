@@ -90,7 +90,11 @@ fn insertion() {
 
 impl Extend<char> for Eertree {
     fn extend<I: IntoIterator<Item = char>>(&mut self, it: I) {
-        for c in it {
+        let chars = it.into_iter();
+        let additional = chars.size_hint().0;
+        self.text.reserve(additional);
+        self.history.reserve(additional);
+        for c in chars {
             self.push(c);
         }
     }
@@ -270,7 +274,8 @@ fn complete() {
 impl Eertree {
     /// O(n²) no pior caso e O(n) de memória auxiliar.
     pub fn partition(&self) -> Vec<&[char]> {
-        let mut dp = vec![(0, 0)];
+        let mut dp = Vec::with_capacity(self.history.len() + 1);
+        dp.push((0, 0));
         for (i, &last) in self.history.iter().enumerate() {
             let mut id = last;
             let mut best = (usize::MAX, 0);
@@ -282,7 +287,7 @@ impl Eertree {
             dp.push(best);
         }
         let mut end = self.text.len();
-        let mut parts = Vec::new();
+        let mut parts = Vec::with_capacity(dp[end].0);
         while end > 0 {
             let start = dp[end].1;
             parts.push(&self.text[start..end]);
