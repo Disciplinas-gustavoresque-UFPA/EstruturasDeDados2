@@ -338,3 +338,36 @@ fn overflow() {
     assert_eq!(g.window(1, 2, i128::MIN, 0), Err(Error::Overflow));
     assert_eq!(old, g);
 }
+
+#[test]
+fn enumeration() {
+    for a in -3..=3 {
+        for b in -3..=3 {
+            let mut g = Network::new(3);
+            g.window(0, 1, -2, 2).unwrap();
+            g.window(0, 2, -2, 2).unwrap();
+            let mut feasible = vec![];
+            for x in -2..=2 {
+                for y in -2..=2 {
+                    if y - x <= a && x - y <= b {
+                        feasible.push([0, x, y]);
+                    }
+                }
+            }
+            let ok = g.constrain_all(&[(1, 2, a), (2, 1, b)]).is_ok();
+            assert_eq!(ok, !feasible.is_empty());
+            if !ok {
+                continue;
+            }
+            assert!(g.accepts(&g.schedule()));
+            for i in 0..3 {
+                for j in 0..3 {
+                    assert_eq!(
+                        g.upper(i, j).unwrap(),
+                        feasible.iter().map(|t| t[j] - t[i]).max()
+                    );
+                }
+            }
+        }
+    }
+}
