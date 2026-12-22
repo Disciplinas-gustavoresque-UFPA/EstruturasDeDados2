@@ -102,3 +102,15 @@ fn chunks() {
     t.extend("aba".chars());
     assert_eq!(t.distinct(), 5);
 }
+
+impl Eertree {
+    pub fn longest_suffix(&self) -> &[char] {
+        &self.text[self.text.len() - self.nodes[self.last].len as usize..]
+    }
+}
+#[test]
+fn suffix() {
+    let t: Eertree = "abcçc".chars().collect();
+    assert_eq!(t.longest_suffix(), ['c', 'ç', 'c']);
+    assert!(Eertree::default().longest_suffix().is_empty());
+}
