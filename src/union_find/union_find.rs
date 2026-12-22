@@ -88,3 +88,92 @@ impl UnionFind{
 
 
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_estado_inicial() {
+        let mut dsu = UnionFind::new(5);
+        for i in 0..5 {
+            assert_eq!(dsu.find(i), i);
+        }
+        assert_eq!(dsu.count(), 5);
+    }
+
+    #[test]
+    fn test_representantes_distintos() {
+        let mut dsu = UnionFind::new(5);
+        assert_ne!(dsu.find(0), dsu.find(1));
+        assert!(!dsu.is_same_set(2, 4));
+    }
+
+    #[test]
+    fn test_conexao_e_transitividade() {
+        let mut dsu = UnionFind::new(5);
+        assert!(dsu.union(0, 1));
+        assert!(dsu.union(1, 2));
+
+        assert_eq!(dsu.find(0), dsu.find(2));
+        assert!(dsu.is_same_set(0, 2));
+        assert!(!dsu.is_same_set(0, 3));
+    }
+
+    #[test]
+    fn test_uniao_redundante() {
+        let mut dsu = UnionFind::new(5);
+        assert!(dsu.union(0, 1));
+        assert!(!dsu.union(0, 1));
+        assert!(!dsu.union(1, 0));
+    }
+
+    #[test]
+    fn test_tamanho_dos_grupos() {
+        let mut dsu = UnionFind::new(5);
+        dsu.union(0, 1); // tamanho 2
+        dsu.union(2, 3); // tamanho 2
+        dsu.union(3, 4); // tamanho 3
+
+        dsu.union(0, 2); // une grupo de 2 com grupo de 3 -> 5
+        assert_eq!(dsu.set_size(0), 5);
+        assert_eq!(dsu.set_size(4), 5);
+    }
+
+    #[test]
+    fn test_path_compression() {
+        let mut dsu = UnionFind::new(4);
+        // cria uma estrutura com altura > 1 manualmente para testar o achatamento
+        dsu.pai[1] = 0;
+        dsu.pai[2] = 1;
+        dsu.pai[3] = 2;
+
+        // antes do find(3), o pai de 3 é 2
+        assert_eq!(dsu.pai[3], 2);
+
+        // executa find(3) para comprimir o caminho até a raiz (0)
+        assert_eq!(dsu.find(3), 0);
+
+        // agora todos os nós no caminho devem apontar diretamente para 0
+        assert_eq!(dsu.pai[3], 0);
+        assert_eq!(dsu.pai[2], 0);
+        assert_eq!(dsu.pai[1], 0);
+    }
+
+    #[test]
+    fn test_contagem_de_conjuntos() {
+        let mut dsu = UnionFind::new(5);
+        assert_eq!(dsu.count(), 5);
+
+        assert!(dsu.union(0, 1));
+        assert_eq!(dsu.count(), 4);
+
+        // união redundante não altera a contagem
+        assert!(!dsu.union(0, 1));
+        assert_eq!(dsu.count(), 4);
+
+        assert!(dsu.union(2, 3));
+        assert_eq!(dsu.count(), 3);
+    }
+}
+
+
