@@ -201,3 +201,24 @@ fn previous_suffixes() {
     let t: Eertree = "abca".chars().collect();
     assert_eq!(t.suffix_lengths().collect::<Vec<_>>(), [1, 1, 1, 1]);
 }
+
+impl Eertree {
+    /// Frequências na mesma ordem de spans, em tempo e espaço O(n).
+    pub fn frequencies(&self) -> Vec<usize> {
+        let mut counts = vec![0; self.nodes.len()];
+        for &id in &self.history {
+            counts[id] += 1
+        }
+        // Os destinos das ligações sempre precedem suas origens.
+        for id in (2..self.nodes.len()).rev() {
+            counts[self.nodes[id].link] += counts[id]
+        }
+        counts.drain(..2);
+        counts
+    }
+}
+#[test]
+fn overlapping() {
+    let t: Eertree = "aaaa".chars().collect();
+    assert_eq!(t.frequencies(), [4, 3, 2, 1]);
+}
