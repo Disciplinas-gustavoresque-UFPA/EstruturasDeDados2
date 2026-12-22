@@ -278,3 +278,31 @@ fn hall() {
             .is_none()
     );
 }
+
+impl Bipartite {
+    /// None se algum vértice estiver isolado.
+    pub fn minimum_edge_cover(&self) -> Option<Vec<(usize, usize)>> {
+        let m = self.maximum();
+        let mut result: Vec<_> = m.pairs().collect();
+        let (left, right) = m.unmatched();
+        for u in left {
+            result.push((u, *self.edges[u].first()?))
+        }
+        let rev = self.transpose();
+        for v in right {
+            result.push((*rev.edges[v].first()?, v))
+        }
+        Some(result)
+    }
+}
+#[test]
+fn edge_cover() {
+    let g = Bipartite::new(2, 1, &[(0, 0), (1, 0)]).unwrap();
+    assert_eq!(g.minimum_edge_cover().unwrap().len(), 2);
+    assert!(
+        Bipartite::new(0, 1, &[])
+            .unwrap()
+            .minimum_edge_cover()
+            .is_none()
+    );
+}
