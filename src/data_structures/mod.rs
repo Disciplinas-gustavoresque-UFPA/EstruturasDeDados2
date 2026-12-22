@@ -1,3 +1,4 @@
+pub mod leftist_heap;
 pub mod bitset;
 pub mod max_heap;
 pub mod min_max_heap;
