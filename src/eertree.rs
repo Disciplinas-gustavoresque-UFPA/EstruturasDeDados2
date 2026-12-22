@@ -251,3 +251,18 @@ fn proper_borders() {
     let t: Eertree = "aaaa".chars().collect();
     assert_eq!(t.borders().collect::<Vec<_>>(), [3, 2, 1]);
 }
+
+impl Eertree {
+    /// Devolve somente os caracteres que faltam à direita.
+    pub fn completion(&self) -> impl Iterator<Item = char> + '_ {
+        self.text[..self.text.len() - self.longest_suffix().len()]
+            .iter()
+            .rev()
+            .copied()
+    }
+}
+#[test]
+fn complete() {
+    let t: Eertree = "abcc".chars().collect();
+    assert_eq!(t.completion().collect::<String>(), "ba");
+}
