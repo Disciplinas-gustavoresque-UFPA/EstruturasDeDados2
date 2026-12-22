@@ -145,3 +145,20 @@ fn period() {
     assert_eq!(Permutation(vec![1, 0, 3, 4, 2]).order(), Some(6));
     assert_eq!(Permutation(vec![]).order(), Some(1));
 }
+
+impl Permutation {
+    /// Trocas a executar na ordem devolvida. Um ciclo de tamanho k exige k−1 trocas.
+    pub fn swaps(&self) -> Vec<(usize, usize)> {
+        let mut swaps = Vec::new();
+        for c in self.cycles() {
+            for &j in &c[1..] {
+                swaps.push((c[0], j))
+            }
+        }
+        swaps
+    }
+}
+#[test]
+fn transpositions() {
+    assert_eq!(Permutation(vec![2, 0, 1]).swaps(), [(0, 2), (0, 1)]);
+}
