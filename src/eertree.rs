@@ -162,3 +162,27 @@ fn tied_max() {
     let t: Eertree = "abacdcd".chars().collect();
     assert_eq!(t.longest(), ['a', 'b', 'a']);
 }
+
+impl Eertree {
+    /// Não considera a palavra vazia.
+    pub fn contains(&self, word: &[char]) -> bool {
+        let mut id = if word.len().is_multiple_of(2) { 1 } else { 0 };
+        for i in (0..word.len().div_ceil(2)).rev() {
+            if word[i] != word[word.len() - 1 - i] {
+                return false;
+            }
+            let Some(&child) = self.nodes[id].edges.get(&word[i]) else {
+                return false;
+            };
+            id = child;
+        }
+        id > 1
+    }
+}
+#[test]
+fn membership() {
+    let t: Eertree = "abba".chars().collect();
+    assert!(t.contains(&['b', 'b']));
+    assert!(!t.contains(&['b', 'a']));
+    assert!(!t.contains(&[]));
+}
