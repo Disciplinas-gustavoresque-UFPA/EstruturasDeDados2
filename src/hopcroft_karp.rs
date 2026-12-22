@@ -101,3 +101,45 @@ fn conflicts() {
     assert!(!g.is_matching(&[(0, usize::MAX)]));
     assert!(g.is_matching(&[(1, 0)]));
 }
+
+impl Bipartite {
+    // Cada camada conta uma aresta até a direita e, se necessário, o retorno pelo par.
+    fn layers(&self, m: &Matching) -> (Vec<usize>, usize) {
+        let mut dist = vec![usize::MAX; self.edges.len()];
+        let mut queue = std::collections::VecDeque::new();
+        for (u, partner) in m.left.iter().enumerate() {
+            if partner.is_none() {
+                dist[u] = 0;
+                queue.push_back(u)
+            }
+        }
+        let mut limit = usize::MAX;
+        while let Some(u) = queue.pop_front() {
+            if dist[u] >= limit {
+                continue;
+            }
+            for &v in &self.edges[u] {
+                match m.right[v] {
+                    None => limit = dist[u] + 1,
+                    Some(w) if dist[w] == usize::MAX => {
+                        dist[w] = dist[u] + 1;
+                        queue.push_back(w)
+                    }
+                    _ => {}
+                }
+            }
+        }
+        (dist, limit)
+    }
+    /// Número de arestas de um caminho aumentante mínimo após a etapa gulosa.
+    pub fn greedy_distance(&self) -> Option<usize> {
+        let (_, d) = self.layers(&self.greedy());
+        (d != usize::MAX).then(|| 2 * d - 1)
+    }
+}
+#[test]
+fn alternating_distance() {
+    let g = Bipartite::new(2, 2, &[(0, 0), (0, 1), (1, 0)]).unwrap();
+    assert_eq!(g.greedy_distance(), Some(3));
+    assert_eq!(Bipartite::new(0, 0, &[]).unwrap().greedy_distance(), None);
+}
