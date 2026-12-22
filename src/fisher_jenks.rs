@@ -68,7 +68,7 @@ fn reconstructs_limits() {
 }
 
 #[test]
-fn matches_exhaustive_partitions() {
+fn matches_exhaustive_partitions() -> Result<(), &'static str> {
     fn cost(mut data: &[i32], limits: &[i32]) -> f64 {
         let mut total = 0.;
         for &limit in limits {
@@ -87,7 +87,9 @@ fn matches_exhaustive_partitions() {
     for data in [&[-8, -2, -1, 0, 6, 7][..], &[1, 1, 1, 3, 5, 5, 8, 9]] {
         let mut distinct = data.to_vec();
         distinct.dedup();
-        let last = distinct.pop().unwrap();
+        let last = distinct
+            .pop()
+            .ok_or("A amostra de referência deve ter pelo menos um valor")?;
         for mask in 0..1usize << distinct.len() {
             let mut limits: Vec<_> = distinct
                 .iter()
@@ -96,8 +98,10 @@ fn matches_exhaustive_partitions() {
                 .map(|(_, v)| *v)
                 .collect();
             limits.push(last);
-            let actual = breaks(data, limits.len()).unwrap();
+            let actual = breaks(data, limits.len())
+                .ok_or("A partição enumerada prova que o número de classes é viável")?;
             assert!(cost(data, &actual) <= cost(data, &limits) + 1e-10);
         }
     }
+    Ok(())
 }
