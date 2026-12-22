@@ -161,3 +161,26 @@ fn validate() {
     assert!(!g.accepts(&[i128::MIN, i128::MAX]));
     assert!(!g.accepts(&[0]));
 }
+
+impl Network {
+    /// Distâncias a uma origem virtual com arestas de peso zero para todos.
+    pub fn schedule(&self) -> Vec<i128> {
+        let mut times = vec![0; self.bounds.len()];
+        for row in &self.bounds {
+            for (time, bound) in times.iter_mut().zip(row) {
+                if let Some(v) = bound {
+                    *time = (*time).min(*v)
+                }
+            }
+        }
+        times
+    }
+}
+#[test]
+fn disconnected() {
+    let mut g = Network::new(5);
+    g.window(0, 1, 5, 7).unwrap();
+    g.window(2, 3, -7, -2).unwrap();
+    assert!(g.accepts(&g.schedule()));
+    assert!(Network::new(0).schedule().is_empty());
+}
