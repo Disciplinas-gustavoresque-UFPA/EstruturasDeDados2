@@ -255,3 +255,22 @@ fn last() {
     assert_eq!(Permutation(vec![2, 1, 0]).rank(), Some(5));
     assert_eq!(Permutation((0..40).rev().collect()).rank(), None);
 }
+
+impl Permutation {
+    pub fn unrank(n: usize, mut rank: u128) -> Option<Self> {
+        let mut code = vec![0; n];
+        for base in 1..=n {
+            code[n - base] = (rank % base as u128) as usize;
+            rank /= base as u128;
+        }
+        if rank != 0 {
+            return None;
+        }
+        Self::from_lehmer(&code)
+    }
+}
+#[test]
+fn rank_bounds() {
+    assert!(Permutation::unrank(3, 6).is_none());
+    assert_eq!(Permutation::unrank(0, 0).unwrap().image().len(), 0);
+}
