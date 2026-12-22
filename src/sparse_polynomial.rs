@@ -218,3 +218,33 @@ fn substitution() {
     let q = Polynomial::from_terms([(1, 1), (0, 3)]).unwrap();
     assert_eq!(p.compose(&q).unwrap().evaluate(2), p.evaluate(5));
 }
+
+impl Polynomial {
+    /// Retorna (quociente, resto) ou None se o divisor for zero, ocorrer
+    /// estouro ou algum passo exigir coeficientes não inteiros.
+    pub fn div_rem(&self, divisor: &Self) -> Option<(Self, Self)> {
+        let (&d, &lead) = divisor.0.last_key_value()?;
+        let mut q = Self::default();
+        let mut r = self.clone();
+        while let Some((&e, &c)) = r.0.last_key_value() {
+            if e < d {
+                break;
+            }
+            if c.checked_rem(lead)? != 0 {
+                return None;
+            }
+            let v = c.checked_div(lead)?;
+            q.0.insert(e - d, v);
+            r = r.checked_sub(&divisor.shift_scale(e - d, v)?)?;
+        }
+        Some((q, r))
+    }
+}
+#[test]
+fn division() {
+    let p = Polynomial::from_terms([(3, 1), (0, 4)]).unwrap();
+    let d = Polynomial::from_terms([(1, 1), (0, -1)]).unwrap();
+    let (q, r) = p.div_rem(&d).unwrap();
+    assert_eq!(r.coefficient(0), 5);
+    assert_eq!(q.checked_mul(&d).unwrap().checked_add(&r), Some(p));
+}
