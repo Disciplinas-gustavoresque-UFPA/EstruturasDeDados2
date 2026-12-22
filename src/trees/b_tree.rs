@@ -195,10 +195,10 @@ impl<K: Ord, V> BTree<K, V> {
             }
             out.push(&node.keys[i]);
         }
-        if !node.is_leaf {
-            if let Some(last) = node.children.last() {
-                Self::collect_keys(last, out);
-            }
+        if !node.is_leaf
+            && let Some(last) = node.children.last()
+        {
+            Self::collect_keys(last, out);
         }
     }
 }
