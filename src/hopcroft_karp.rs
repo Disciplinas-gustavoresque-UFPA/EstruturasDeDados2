@@ -46,3 +46,38 @@ fn reverse() {
     let g = Bipartite::new(1, 3, &[(0, 2)]).unwrap().transpose();
     assert_eq!(g.edges, [vec![], vec![], vec![0]]);
 }
+
+#[derive(Debug, Clone)]
+pub struct Matching {
+    left: Vec<Option<usize>>,
+    right: Vec<Option<usize>>,
+}
+impl Matching {
+    pub fn pairs(&self) -> impl Iterator<Item = (usize, usize)> + '_ {
+        self.left
+            .iter()
+            .enumerate()
+            .filter_map(|(u, &v)| v.map(|v| (u, v)))
+    }
+}
+impl Bipartite {
+    /// Solução inicial maximal, possivelmente de cardinalidade inferior à ótima.
+    pub fn greedy(&self) -> Matching {
+        let mut m = Matching {
+            left: vec![None; self.edges.len()],
+            right: vec![None; self.right],
+        };
+        for (u, row) in self.edges.iter().enumerate() {
+            if let Some(&v) = row.iter().find(|&&v| m.right[v].is_none()) {
+                m.left[u] = Some(v);
+                m.right[v] = Some(u);
+            }
+        }
+        m
+    }
+}
+#[test]
+fn greedy_trap() {
+    let g = Bipartite::new(2, 2, &[(0, 0), (0, 1), (1, 0)]).unwrap();
+    assert_eq!(g.greedy().pairs().count(), 1);
+}
