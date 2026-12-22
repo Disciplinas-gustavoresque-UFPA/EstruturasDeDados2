@@ -300,3 +300,34 @@ fn factors() {
         [2, 3]
     );
 }
+
+#[test]
+fn exhaustive() {
+    for n in 0..=8 {
+        for mask in 0..1 << n {
+            let x: Vec<_> = (0..n)
+                .map(|i| if mask & (1 << i) == 0 { 'a' } else { 'b' })
+                .collect();
+            let tree: Eertree = x.iter().copied().collect();
+            let mut freq = BTreeMap::new();
+            let mut cuts: Vec<_> = (0..=n).collect();
+            for j in 1..=n {
+                for i in 0..j {
+                    let w = &x[i..j];
+                    if w.iter().eq(w.iter().rev()) {
+                        *freq.entry(w).or_insert(0) += 1;
+                        cuts[j] = cuts[j].min(1 + cuts[i]);
+                    }
+                }
+            }
+            assert_eq!(tree.partition().len(), cuts[n]);
+            assert_eq!(
+                tree.spans()
+                    .map(|r| &x[r])
+                    .zip(tree.frequencies())
+                    .collect::<BTreeMap<_, _>>(),
+                freq
+            );
+        }
+    }
+}
