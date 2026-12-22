@@ -35,15 +35,11 @@ impl SuffixArray {
         while k < n {
             let cmp_key = |&i: &usize| -> (usize, isize) {
                 let first = rank[i];
-                let second = if i + k < n {
-                    rank[i + k] as isize
-                } else {
-                    -1
-                };
+                let second = if i + k < n { rank[i + k] as isize } else { -1 };
                 (first, second)
             };
 
-            sa.sort_by(|a, b| cmp_key(a).cmp(&cmp_key(b)));
+            sa.sort_by_key(cmp_key);
 
             tmp_rank[sa[0]] = 0;
             for idx in 1..n {
@@ -96,9 +92,7 @@ impl SuffixArray {
             }
 
             lcp[rank[i]] = h;
-            if h > 0 {
-                h -= 1;
-            }
+            h = h.saturating_sub(1);
         }
 
         lcp
@@ -145,7 +139,6 @@ impl SuffixArray {
         }
         let start = lo;
 
-        lo = start;
         hi = n;
         while lo < hi {
             let mid = lo + (hi - lo) / 2;
@@ -180,6 +173,10 @@ impl SuffixArray {
     }
 
     /// Retorna todos os índices iniciais onde `pattern` ocorre no texto (em ordem crescente).
+    ///
+    /// Complexidade de tempo: `O(m log n + k + k log k)`, onde `m` é o tamanho do padrão,
+    /// `n` o tamanho do texto e `k` o número de ocorrências (cópia e ordenação da saída).
+    /// Complexidade de espaço: `O(k)` para o vetor de saída.
     pub fn find_occurrences(&self, pattern: &str) -> Vec<usize> {
         if pattern.is_empty() {
             return (0..=self.text.len()).collect();
