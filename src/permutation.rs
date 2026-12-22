@@ -222,3 +222,18 @@ impl Permutation {
 fn digits() {
     assert_eq!(Permutation(vec![3, 0, 2, 1]).lehmer(), [3, 0, 1, 0]);
 }
+
+impl Permutation {
+    pub fn from_lehmer(code: &[usize]) -> Option<Self> {
+        let mut pool: Vec<_> = (0..code.len()).collect();
+        code.iter()
+            .map(|&d| (d < pool.len()).then(|| pool.remove(d)))
+            .collect::<Option<Vec<_>>>()
+            .map(Self)
+    }
+}
+#[test]
+fn decode() {
+    assert!(Permutation::from_lehmer(&[1, 1]).is_none());
+    assert_eq!(Permutation::from_lehmer(&[1, 0]).unwrap().image(), [1, 0]);
+}
