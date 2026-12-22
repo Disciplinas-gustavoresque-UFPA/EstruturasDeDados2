@@ -361,3 +361,22 @@ fn long_chain() {
     assert_eq!(g.greedy_distance(), Some(2 * n - 1));
     assert_eq!(g.maximum().pairs().count(), n);
 }
+
+#[test]
+fn phases() {
+    let edges = [
+        (0, 0),
+        (0, 0),
+        (0, 1),
+        (1, 0),
+        (2, 2),
+        (2, 3),
+        (3, 3),
+        (3, 4),
+        (4, 2),
+    ];
+    let g = Bipartite::new(5, 5, &edges).unwrap();
+    assert_eq!(g.greedy_distance(), Some(3));
+    assert_eq!(g.maximum().pairs().count(), 5);
+    assert_eq!(g.transpose().maximum().pairs().count(), 5);
+}
