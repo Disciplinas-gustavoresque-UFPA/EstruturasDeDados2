@@ -1,5 +1,6 @@
 use super::{BTree, DEFAULT_MIN_DEGREE, Node};
 use std::collections::BTreeMap;
+use std::ops::Bound;
 
 struct Rng(u64);
 
@@ -578,4 +579,160 @@ fn estresse_grande_volume_e_limite_de_altura() {
     assert!(tree.is_empty());
     assert_eq!(tree.height(), 0);
     assert_invariants(&tree);
+}
+
+#[test]
+fn atualizacoes_em_massa_mantem_len_e_chaves_com_splits() {
+    for &t in &[2, 3, DEFAULT_MIN_DEGREE] {
+        let n = 400i32;
+        let mut tree: BTree<i32, i32> = BTree::with_min_degree(t);
+        let mut reference: BTreeMap<i32, i32> = BTreeMap::new();
+
+        for k in 0..n {
+            assert_eq!(tree.insert(k, k), reference.insert(k, k));
+        }
+        assert_eq!(tree.len(), n as usize);
+        assert_invariants(&tree);
+
+        // Várias rodadas de atualização de chaves existentes em ordens distintas
+        // (forçando splits preventivos em nós cheios sem alterar a cardinalidade).
+        let mut rng = Rng::new(0x5A5A_1234 + t as u64);
+        for round in 1..=5 {
+            for i in 0..n {
+                let k = match round % 3 {
+                    0 => i,
+                    1 => n - 1 - i,
+                    _ => rng.gen_range(n as usize) as i32,
+                };
+                let new_val = k * 100 + round;
+                assert_eq!(tree.insert(k, new_val), reference.insert(k, new_val));
+                assert_eq!(tree.len(), n as usize);
+            }
+            assert_invariants(&tree);
+        }
+
+        assert!(tree.iter().eq(reference.iter()));
+    }
+}
+
+#[test]
+fn consulta_range_todos_os_limites_e_diferencial() {
+    let empty: BTree<i32, i32> = BTree::new();
+    assert_eq!(empty.range(0..10).next(), None);
+    assert_eq!(empty.range(..).next(), None);
+
+    for &t in &[2, 3, DEFAULT_MIN_DEGREE] {
+        let mut tree: BTree<i32, i32> = BTree::with_min_degree(t);
+        let mut reference: BTreeMap<i32, i32> = BTreeMap::new();
+
+        // Insere chaves pares de 0 a 198 para testar limites existentes e inexistentes.
+        for k in (0..200).step_by(2) {
+            tree.insert(k, k * 10);
+            reference.insert(k, k * 10);
+        }
+
+        assert!(tree.range(..).eq(reference.range(..)));
+        assert!(tree.range(20..80).eq(reference.range(20..80)));
+        assert!(tree.range(20..=80).eq(reference.range(20..=80)));
+        assert!(tree.range(21..81).eq(reference.range(21..81)));
+        assert!(tree.range(21..=81).eq(reference.range(21..=81)));
+        assert!(tree.range(..50).eq(reference.range(..50)));
+        assert!(tree.range(..=50).eq(reference.range(..=50)));
+        assert!(tree.range(150..).eq(reference.range(150..)));
+        assert!(tree.range(300..400).eq(reference.range(300..400)));
+        assert!(tree.range(-100..-10).eq(reference.range(-100..-10)));
+        assert!(tree.range(40..40).eq(reference.range(40..40)));
+        assert!(tree.range(40..=40).eq(reference.range(40..=40)));
+        assert!(tree.range(41..=41).eq(reference.range(41..=41)));
+        assert!(
+            tree.range((Bound::Excluded(20), Bound::Included(80)))
+                .eq(reference.range((Bound::Excluded(20), Bound::Included(80))))
+        );
+        assert!(
+            tree.range((Bound::Excluded(20), Bound::Excluded(80)))
+                .eq(reference.range((Bound::Excluded(20), Bound::Excluded(80))))
+        );
+        assert!(
+            tree.range((Bound::Excluded(21), Bound::Excluded(79)))
+                .eq(reference.range((Bound::Excluded(21), Bound::Excluded(79))))
+        );
+
+        let mut fused = tree.range(10..16);
+        assert_eq!(fused.next(), Some((&10, &100)));
+        assert_eq!(fused.next(), Some((&12, &120)));
+        assert_eq!(fused.next(), Some((&14, &140)));
+        assert_eq!(fused.next(), None);
+        assert_eq!(fused.next(), None);
+    }
+
+    // Suporte a Borrow<Q>: consulta por `&str` em chaves `String`.
+    let mut words: BTree<String, usize> = BTree::with_min_degree(2);
+    for (idx, w) in ["alpha", "beta", "delta", "gamma", "omega"]
+        .into_iter()
+        .enumerate()
+    {
+        words.insert(w.to_string(), idx);
+    }
+    let slice: Vec<&str> = words
+        .range::<str, _>((Bound::Included("beta"), Bound::Excluded("omega")))
+        .map(|(k, _)| k.as_str())
+        .collect();
+    assert_eq!(slice, vec!["beta", "delta", "gamma"]);
+}
+
+#[test]
+#[should_panic(expected = "limite inicial")]
+fn range_invertido_causa_panic() {
+    let tree: BTree<i32, i32> = BTree::new();
+    let _ = tree.range((Bound::Included(10), Bound::Excluded(5)));
+}
+
+#[test]
+#[should_panic(expected = "excluído")]
+fn range_excluido_igual_causa_panic() {
+    let tree: BTree<i32, i32> = BTree::new();
+    let _ = tree.range((Bound::Excluded(5), Bound::Excluded(5)));
+}
+
+#[test]
+fn double_ended_iter_e_into_iter() {
+    let mut tree: BTree<i32, i32> = BTree::with_min_degree(2);
+    assert_eq!(tree.iter().next_back(), None);
+    assert_eq!(tree.clone().into_iter().next(), None);
+
+    for k in 0..50 {
+        tree.insert(k, k * 2);
+    }
+
+    let rev: Vec<(i32, i32)> = tree.iter().rev().map(|(&k, &v)| (k, v)).collect();
+    let expected_rev: Vec<(i32, i32)> = (0..50).rev().map(|k| (k, k * 2)).collect();
+    assert_eq!(rev, expected_rev);
+
+    // Intercalação de next() e next_back().
+    let mut it = tree.iter();
+    let mut interleaved = Vec::new();
+    while it.len() > 0 {
+        if let Some((&k, _)) = it.next() {
+            interleaved.push(k);
+        }
+        if let Some((&k, _)) = it.next_back() {
+            interleaved.push(k);
+        }
+    }
+    assert_eq!(interleaved.len(), 50);
+    assert_eq!(interleaved[0], 0);
+    assert_eq!(interleaved[1], 49);
+    assert_eq!(interleaved[48], 24);
+    assert_eq!(interleaved[49], 25);
+    assert_eq!(it.next(), None);
+    assert_eq!(it.next_back(), None);
+
+    // IntoIter por valor consome a árvore em ordem crescente.
+    let mut owned = tree.into_iter();
+    assert_eq!(owned.len(), 50);
+    let collected: Vec<(i32, i32)> = owned.by_ref().collect();
+    assert_eq!(collected, (0..50).map(|k| (k, k * 2)).collect::<Vec<_>>());
+    assert_eq!(owned.len(), 0);
+    assert_eq!(owned.next(), None);
+    assert_eq!(owned.next(), None);
 }
