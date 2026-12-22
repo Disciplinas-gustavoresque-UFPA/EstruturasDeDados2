@@ -255,3 +255,24 @@ fn elimination() {
     assert_eq!(h.upper(1, 0), Ok(Some(7)));
     assert_eq!(h.slack(0, 2), Ok(Some(0)));
 }
+
+impl Network {
+    /// Remove as restrições sobre o evento, conservando a projeção restante.
+    pub fn forget(&mut self, event: usize) -> Result<(), Error> {
+        self.upper(event, event)?;
+        self.bounds[event].fill(None);
+        for row in &mut self.bounds {
+            row[event] = None
+        }
+        self.bounds[event][event] = Some(0);
+        Ok(())
+    }
+}
+#[test]
+fn release() {
+    let mut g = Network::new(3);
+    g.constrain_all(&[(0, 1, 2), (1, 2, 3)]).unwrap();
+    g.forget(1).unwrap();
+    assert_eq!(g.upper(0, 2), Ok(Some(5)));
+    assert_eq!(g.upper(0, 1), Ok(None));
+}
