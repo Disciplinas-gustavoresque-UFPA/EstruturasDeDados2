@@ -140,7 +140,10 @@ impl<K: Ord, V> BTree<K, V> {
 
         // A chave/valor na posição `t - 1` sobe para o nó pai.
         let median_key = full_child.keys.pop().expect("filho cheio deve ter mediana");
-        let median_val = full_child.values.pop().expect("filho cheio deve ter mediana");
+        let median_val = full_child
+            .values
+            .pop()
+            .expect("filho cheio deve ter mediana");
 
         if !full_child.is_leaf {
             right_node.children = full_child.children.split_off(t);
@@ -192,10 +195,10 @@ impl<K: Ord, V> BTree<K, V> {
             }
             out.push(&node.keys[i]);
         }
-        if !node.is_leaf {
-            if let Some(last) = node.children.last() {
-                Self::collect_keys(last, out);
-            }
+        if !node.is_leaf
+            && let Some(last) = node.children.last()
+        {
+            Self::collect_keys(last, out);
         }
     }
 }
