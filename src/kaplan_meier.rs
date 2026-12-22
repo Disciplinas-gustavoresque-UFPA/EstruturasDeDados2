@@ -44,3 +44,19 @@ mod tests {
         );
     }
 }
+
+/// Primeiro instante em que a sobrevivência chega a 50% ou menos.
+/// Retorna None se o acompanhamento termina antes desse ponto.
+pub fn median(observations: &[(u64, bool)]) -> Option<u64> {
+    curve(observations)
+        .into_iter()
+        .find(|x| x.1 <= 0.5)
+        .map(|x| x.0)
+}
+
+#[test]
+fn median_can_be_unobserved() {
+    assert_eq!(median(&[(3, true), (4, false)]), Some(3));
+    assert_eq!(median(&[(3, true), (4, false), (5, false)]), None);
+    assert_eq!(median(&[]), None);
+}
