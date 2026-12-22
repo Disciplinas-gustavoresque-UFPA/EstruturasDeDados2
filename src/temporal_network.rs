@@ -96,3 +96,25 @@ fn lower_bound() {
     assert_eq!(g.lower(0, 1), Ok(Some(5)));
     assert_eq!(g.lower(1, 0), Ok(None));
 }
+
+impl Network {
+    /// Impõe min ≤ tempo[b] − tempo[a] ≤ max.
+    pub fn window(&mut self, a: usize, b: usize, min: i128, max: i128) -> Result<(), Error> {
+        if min > max {
+            return Err(Error::Inconsistent);
+        }
+        let mut trial = self.clone();
+        trial.constrain(a, b, max)?;
+        trial.constrain(b, a, min.checked_neg().ok_or(Error::Overflow)?)?;
+        *self = trial;
+        Ok(())
+    }
+}
+#[test]
+fn bounded() {
+    let mut g = Network::new(2);
+    g.window(0, 1, 2, 8).unwrap();
+    let old = g.clone();
+    assert_eq!(g.window(0, 1, 10, 12), Err(Error::Inconsistent));
+    assert_eq!(g, old);
+}
