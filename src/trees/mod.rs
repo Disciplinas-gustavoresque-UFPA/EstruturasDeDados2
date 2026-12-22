@@ -9,3 +9,4 @@ pub use generic_fenwick_tree::GenericFenwickTree;
 pub use interval_tree::{Interval, IntervalTree};
 pub use red_black_tree::RedBlackTree;
 pub use segment_tree::SegmentTree;
+pub mod b_tree;
