@@ -384,3 +384,12 @@ fn division_overflow_preserves_inputs() -> Result<(), &'static str> {
     assert_eq!(d.coefficient(0), i64::MAX);
     Ok(())
 }
+
+#[test]
+fn power_at_numeric_limits() -> Result<(), &'static str> {
+    let p = polynomial([(u32::MAX, i64::MIN)])?;
+    assert_eq!(p.power(0), Some(polynomial([(0, 1)])?));
+    assert_eq!(p.power(1).as_ref(), Some(&p));
+    assert_eq!(p.power(2), None);
+    Ok(())
+}
