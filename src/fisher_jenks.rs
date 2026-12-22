@@ -66,3 +66,38 @@ fn reconstructs_limits() {
     assert_eq!(breaks(&[i32::MAX, i32::MIN], 1), Some(vec![i32::MAX]));
     assert_eq!(breaks(&[1, 2, 3], 2), Some(vec![2, 3]));
 }
+
+#[test]
+fn matches_exhaustive_partitions() {
+    fn cost(mut data: &[i32], limits: &[i32]) -> f64 {
+        let mut total = 0.;
+        for &limit in limits {
+            let (group, rest) = data.split_at(data.partition_point(|&v| v <= limit));
+            assert_eq!(group.last(), Some(&limit));
+            let mean = group.iter().sum::<i32>() as f64 / group.len() as f64;
+            total += group
+                .iter()
+                .map(|&v| (f64::from(v) - mean).powi(2))
+                .sum::<f64>();
+            data = rest;
+        }
+        assert!(data.is_empty());
+        total
+    }
+    for data in [&[-8, -2, -1, 0, 6, 7][..], &[1, 1, 1, 3, 5, 5, 8, 9]] {
+        let mut distinct = data.to_vec();
+        distinct.dedup();
+        let last = distinct.pop().unwrap();
+        for mask in 0..1usize << distinct.len() {
+            let mut limits: Vec<_> = distinct
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| mask & (1 << i) != 0)
+                .map(|(_, v)| *v)
+                .collect();
+            limits.push(last);
+            let actual = breaks(data, limits.len()).unwrap();
+            assert!(cost(data, &actual) <= cost(data, &limits) + 1e-10);
+        }
+    }
+}
