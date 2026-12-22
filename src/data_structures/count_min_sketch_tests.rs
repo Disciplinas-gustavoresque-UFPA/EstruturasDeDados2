@@ -275,3 +275,83 @@ fn estresse_nunca_subestima_e_respeita_margem_de_erro() {
         exato.len()
     );
 }
+
+#[test]
+fn construtores_com_seed_aleatoria_funcionam_e_variam() {
+    let cms_a = CountMinSketch::with_random_seed(64, 4);
+    let cms_b = CountMinSketch::with_random_seed(64, 4);
+    assert_eq!(cms_a.width(), 64);
+    assert_eq!(cms_a.depth(), 4);
+    assert!(cms_a.is_empty());
+    verifica_invariante(&cms_a);
+    verifica_invariante(&cms_b);
+
+    let cms_err = CountMinSketch::with_error_bounds_random_seed(0.01, 0.01);
+    assert_eq!(cms_err.width(), (E / 0.01).ceil() as usize);
+    assert_eq!(cms_err.depth(), (1.0f64 / 0.01).ln().ceil() as usize);
+    verifica_invariante(&cms_err);
+
+    // Múltiplas instâncias devem gerar seeds independentes.
+    let mut seeds = std::collections::HashSet::new();
+    for _ in 0..8 {
+        seeds.insert(CountMinSketch::with_random_seed(16, 2).seed());
+    }
+    assert!(
+        seeds.len() > 1,
+        "seeds aleatórias não deveriam ser idênticas"
+    );
+}
+
+#[test]
+fn colisoes_adversariais_com_seed_fixa_e_mitigacao_com_seed_independente() {
+    // Com a seed fixa conhecida, um adversário pode encontrar chaves que colidem
+    // em todas as linhas com um alvo específico.
+    let width = 16;
+    let depth = 3;
+    let mut cms_fixo = CountMinSketch::new(width, depth);
+    let alvo = 0u64;
+
+    let colunas_de = |sketch: &CountMinSketch, item: &u64| -> Vec<usize> {
+        let (h1, h2) = sketch.base_hashes(item);
+        (0..sketch.depth())
+            .map(|row| sketch.column_index(h1, h2, row))
+            .collect()
+    };
+
+    let colunas_alvo = colunas_de(&cms_fixo, &alvo);
+    let mut colisoras = Vec::new();
+    for candidato in 1u64..200_000 {
+        if colunas_de(&cms_fixo, &candidato) == colunas_alvo {
+            colisoras.push(candidato);
+            if colisoras.len() == 10 {
+                break;
+            }
+        }
+    }
+    assert_eq!(
+        colisoras.len(),
+        10,
+        "deveria encontrar 10 chaves colisoras para seed fixa em matriz 16x3"
+    );
+
+    // Inserindo apenas as chaves adversariais, a estimativa do alvo ausente é totalmente inflada.
+    let mut cms_outra_seed = CountMinSketch::with_seed(width, depth, 0xCAFE_BABE_1234_5678);
+    for &chave in &colisoras {
+        cms_fixo.add(&chave, 10);
+        cms_outra_seed.add(&chave, 10);
+    }
+
+    assert_eq!(cms_fixo.estimate(&alvo), 100);
+    assert!(
+        cms_outra_seed.estimate(&alvo) < 100,
+        "seed independente deve mitigar colisões forjadas para a seed padrão"
+    );
+
+    // Mesmo após colisões, inserir o alvo nunca provoca subestimativa.
+    cms_fixo.add(&alvo, 5);
+    cms_outra_seed.add(&alvo, 5);
+    assert!(cms_fixo.estimate(&alvo) >= 5);
+    assert!(cms_outra_seed.estimate(&alvo) >= 5);
+    verifica_invariante(&cms_fixo);
+    verifica_invariante(&cms_outra_seed);
+}

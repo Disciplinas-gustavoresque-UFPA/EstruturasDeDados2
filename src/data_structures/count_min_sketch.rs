@@ -1,8 +1,8 @@
-use std::collections::hash_map::DefaultHasher;
+use std::collections::hash_map::{DefaultHasher, RandomState};
 use std::error::Error;
 use std::f64::consts::E;
 use std::fmt;
-use std::hash::{Hash, Hasher};
+use std::hash::{BuildHasher, Hash, Hasher};
 
 const DEFAULT_SEED: u64 = 0x9E37_79B9_7F4A_7C15;
 const SECOND_HASH_XOR: u64 = 0x517C_C1B7_2722_0A95;
@@ -39,6 +39,22 @@ impl fmt::Display for MergeError {
 impl Error for MergeError {}
 
 /// Count-Min Sketch para estimativa de frequência em fluxos de dados.
+///
+/// Mantém uma matriz `depth × width` de contadores saturados (`u64`) que nunca subestima
+/// a frequência real de um elemento (`estimate(x) >= freq(x)`).
+///
+/// # Garantias probabilísticas e entradas adversariais
+/// Os construtores padrão ([`CountMinSketch::new`] e [`CountMinSketch::with_error_bounds`])
+/// utilizam uma seed determinística fixa (`DEFAULT_SEED`), facilitando reprodutibilidade e
+/// [`CountMinSketch::merge`] entre instâncias compatíveis. Por isso, **as garantias
+/// probabilísticas `(epsilon, delta)` não cobrem entradas adversariais** escolhidas por quem
+/// conhece a seed fixa. Para cenários com entradas não confiáveis, utilize
+/// [`CountMinSketch::with_random_seed`], [`CountMinSketch::with_error_bounds_random_seed`] ou
+/// [`CountMinSketch::with_seed`] com uma seed aleatória secreta.
+///
+/// Além disso, o hash interno usa [`DefaultHasher`], cuja saída não tem estabilidade garantida
+/// entre versões distintas do compilador Rust (relevante caso se persista ou mescle sketches
+/// produzidos por binários compilados com versões diferentes).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CountMinSketch {
     width: usize,
@@ -50,9 +66,16 @@ pub struct CountMinSketch {
 }
 
 impl CountMinSketch {
-    /// Cria um sketch vazio com `width` colunas e `depth` linhas.
+    /// Cria um sketch vazio com `width` colunas e `depth` linhas usando a seed determinística padrão.
+    ///
+    /// Para proteção contra colisões adversariais, prefira [`CountMinSketch::with_random_seed`].
     pub fn new(width: usize, depth: usize) -> Self {
         Self::with_seed(width, depth, DEFAULT_SEED)
+    }
+
+    /// Cria um sketch vazio com `width` colunas, `depth` linhas e seed aleatória por instância.
+    pub fn with_random_seed(width: usize, depth: usize) -> Self {
+        Self::with_seed(width, depth, random_seed())
     }
 
     /// Cria um sketch vazio com dimensões explícitas e seed customizada.
@@ -72,9 +95,18 @@ impl CountMinSketch {
         }
     }
 
-    /// Cria um sketch dimensionado para margem de erro `epsilon` e probabilidade de falha `delta`.
+    /// Cria um sketch dimensionado para margem de erro `epsilon` e probabilidade de falha `delta`,
+    /// usando a seed determinística padrão.
+    ///
+    /// As garantias probabilísticas pressupõem entradas independentes da seed; para entradas
+    /// potencialmente adversariais, prefira [`CountMinSketch::with_error_bounds_random_seed`].
     pub fn with_error_bounds(epsilon: f64, delta: f64) -> Self {
         Self::with_error_bounds_and_seed(epsilon, delta, DEFAULT_SEED)
+    }
+
+    /// Cria um sketch a partir de `epsilon` e `delta` com seed aleatória por instância.
+    pub fn with_error_bounds_random_seed(epsilon: f64, delta: f64) -> Self {
+        Self::with_error_bounds_and_seed(epsilon, delta, random_seed())
     }
 
     /// Cria um sketch a partir de `epsilon`, `delta` e seed customizada.
@@ -104,22 +136,27 @@ impl CountMinSketch {
         Self::with_seed(width, depth, seed)
     }
 
+    /// Retorna o número de colunas (`width`) da matriz de contadores.
     pub fn width(&self) -> usize {
         self.width
     }
 
+    /// Retorna o número de linhas/funções hash (`depth`) da matriz de contadores.
     pub fn depth(&self) -> usize {
         self.depth
     }
 
+    /// Retorna a seed utilizada pelas funções hash deste sketch.
     pub fn seed(&self) -> u64 {
         self.seed
     }
 
+    /// Retorna a soma saturada de todas as contagens registradas no sketch.
     pub fn total_count(&self) -> u64 {
         self.total_count
     }
 
+    /// Retorna `true` se nenhum evento tiver sido contabilizado.
     pub fn is_empty(&self) -> bool {
         self.total_count == 0
     }
@@ -214,6 +251,11 @@ impl<T: Hash> Extend<T> for CountMinSketch {
             self.insert(&item);
         }
     }
+}
+
+#[inline]
+fn random_seed() -> u64 {
+    RandomState::new().hash_one(0u64)
 }
 
 #[inline]
