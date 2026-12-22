@@ -394,3 +394,12 @@ fn phases() -> Result<(), &'static str> {
     assert_eq!(g.transpose().maximum().pairs().count(), 5);
     Ok(())
 }
+
+#[test]
+fn isolated_side_certificates() -> Result<(), &'static str> {
+    let g = graph(3, 0, &[])?;
+    assert_eq!(g.hall_witness(), Some((vec![0, 1, 2], vec![])));
+    assert_eq!(g.transpose().hall_witness(), None);
+    assert_eq!(g.minimum_edge_cover(), None);
+    Ok(())
+}
