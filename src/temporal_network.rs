@@ -69,3 +69,15 @@ fn propagation() {
     assert_eq!(g.upper(0, 2), Ok(Some(5)));
     assert_eq!(g.upper(2, 0), Ok(None));
 }
+
+#[test]
+fn rollback() {
+    let mut g = Network::new(2);
+    g.constrain(0, 1, 3).unwrap();
+    let old = g.clone();
+    assert_eq!(g.constrain(1, 0, -4), Err(Error::Inconsistent));
+    assert_eq!(g.constrain(0, 1, 4), Ok(false));
+    assert_eq!(g.constrain(1, 1, -1), Err(Error::Inconsistent));
+    assert_eq!(g.constrain(2, 0, 0), Err(Error::InvalidEvent));
+    assert_eq!(g, old);
+}
