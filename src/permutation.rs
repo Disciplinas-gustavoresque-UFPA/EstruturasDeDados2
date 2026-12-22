@@ -90,3 +90,17 @@ fn reversal() {
     let p = Permutation::new(vec![2, 0, 1]).unwrap();
     assert_eq!(p.inverse().image(), [1, 2, 0]);
 }
+
+impl Permutation {
+    /// Aplica self e depois next.
+    pub fn then(&self, next: &Self) -> Option<Self> {
+        (self.0.len() == next.0.len()).then(|| Self(self.0.iter().map(|&j| next.0[j]).collect()))
+    }
+}
+#[test]
+fn composition() {
+    let p = Permutation::new(vec![1, 0, 2]).unwrap();
+    let q = Permutation::new(vec![0, 2, 1]).unwrap();
+    assert_eq!(p.then(&q).unwrap().image(), [2, 0, 1]);
+    assert!(p.then(&Permutation(vec![])).is_none());
+}
