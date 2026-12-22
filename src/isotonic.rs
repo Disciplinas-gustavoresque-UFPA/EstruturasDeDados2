@@ -37,3 +37,21 @@ mod tests {
         assert_eq!(fit(&[0, 5, 4, 0, 7]), [0., 3., 3., 3., 7.]);
     }
 }
+
+#[test]
+fn matches_min_max_formula() {
+    // Fórmula independente: máximo dos mínimos das médias de intervalos contendo i.
+    for code in 0..243 {
+        let x: Vec<i32> = (0..5).map(|j| code / 3_i32.pow(j) % 3 - 1).collect();
+        for (i, y) in fit(&x).into_iter().enumerate() {
+            let expected = (0..=i)
+                .map(|l| {
+                    (i..x.len())
+                        .map(|r| x[l..=r].iter().sum::<i32>() as f64 / (r - l + 1) as f64)
+                        .fold(f64::INFINITY, f64::min)
+                })
+                .fold(f64::NEG_INFINITY, f64::max);
+            assert_eq!(y, expected, "{x:?}");
+        }
+    }
+}
