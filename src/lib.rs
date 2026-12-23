@@ -14,6 +14,7 @@ pub mod permutation;
 pub mod searching;
 pub mod sorting;
 pub mod sparse_polynomial;
+pub mod temporal_network;
 pub mod utils;
 
 #[wasm_bindgen]
