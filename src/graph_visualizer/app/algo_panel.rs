@@ -227,12 +227,28 @@ pub fn draw_algo_panel(
                             );
                         }
 
-                        ui.add_space(8.0);
+                        ui.add_space(10.0);
                         let can_run = compat.is_runnable() && distinct_ok;
-                        if ui
-                            .add_enabled(can_run, egui::Button::new("Executar algoritmo"))
-                            .clicked()
-                        {
+                        let run_fill = if can_run {
+                            Color32::from_rgb(16, 185, 129)
+                        } else {
+                            Color32::from_rgb(51, 65, 85)
+                        };
+                        let run_text_color = if can_run {
+                            Color32::from_rgb(15, 23, 42)
+                        } else {
+                            Color32::from_rgb(148, 163, 184)
+                        };
+                        let run_button = egui::Button::new(
+                            RichText::new("▶  Executar algoritmo")
+                                .size(14.0)
+                                .strong()
+                                .color(run_text_color),
+                        )
+                        .fill(run_fill)
+                        .corner_radius(CornerRadius::same(6))
+                        .min_size(Vec2::new(ui.available_width(), 34.0));
+                        if ui.add_enabled(can_run, run_button).clicked() {
                             actions.run_requested = true;
                         }
 
@@ -386,21 +402,24 @@ fn node_selector(
 
     ui.horizontal(|ui| {
         ui.label(label);
-        egui::ComboBox::from_id_salt(id)
-            .selected_text(selected_text)
-            .show_ui(ui, |ui| {
-                if allow_none {
-                    ui.selectable_value(value, None, "(Todos)");
-                }
-                for node in compiled.graph.nodes() {
-                    let name = compiled
-                        .graph
-                        .node_weight(node)
-                        .cloned()
-                        .unwrap_or_else(|| format!("#{}", node.index()));
-                    ui.selectable_value(value, Some(node), name);
-                }
-            });
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            egui::ComboBox::from_id_salt(id)
+                .selected_text(selected_text)
+                .width(140.0)
+                .show_ui(ui, |ui| {
+                    if allow_none {
+                        ui.selectable_value(value, None, "(Todos)");
+                    }
+                    for node in compiled.graph.nodes() {
+                        let name = compiled
+                            .graph
+                            .node_weight(node)
+                            .cloned()
+                            .unwrap_or_else(|| format!("#{}", node.index()));
+                        ui.selectable_value(value, Some(node), name);
+                    }
+                });
+        });
     });
 }
 
@@ -417,13 +436,15 @@ fn draw_param_widget(ui: &mut egui::Ui, spec: &ParamSpec, params: &mut RunParams
             let mut val = params.get_float(id, default);
             ui.horizontal(|ui| {
                 ui.label(label);
-                if ui
-                    .add(egui::DragValue::new(&mut val).speed(0.05).range(min..=max))
-                    .changed()
-                {
-                    params.values.insert(id.to_owned(), ParamValue::Float(val));
-                    changed = true;
-                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui
+                        .add(egui::DragValue::new(&mut val).speed(0.05).range(min..=max))
+                        .changed()
+                    {
+                        params.values.insert(id.to_owned(), ParamValue::Float(val));
+                        changed = true;
+                    }
+                });
             });
         }
         ParamSpec::Int {
@@ -436,21 +457,28 @@ fn draw_param_widget(ui: &mut egui::Ui, spec: &ParamSpec, params: &mut RunParams
             let mut val = params.get_int(id, default);
             ui.horizontal(|ui| {
                 ui.label(label);
-                if ui
-                    .add(egui::DragValue::new(&mut val).range(min..=max))
-                    .changed()
-                {
-                    params.values.insert(id.to_owned(), ParamValue::Int(val));
-                    changed = true;
-                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui
+                        .add(egui::DragValue::new(&mut val).range(min..=max))
+                        .changed()
+                    {
+                        params.values.insert(id.to_owned(), ParamValue::Int(val));
+                        changed = true;
+                    }
+                });
             });
         }
         ParamSpec::Bool { id, label, default } => {
             let mut val = params.get_bool(id, default);
-            if ui.checkbox(&mut val, label).changed() {
-                params.values.insert(id.to_owned(), ParamValue::Bool(val));
-                changed = true;
-            }
+            ui.horizontal(|ui| {
+                ui.label(label);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.checkbox(&mut val, "").changed() {
+                        params.values.insert(id.to_owned(), ParamValue::Bool(val));
+                        changed = true;
+                    }
+                });
+            });
         }
         ParamSpec::Choice {
             id,
@@ -462,16 +490,19 @@ fn draw_param_widget(ui: &mut egui::Ui, spec: &ParamSpec, params: &mut RunParams
             let current = options.get(val).copied().unwrap_or("-");
             ui.horizontal(|ui| {
                 ui.label(label);
-                egui::ComboBox::from_id_salt(id)
-                    .selected_text(current)
-                    .show_ui(ui, |ui| {
-                        for (i, &opt) in options.iter().enumerate() {
-                            if ui.selectable_value(&mut val, i, opt).clicked() {
-                                params.values.insert(id.to_owned(), ParamValue::Choice(val));
-                                changed = true;
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    egui::ComboBox::from_id_salt(id)
+                        .selected_text(current)
+                        .width(140.0)
+                        .show_ui(ui, |ui| {
+                            for (i, &opt) in options.iter().enumerate() {
+                                if ui.selectable_value(&mut val, i, opt).clicked() {
+                                    params.values.insert(id.to_owned(), ParamValue::Choice(val));
+                                    changed = true;
+                                }
                             }
-                        }
-                    });
+                        });
+                });
             });
         }
         ParamSpec::Seed { id, label } => {
@@ -479,19 +510,22 @@ fn draw_param_widget(ui: &mut egui::Ui, spec: &ParamSpec, params: &mut RunParams
             let mut fixed = seed.is_some();
             let mut val = seed.unwrap_or(42);
             ui.horizontal(|ui| {
-                if ui.checkbox(&mut fixed, label).changed() {
-                    params.values.insert(
-                        id.to_owned(),
-                        ParamValue::Seed(if fixed { Some(val) } else { None }),
-                    );
-                    changed = true;
-                }
-                if fixed && ui.add(egui::DragValue::new(&mut val)).changed() {
-                    params
-                        .values
-                        .insert(id.to_owned(), ParamValue::Seed(Some(val)));
-                    changed = true;
-                }
+                ui.label(label);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if fixed && ui.add(egui::DragValue::new(&mut val)).changed() {
+                        params
+                            .values
+                            .insert(id.to_owned(), ParamValue::Seed(Some(val)));
+                        changed = true;
+                    }
+                    if ui.checkbox(&mut fixed, "").changed() {
+                        params.values.insert(
+                            id.to_owned(),
+                            ParamValue::Seed(if fixed { Some(val) } else { None }),
+                        );
+                        changed = true;
+                    }
+                });
             });
         }
     }

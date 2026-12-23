@@ -258,7 +258,7 @@ fn draw_legend_overlay(painter: &egui::Painter, rect: Rect) {
     let box_w = 188.0_f32;
     let box_h = pad * 2.0 + items.len() as f32 * row_h;
     let box_rect = Rect::from_min_size(
-        Pos2::new(rect.left() + 12.0, rect.bottom() - box_h - 12.0),
+        Pos2::new(rect.left() + 12.0, rect.top() + 12.0),
         Vec2::new(box_w, box_h),
     );
     if !rect.contains_rect(box_rect) {

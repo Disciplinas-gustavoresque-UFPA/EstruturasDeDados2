@@ -17,7 +17,7 @@ use crate::graph_visualizer::app::canvas::{
 };
 use crate::graph_visualizer::app::inspector::draw_inspector_panel;
 use crate::graph_visualizer::app::new_graph::NewGraphDialog;
-use crate::graph_visualizer::app::player_bar::draw_player_bar;
+use crate::graph_visualizer::app::player_bar::draw_floating_player_bar;
 use crate::graph_visualizer::app::typography::configure_typography;
 use crate::graph_visualizer::engine::{
     AlgorithmCatalog, InspectorState, RunParams, TracePlayer, apply_steps_up_to,
@@ -343,7 +343,7 @@ impl InteractiveGraphApp {
         });
     }
 
-    fn handle_canvas(&mut self, ui: &mut egui::Ui) {
+    fn handle_canvas(&mut self, ui: &mut egui::Ui) -> egui::Rect {
         let (rect, response) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
         self.camera.handle_scroll_zoom(ui, rect, &response);
 
@@ -502,6 +502,7 @@ impl InteractiveGraphApp {
             },
             preview,
         );
+        rect
     }
 
     fn draw_edit_popup(&mut self, ctx: &egui::Context) {
@@ -606,10 +607,6 @@ impl eframe::App for InteractiveGraphApp {
 
         self.draw_top_bar(ctx);
 
-        if draw_player_bar(ctx, &mut self.player) {
-            self.sync_visual_to_step();
-        }
-
         let summary_ref = self
             .last_summary
             .as_ref()
@@ -647,11 +644,19 @@ impl eframe::App for InteractiveGraphApp {
             self.sync_visual_to_step();
         }
 
+        let mut canvas_rect = egui::Rect::NOTHING;
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(to_egui(Color::DARK_BG)))
             .show(ctx, |ui| {
-                self.handle_canvas(ui);
+                canvas_rect = self.handle_canvas(ui);
             });
+
+        if canvas_rect.width() > 0.0
+            && canvas_rect.height() > 0.0
+            && draw_floating_player_bar(ctx, canvas_rect, &mut self.player)
+        {
+            self.sync_visual_to_step();
+        }
 
         if let Some(new_graph) = self.new_dialog.show(ctx) {
             self.replace_graph(new_graph);
