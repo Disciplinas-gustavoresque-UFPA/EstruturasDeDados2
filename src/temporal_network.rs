@@ -45,14 +45,23 @@ impl Network {
             let Some(before) = self.bounds[i][a] else {
                 continue;
             };
+            // Se o prefixo até b já é dominado, o fechamento anterior
+            // também domina todas as suas extensões a partir de b.
+            let prefix = match before.checked_add(limit) {
+                Some(v) if row[b].is_some_and(|old| old <= v) => continue,
+                Some(v) => v,
+                None if limit > 0 && row[b].is_some() => continue,
+                None => return Err(Error::Overflow),
+            };
             for (j, cell) in row.iter_mut().enumerate() {
                 let Some(after) = self.bounds[b][j] else {
                     continue;
                 };
-                let value = before
-                    .checked_add(limit)
-                    .and_then(|s| s.checked_add(after))
-                    .ok_or(Error::Overflow)?;
+                let value = match prefix.checked_add(after) {
+                    Some(v) => v,
+                    None if after > 0 && cell.is_some() => continue,
+                    None => return Err(Error::Overflow),
+                };
                 if cell.is_none_or(|old| value < old) {
                     *cell = Some(value)
                 }
@@ -320,6 +329,32 @@ mod tests {
         let envelope = g.hull(&h).unwrap();
         assert!(g.implies(&envelope) && h.implies(&envelope));
         assert!(envelope.accepts(&[0, 3]));
+    }
+
+    #[test]
+    fn ignores_uncompetitive_overflow() {
+        let mut g = Network::new(3);
+        g.constrain_all(&[(0, 1, i128::MAX), (0, 2, 0)]).unwrap();
+        assert_eq!(g.constrain(1, 2, 1), Ok(true));
+        assert_eq!(g.upper(0, 2), Ok(Some(0)));
+        assert_eq!(g.upper(1, 2), Ok(Some(1)));
+    }
+
+    #[test]
+    fn ignores_overflow_on_last_edge() {
+        let mut g = Network::new(3);
+        g.constrain_all(&[(1, 2, i128::MAX), (0, 2, 0)]).unwrap();
+        assert_eq!(g.constrain(0, 1, 1), Ok(true));
+        assert_eq!(g.upper(0, 2), Ok(Some(0)));
+    }
+
+    #[test]
+    fn rejects_unrepresentable_tighter_bound() {
+        let mut g = Network::new(3);
+        g.constrain_all(&[(0, 1, i128::MIN), (0, 2, 0)]).unwrap();
+        let old = g.clone();
+        assert_eq!(g.constrain(1, 2, -1), Err(Error::Overflow));
+        assert_eq!(g, old);
     }
 
     #[test]
