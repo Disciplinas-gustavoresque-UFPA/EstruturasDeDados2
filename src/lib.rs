@@ -1,9 +1,12 @@
 use wasm_bindgen::prelude::*;
 
 pub mod alignment;
+pub mod compression;
 pub mod floyd_warshall;
 pub mod graph_algorithms;
 pub mod graph_core;
+pub mod graph_trace;
+pub mod graph_visualizer;
 pub mod kaplan_meier;
 pub mod machine_learning;
 pub mod metaheuristics;
