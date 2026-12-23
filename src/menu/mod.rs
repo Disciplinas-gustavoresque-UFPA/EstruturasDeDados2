@@ -1,6 +1,7 @@
 //! Menu de terminal. Só lê a entrada e chama a biblioteca.
 
 pub mod avl;
+pub mod cifras;
 pub mod listas;
 pub mod patricia;
 pub mod segment;
