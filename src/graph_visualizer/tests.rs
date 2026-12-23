@@ -233,3 +233,51 @@ fn catalog_runners_execute_without_panic() {
         }
     }
 }
+
+#[test]
+fn bfs_traced_matches_official_and_emits_steps() {
+    use crate::graph_algorithms::{bfs_all, bfs_all_traced, bfs_path, bfs_path_traced};
+    use crate::graph_trace::OwnedGraphEvent;
+
+    let kind = GraphKind::new(Direction::Undirected, Weighting::Unweighted);
+    let g = generate_graph(kind, &GeneratorConfig::default());
+    let compiled = CompiledGraph::compile(&g);
+    let start = NodeId::new(0);
+    let target = NodeId::new(7);
+
+    // Equivalencia bfs_all vs bfs_all_traced
+    let official = bfs_all(&compiled.graph, start).unwrap();
+    let mut rec = TraceRecorder::new();
+    let traced = bfs_all_traced(&compiled.graph, start, &mut rec).unwrap();
+    assert_eq!(official.visit_order(), traced.visit_order());
+    assert_eq!(official.depths(), traced.depths());
+    assert!(rec.step_count() > 1, "BFS deve emitir multiplos passos");
+
+    let visited_events: Vec<NodeId> = rec
+        .all_events()
+        .filter_map(|ev| match ev {
+            OwnedGraphEvent::NodeVisited { node } => Some(*node),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(visited_events, official.visit_order());
+
+    // Equivalencia bfs_path vs bfs_path_traced
+    let path_official = bfs_path(&compiled.graph, start, target).unwrap();
+    let mut path_rec = TraceRecorder::new();
+    let path_traced = bfs_path_traced(&compiled.graph, start, target, &mut path_rec).unwrap();
+    assert_eq!(path_official, path_traced);
+    assert!(
+        path_rec
+            .all_events()
+            .any(|ev| matches!(ev, OwnedGraphEvent::PathFound { .. }))
+    );
+
+    // Catalogo produz multiplos passos automaticamente via bfs_all_traced
+    let catalog = AlgorithmCatalog::builtin();
+    let bfs_entry = catalog.find("bfs").unwrap();
+    let params = RunParams::from_info(bfs_entry.info, compiled.graph.node_count());
+    let outcome = (bfs_entry.runner)(&compiled.graph, &compiled.positions, &params);
+    assert!(!outcome.is_error);
+    assert!(outcome.steps.len() > 2);
+}

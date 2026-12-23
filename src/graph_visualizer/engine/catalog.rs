@@ -5,8 +5,9 @@
 
 use crate::floyd_warshall::floyd_warshall;
 use crate::graph_algorithms::{
-    AcoConfig, aco_search, astar_search, bellman_ford_all, bellman_ford_path, bfs_all, bfs_path,
-    dijkstra_all, dijkstra_path, dinic, edmonds_karp, kruskal, prim,
+    AcoConfig, BFS_INFO, aco_search, astar_search, bellman_ford_all, bellman_ford_path,
+    bfs_all_traced, bfs_path_traced, dijkstra_all, dijkstra_path, dinic, edmonds_karp, kruskal,
+    prim,
 };
 use crate::graph_core::{Graph, NodeId};
 use crate::graph_trace::{
@@ -119,22 +120,6 @@ impl Default for AlgorithmCatalog {
 // ============================================================================
 // Fichas declarativas dos algoritmos
 // ============================================================================
-
-const BFS_INFO: AlgorithmInfo = AlgorithmInfo {
-    id: "bfs",
-    name: "BFS (Busca em Largura)",
-    description: "Explora o grafo em camadas a partir da origem; menor numero de saltos.",
-    requirements: Requirements {
-        direction: DirectionReq::Any,
-        weights: WeightReq::Ignored,
-        needs_source: true,
-        needs_target: TargetReq::Optional,
-        distinct_endpoints: false,
-        warn_undirected_negative: false,
-        min_nodes: 1,
-    },
-    params: &[],
-};
 
 const DIJKSTRA_INFO: AlgorithmInfo = AlgorithmInfo {
     id: "dijkstra",
@@ -362,61 +347,29 @@ fn run_bfs(
     let mut rec = TraceRecorder::new();
 
     if let Some(target) = params.target {
-        match bfs_path(graph, start, target) {
-            Ok(Some(path)) => {
-                rec.emit(GraphEvent::StepBegin {
-                    label: "Resultado BFS",
-                });
-                rec.emit(GraphEvent::PathFound {
-                    nodes: &path.nodes,
-                    edges: &path.edges,
-                    cost: path.total_cost,
-                });
-                AlgorithmOutcome {
-                    summary: format!("Caminho encontrado com {} salto(s).", path.hop_count()),
-                    steps: rec.into_steps(),
-                    is_error: false,
-                }
-            }
-            Ok(None) => {
-                rec.emit(GraphEvent::StepBegin {
-                    label: "Destino inalcancavel",
-                });
-                rec.emit(GraphEvent::NodeFinalized { node: start });
-                rec.emit(GraphEvent::Note("Nao ha caminho ate o destino."));
-                AlgorithmOutcome {
-                    summary: String::from("Destino inalcancavel a partir da origem."),
-                    steps: rec.into_steps(),
-                    is_error: false,
-                }
-            }
+        match bfs_path_traced(graph, start, target, &mut rec) {
+            Ok(Some(path)) => AlgorithmOutcome {
+                summary: format!("Caminho encontrado com {} salto(s).", path.hop_count()),
+                steps: rec.into_steps(),
+                is_error: false,
+            },
+            Ok(None) => AlgorithmOutcome {
+                summary: String::from("Destino inalcancavel a partir da origem."),
+                steps: rec.into_steps(),
+                is_error: false,
+            },
             Err(err) => AlgorithmOutcome::error(err.to_string()),
         }
     } else {
-        match bfs_all(graph, start) {
-            Ok(res) => {
-                rec.emit(GraphEvent::StepBegin {
-                    label: "Resultado BFS",
-                });
-                for &node in res.visit_order() {
-                    rec.emit(GraphEvent::NodeFinalized { node });
-                    if let Some(d) = res.depth(node) {
-                        rec.emit(GraphEvent::NodeValue {
-                            node,
-                            key: "nivel",
-                            value: d as f64,
-                        });
-                    }
-                }
-                AlgorithmOutcome {
-                    summary: format!(
-                        "{} vertice(s) alcancavel(is) a partir da origem.",
-                        res.visit_order().len()
-                    ),
-                    steps: rec.into_steps(),
-                    is_error: false,
-                }
-            }
+        match bfs_all_traced(graph, start, &mut rec) {
+            Ok(res) => AlgorithmOutcome {
+                summary: format!(
+                    "{} vertice(s) alcancavel(is) a partir da origem.",
+                    res.visit_order().len()
+                ),
+                steps: rec.into_steps(),
+                is_error: false,
+            },
             Err(err) => AlgorithmOutcome::error(err.to_string()),
         }
     }
