@@ -62,14 +62,6 @@ impl BloomFilter {
 	}
 }
 
-/// Example hash proxy that seeds `DefaultHasher` with `hash_id`.
-fn seeded_hash(hash_id: u32, item: &str) -> u64 {
-	let mut hasher = DefaultHasher::new();
-	hash_id.hash(&mut hasher);
-	item.hash(&mut hasher);
-	hasher.finish()
-}
-
 #[cfg(test)]
 mod tests {
 	use super::*;
