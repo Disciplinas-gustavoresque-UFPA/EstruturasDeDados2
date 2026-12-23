@@ -1,6 +1,26 @@
 use crate::graph_algorithms::error::SearchError;
 use crate::graph_algorithms::result::{SearchPath, reconstruct_path, validate_finite_weight};
 use crate::graph_core::{EdgeId, Graph, NodeId};
+use crate::graph_trace::{
+    AlgorithmInfo, DirectionReq, GraphEvent, NoTrace, Requirements, TargetReq, Tracer, WeightReq,
+};
+
+/// Metadados declarativos do algoritmo de Bellman-Ford para integracao com consumidores de `graph_trace`.
+pub const BELLMAN_FORD_INFO: AlgorithmInfo = AlgorithmInfo {
+    id: "bellman_ford",
+    name: "Bellman-Ford",
+    description: "Menor caminho aceitando pesos negativos e detectando ciclos negativos.",
+    requirements: Requirements {
+        direction: DirectionReq::Any,
+        weights: WeightReq::Finite,
+        needs_source: true,
+        needs_target: TargetReq::Optional,
+        distinct_endpoints: false,
+        warn_undirected_negative: true,
+        min_nodes: 1,
+    },
+    params: &[],
+};
 
 #[derive(Copy, Clone)]
 struct DirectedEdge {
@@ -82,6 +102,32 @@ pub fn bellman_ford_all_with<N, E, F>(
 where
     F: Fn(&E) -> f64,
 {
+    bellman_ford_all_with_traced(graph, start, weight_fn, &mut NoTrace)
+}
+
+/// Variante instrumentada de [`bellman_ford_all`] que emite eventos [`GraphEvent`] via `tracer`.
+pub fn bellman_ford_all_traced<N, T>(
+    graph: &Graph<N, f64>,
+    start: NodeId,
+    tracer: &mut T,
+) -> Result<BellmanFordResult, SearchError>
+where
+    T: for<'a> Tracer<GraphEvent<'a>>,
+{
+    bellman_ford_all_with_traced(graph, start, |w| *w, tracer)
+}
+
+/// Variante instrumentada de [`bellman_ford_all_with`] que emite eventos [`GraphEvent`] via `tracer`.
+pub fn bellman_ford_all_with_traced<N, E, F, T>(
+    graph: &Graph<N, E>,
+    start: NodeId,
+    weight_fn: F,
+    tracer: &mut T,
+) -> Result<BellmanFordResult, SearchError>
+where
+    F: Fn(&E) -> f64,
+    T: for<'a> Tracer<GraphEvent<'a>>,
+{
     if !graph.contains_node(start) {
         return Err(SearchError::NodeNotFound(start));
     }
@@ -118,9 +164,30 @@ where
     let mut prev_edge = vec![None; n];
     distances[start.index()] = 0.0;
 
+    if tracer.enabled() {
+        tracer.emit(GraphEvent::StepBegin {
+            label: "Inicializa distancias (Bellman-Ford)",
+        });
+        tracer.emit(GraphEvent::NodeDiscovered { node: start });
+        tracer.emit(GraphEvent::NodeValue {
+            node: start,
+            key: "d",
+            value: 0.0,
+        });
+    }
+
     let mut updated = false;
-    for _ in 0..n.saturating_sub(1) {
+    for round in 0..n.saturating_sub(1) {
         updated = false;
+        if tracer.enabled() {
+            tracer.emit(GraphEvent::StepBegin {
+                label: "Rodada de relaxamento",
+            });
+            tracer.emit(GraphEvent::Phase {
+                name: "rodada",
+                index: round + 1,
+            });
+        }
         for edge in &directed_edges {
             let dist_u = distances[edge.source.index()];
             if dist_u.is_finite() {
@@ -130,10 +197,28 @@ where
                     prev_node[edge.target.index()] = Some(edge.source);
                     prev_edge[edge.target.index()] = Some(edge.id);
                     updated = true;
+
+                    if tracer.enabled() {
+                        tracer.emit(GraphEvent::EdgeRelaxed {
+                            edge: edge.id,
+                            new_value: candidate,
+                        });
+                        tracer.emit(GraphEvent::NodeDiscovered { node: edge.target });
+                        tracer.emit(GraphEvent::NodeValue {
+                            node: edge.target,
+                            key: "d",
+                            value: candidate,
+                        });
+                    }
                 }
             }
         }
         if !updated {
+            if tracer.enabled() {
+                tracer.emit(GraphEvent::Note(
+                    "Nenhuma aresta relaxada nesta rodada; encerrando antecipadamente.",
+                ));
+            }
             break;
         }
     }
@@ -142,7 +227,28 @@ where
         for edge in &directed_edges {
             let dist_u = distances[edge.source.index()];
             if dist_u.is_finite() && dist_u + edge.weight < distances[edge.target.index()] {
+                if tracer.enabled() {
+                    tracer.emit(GraphEvent::StepBegin {
+                        label: "Ciclo negativo detectado",
+                    });
+                    tracer.emit(GraphEvent::EdgeRejected {
+                        edge: edge.id,
+                        reason: "ciclo negativo",
+                    });
+                    tracer.emit(GraphEvent::NegativeCycle);
+                }
                 return Err(SearchError::NegativeCycle);
+            }
+        }
+    }
+
+    if tracer.enabled() {
+        tracer.emit(GraphEvent::StepBegin {
+            label: "Distancias finais (Bellman-Ford)",
+        });
+        for node in graph.nodes() {
+            if distances[node.index()].is_finite() {
+                tracer.emit(GraphEvent::NodeFinalized { node });
             }
         }
     }
@@ -171,6 +277,19 @@ pub fn bellman_ford_path<N>(
     bellman_ford_path_with(graph, start, target, |w| *w)
 }
 
+/// Variante instrumentada de [`bellman_ford_path`] que emite eventos [`GraphEvent`] via `tracer`.
+pub fn bellman_ford_path_traced<N, T>(
+    graph: &Graph<N, f64>,
+    start: NodeId,
+    target: NodeId,
+    tracer: &mut T,
+) -> Result<Option<SearchPath>, SearchError>
+where
+    T: for<'a> Tracer<GraphEvent<'a>>,
+{
+    bellman_ford_path_with_traced(graph, start, target, |w| *w, tracer)
+}
+
 /// Encontra o caminho minimo entre `start` e `target` extraindo custos com `weight_fn` usando Bellman-Ford.
 ///
 /// Retorna `Ok(None)` se `target` nao for alcancavel a partir de `start`.
@@ -188,6 +307,21 @@ pub fn bellman_ford_path_with<N, E, F>(
 where
     F: Fn(&E) -> f64,
 {
+    bellman_ford_path_with_traced(graph, start, target, weight_fn, &mut NoTrace)
+}
+
+/// Variante instrumentada de [`bellman_ford_path_with`] que emite eventos [`GraphEvent`] via `tracer`.
+pub fn bellman_ford_path_with_traced<N, E, F, T>(
+    graph: &Graph<N, E>,
+    start: NodeId,
+    target: NodeId,
+    weight_fn: F,
+    tracer: &mut T,
+) -> Result<Option<SearchPath>, SearchError>
+where
+    F: Fn(&E) -> f64,
+    T: for<'a> Tracer<GraphEvent<'a>>,
+{
     if !graph.contains_node(start) {
         return Err(SearchError::NodeNotFound(start));
     }
@@ -195,6 +329,24 @@ where
         return Err(SearchError::NodeNotFound(target));
     }
 
-    let result = bellman_ford_all_with(graph, start, weight_fn)?;
-    Ok(result.path_to(target))
+    let result = bellman_ford_all_with_traced(graph, start, weight_fn, tracer)?;
+    let path = result.path_to(target);
+    if tracer.enabled() {
+        if let Some(ref p) = path {
+            tracer.emit(GraphEvent::StepBegin {
+                label: "Caminho minimo encontrado (Bellman-Ford)",
+            });
+            tracer.emit(GraphEvent::PathFound {
+                nodes: &p.nodes,
+                edges: &p.edges,
+                cost: p.total_cost,
+            });
+        } else {
+            tracer.emit(GraphEvent::StepBegin {
+                label: "Destino inalcancavel",
+            });
+            tracer.emit(GraphEvent::Note("Nao ha caminho ate o destino."));
+        }
+    }
+    Ok(path)
 }
