@@ -9,7 +9,12 @@ description = "Biblioteca de algoritmos e estruturas de dados em Rust"
 name = "estruturas_de_dados2"
 crate-type = ["cdylib", "rlib"]
 
+[features]
+# Habilita a janela nativa (eframe/egui) do `graph_visualizer` e o binario interativo.
+graph-visualizer = ["dep:eframe"]
+
 [dependencies]
+eframe = { version = "0.31", optional = true, default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
 wasm-bindgen = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde-wasm-bindgen = "0.6"
@@ -26,6 +31,19 @@ twofish = "0.7.1"
 cipher = "0.4.4"
 blowfish = "0.9.1"
 aes = "0.8.4"
+
+[[bin]]
+name = "graph_visualizer"
+path = "src/bin/graph_visualizer.rs"
+required-features = ["graph-visualizer"]
+
+[[example]]
+name = "graph_visualizer_demo"
+required-features = ["graph-visualizer"]
+
+[[example]]
+name = "graph_visualizer_100_nodes"
+required-features = ["graph-visualizer"]
 
 [[bench]]
 name = "kdtree_benchmark"
