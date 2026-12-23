@@ -1,6 +1,7 @@
 //! Árvore AVL: árvore binária de busca que se rebalanceia a cada inserção.
 
 use std::cmp::Ordering;
+use std::fmt;
 
 type Link<T> = Option<Box<Node<T>>>;
 
@@ -191,6 +192,25 @@ fn rotate_left<T>(node: &mut Box<Node<T>>) {
     update_height(node);
 }
 
+impl<T: fmt::Display> fmt::Display for AvlTree<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.root.is_none() {
+            return writeln!(f, "(árvore vazia)");
+        }
+        draw(&self.root, 0, f)
+    }
+}
+
+/// Visita direita, nó e esquerda: a árvore sai deitada, raiz à esquerda.
+fn draw<T: fmt::Display>(link: &Link<T>, depth: usize, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    let Some(node) = link else {
+        return Ok(());
+    };
+    draw(&node.right, depth + 1, f)?;
+    writeln!(f, "{:indent$}{}", "", node.value, indent = 4 * depth)?;
+    draw(&node.left, depth + 1, f)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -296,5 +316,15 @@ mod tests {
         let mut values = Vec::new();
         check(&tree.root, &mut values);
         assert!(values.into_iter().eq(reference.iter()));
+    }
+
+    #[test]
+    fn desenho_deitado() {
+        let mut tree = AvlTree::new();
+        assert_eq!(tree.to_string(), "(árvore vazia)\n");
+        for value in [1, 2, 3] {
+            tree.insert(value);
+        }
+        assert_eq!(tree.to_string(), "    3\n2\n    1\n");
     }
 }
