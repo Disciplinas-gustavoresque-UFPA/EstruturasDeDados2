@@ -16,10 +16,28 @@
 
 #![allow(dead_code, unused_imports)]
 
-#[path = "../../../../src/searching/mod.rs"]
-mod searching;
-#[path = "../../../../src/sorting/mod.rs"]
-mod sorting;
+// Da busca e da ordenação, só os quatro arquivos que a estatística usa. As
+// pastas inteiras não servem: outros arquivos delas usam pacotes externos
+// (`serde`, `rand`), e a ponte não tem dependências. Os blocos `searching` e
+// `sorting` reúnem os quatro com os nomes que a estatística espera
+// (`crate::searching::min`, `crate::sorting::merge_sort`...).
+#[path = "../../../../src/searching/min.rs"]
+mod searching_min;
+#[path = "../../../../src/searching/quickselect.rs"]
+mod searching_quickselect;
+#[path = "../../../../src/sorting/insertion_sort.rs"]
+mod sorting_insertion_sort;
+#[path = "../../../../src/sorting/merge_sort.rs"]
+mod sorting_merge_sort;
+
+mod searching {
+    pub use super::searching_min::min;
+    pub use super::searching_quickselect::quickselect;
+}
+mod sorting {
+    pub use super::sorting_insertion_sort::insertion_sort;
+    pub use super::sorting_merge_sort::merge_sort;
+}
 #[path = "../../../../src/statistics/mod.rs"]
 mod statistics;
 

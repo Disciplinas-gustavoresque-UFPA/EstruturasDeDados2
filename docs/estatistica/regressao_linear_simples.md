@@ -236,7 +236,7 @@ cd web/regressao_linear
 python3 gerar_pagina.py
 ```
 
-O script compila a ponte (`ponte/src/lib.rs`) e gera `regressao_linear.html`, que abre com dois cliques. Esse arquivo é gerado (leva o WebAssembly embutido) e, por isso, não fica no repositório: quem quiser ver a página roda o script. A página:
+O script compila a ponte (`ponte/src/lib.rs`) e gera `regressao_linear.html`, que abre com dois cliques. Esse arquivo é gerado (leva o WebAssembly embutido) e, por isso, não fica no repositório: quem quiser ver a página roda o script. O script precisa do Python 3. Sem Python, dá para fazer os mesmos passos à mão: compilar a ponte (`cargo build --release --target wasm32-unknown-unknown`, dentro de `ponte/`) e, numa cópia de `pagina.html`, trocar `%WASM_BASE64%` pelo arquivo `ponte_regressao.wasm` em base64 e `%NOTAS_CSV%` pelo conteúdo de `exemplos/notas_ficticias.csv`, com as quebras de linha escritas como `\n`. A página:
 
 1. recebe a tabela (colada ou de um exemplo, como as notas fictícias e o quarteto de Anscombe);
 2. deixa escolher a resposta e o α;
@@ -250,7 +250,7 @@ O menu "Testar uma situação especial" carrega de uma vez cada caso da seção 
 
 **Como a ponte funciona:** o navegador só troca números com o WebAssembly. A página escreve os textos (a tabela, o nome da resposta) num espaço de memória que a ponte reserva, chama a função e lê a resposta em formato JSON. Todas as contas são da biblioteca; a página só mostra.
 
-A ponte é um pacote separado porque a biblioteca inteira ainda não compila para o navegador: o `src/utils` usa o pacote `rand`, que precisa de um ajuste para rodar no navegador. A ponte inclui só os módulos de que precisa.
+A ponte é um pacote separado, sem nenhuma dependência, porque a estatística fica no programa (`src/main.rs`), e não na biblioteca (`src/lib.rs`). Ela inclui, pelo caminho dos arquivos, só o que a página usa: o módulo de estatística e quatro arquivos de busca e ordenação (`min`, `quickselect`, `insertion_sort` e `merge_sort`). As pastas inteiras de busca e ordenação ficam de fora, porque outros arquivos delas usam pacotes externos (`serde` e `rand`).
 
 ## Situações especiais
 
@@ -359,6 +359,7 @@ O **quarteto de Anscombe**, que está nos exemplos da página, mostra por que is
 | Estatística descritiva, `src/statistics/` (PR #53) | `mean` e `correlation` | a regressão chama as duas diretamente: a média de x e de y, e o r |
 | Ordenação, `src/sorting/merge_sort.rs` (emanumc, PR #5) | `merge_sort` | usado pelo módulo de estatística (mediana e quantis); a regressão não o chama, mas ele entra na compilação da página, porque a ponte inclui o módulo de estatística inteiro |
 | Busca, `src/searching/min.rs` (emanumc, PR #5) e `src/searching/quickselect.rs` (PR #53) | `min` e `quickselect` | o mesmo caso do `merge_sort` |
+| Ordenação, `src/sorting/insertion_sort.rs` (emanumc, PR #5) | `insertion_sort` | usado pelo `quickselect`; entra na página pelo mesmo motivo |
 
 Ideias aproveitadas, sem copiar código:
 
