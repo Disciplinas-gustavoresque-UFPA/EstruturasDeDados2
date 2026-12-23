@@ -114,5 +114,28 @@ mod tests {
 		assert!(bf.bits.iter().all(|&word| word == 0));
 		for &item in &items { assert!(!bf.contains(item)); }
 	}
+
+	#[test]
+	fn single_bit_filter_saturates_after_one_insert() {
+		let mut bf = BloomFilter::new(1, 3, test_hash_proxy);
+		assert!(!bf.contains("foo"));
+		bf.insert("foo");
+		// With only 1 bit set, every item maps to the same bit.
+		assert!(bf.contains("bar"));
+		assert!(bf.contains("whatever lol"));
+		assert_eq!(bf.bits[0], 1);
+	}
+
+	#[test]
+	#[should_panic(expected = "must have room for 1 bit or more")]
+	fn new_panics_on_zero_bits() {
+		BloomFilter::new(0, 3, test_hash_proxy);
+	}
+
+	#[test]
+	#[should_panic(expected = "must expect at least 1 hash")]
+	fn new_panics_on_zero_hashes() {
+		BloomFilter::new(64, 0, test_hash_proxy);
+	}
 }
 
