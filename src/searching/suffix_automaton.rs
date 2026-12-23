@@ -171,12 +171,12 @@ mod tests {
                 }
             }
 
-          for sub in &expected {
-            assert!(
-                sam.contains_substring(sub),
-                "faltou substring {sub} em {text}"
-            );
-        }
+            assert_eq!(sam.count_distinct_substrings(), expected.len());
+            for sub in &expected {
+                assert!(
+                    sam.contains_substring(sub),
+                    "faltou substring {sub} em {text}"
+                );
             }
             assert!(!sam.contains_substring("zzzz"));
         }
