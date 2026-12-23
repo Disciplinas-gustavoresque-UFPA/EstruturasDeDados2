@@ -3,6 +3,9 @@ name = "EstruturasDeDados2"
 version = "0.1.0"
 edition = "2024"
 
+[lib]
+name = "estruturas_de_dados"
+
 [dependencies]
 
 [dev-dependencies]
