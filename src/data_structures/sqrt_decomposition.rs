@@ -1,4 +1,6 @@
 //! Somas em intervalos por decomposição em blocos.
+//!
+//! Espaço total O(n): O(n) para os valores e O(√n) para as somas dos blocos.
 
 pub struct SqrtSum {
     values: Vec<i64>,
@@ -40,16 +42,25 @@ impl SqrtSum {
 
         let mut total = 0;
         let mut i = start;
-        while i < end {
-            // Só usamos a soma pronta se o bloco inteiro couber no intervalo.
-            if i.is_multiple_of(self.width) && end - i >= self.width {
-                total += self.sums[i / self.width];
-                i += self.width;
-            } else {
-                total += i128::from(self.values[i]);
-                i += 1;
-            }
+
+        // Soma os elementos até alcançar o início de um bloco ou o fim do intervalo.
+        while i < end && !i.is_multiple_of(self.width) {
+            total += i128::from(self.values[i]);
+            i += 1;
         }
+
+        // Avançar pela largura do bloco mantém o alinhamento.
+        while end - i >= self.width {
+            total += self.sums[i / self.width];
+            i += self.width;
+        }
+
+        // Soma os elementos restantes.
+        while i < end {
+            total += i128::from(self.values[i]);
+            i += 1;
+        }
+
         Some(total)
     }
 }
@@ -74,5 +85,19 @@ mod tests {
         assert!(s.update(4, -2));
         assert_eq!(s.sum(1, 10), Some(37));
         assert_eq!(s.sum(5, 3), None);
+    }
+
+    #[test]
+    fn incomplete_last_block() {
+        let mut s = SqrtSum::new((1..=17).collect());
+
+        // Quatro blocos de tamanho 4 e um último bloco com apenas o valor 17.
+        assert_eq!(s.sum(0, 17), Some(153));
+        assert_eq!(s.sum(16, 17), Some(17));
+        assert_eq!(s.sum(12, 17), Some(75));
+
+        assert!(s.update(16, 20));
+        assert_eq!(s.sum(16, 17), Some(20));
+        assert_eq!(s.sum(0, 17), Some(156));
     }
 }
