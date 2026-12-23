@@ -1,92 +1,60 @@
-use std::{
-    collections::HashMap,
-    str::Chars
-};
+use std::{collections::HashMap, str::Chars};
 
-
-struct TrieNode{    
+struct TrieNode {
     is_final: bool,
-    nodes: Option<HashMap<char, Box<TrieNode>>>
+    nodes: Option<HashMap<char, Box<TrieNode>>>,
 }
 
-pub struct Trie{
-    root: Option<TrieNode>
+pub struct Trie {
+    root: Option<TrieNode>,
 }
 
-impl TrieNode{
-    pub(crate) fn new() -> Self{
-        Self{
+impl TrieNode {
+    pub(crate) fn new() -> Self {
+        Self {
             is_final: false,
-            nodes: None
+            nodes: None,
         }
     }
 
-    pub(crate) fn insert<'a>(
-        &mut self, 
-        st: &'a str
-    ){
-
+    pub(crate) fn insert(&mut self, st: &str) {
         let mut curr = self;
 
-        for ch in st.chars(){
+        for ch in st.chars() {
             let new_curr;
-            
-            if let Some(ref mut nodes) = curr.nodes{
-                if nodes.contains_key(&ch) {
-                    new_curr = Some(
-                        nodes
-                        .get_mut(&ch)
-                        .unwrap()
-                    );
+
+            if let Some(ref mut nodes) = curr.nodes {
+                if let std::collections::hash_map::Entry::Vacant(e) = nodes.entry(ch) {
+                    e.insert(Box::new(TrieNode::new()));
+                    new_curr = Some(nodes.get_mut(&ch).unwrap());
+                } else {
+                    new_curr = Some(nodes.get_mut(&ch).unwrap());
                 }
-                else {
-                    nodes.insert(ch, Box::new(TrieNode::new()));
-                    new_curr = Some(
-                        nodes
-                        .get_mut(&ch)
-                        .unwrap()
-                    );
-                }
-            }
-            else {
+            } else {
                 let mut nodes = HashMap::new();
-                
+
                 nodes.insert(ch, Box::new(TrieNode::new()));
-                
+
                 curr.nodes = Some(nodes);
-                
-                new_curr = Some( 
-                    curr
-                    .nodes
-                    .as_mut()
-                    .unwrap()
-                    .get_mut(&ch)
-                    .unwrap()
-                );
+
+                new_curr = Some(curr.nodes.as_mut().unwrap().get_mut(&ch).unwrap());
             }
 
             curr = new_curr.unwrap();
-
         }
 
         curr.is_final = true;
-
     }
 
-    pub(crate) fn search<'a>(
-        &self, 
-        st: &'a str
-    ) -> bool{
+    pub(crate) fn search(&self, st: &str) -> bool {
         let mut curr = self;
-        
-        for ch in st.chars(){
-            if 
-                let Some(ref nodes) = curr.nodes &&
-                nodes.contains_key(&ch)
+
+        for ch in st.chars() {
+            if let Some(ref nodes) = curr.nodes
+                && nodes.contains_key(&ch)
             {
                 curr = &nodes[&ch];
-            }
-            else {
+            } else {
                 return false;
             }
         }
@@ -94,13 +62,10 @@ impl TrieNode{
         curr.is_final
     }
 
-    fn delete<'a>(
-        &mut self, 
-        mut ch: Chars<'a>
-    ) -> bool{
+    fn delete<'a>(&mut self, mut ch: Chars<'a>) -> bool {
         let curr_ch = ch.next();
-      
-        if curr_ch.is_none(){ 
+
+        if curr_ch.is_none() {
             self.is_final = false;
             return self.nodes.is_none();
         }
@@ -108,15 +73,12 @@ impl TrieNode{
         let curr_ch = curr_ch.unwrap();
 
         if let Some(mut nodes) = self.nodes.take() {
-            
             if let Some(next_node) = nodes.get_mut(&curr_ch) {
-                
                 let can_delete = next_node.delete(ch);
-                
+
                 if can_delete {
                     nodes.remove(&curr_ch);
                 }
-
             }
 
             if !nodes.is_empty() {
@@ -124,58 +86,48 @@ impl TrieNode{
             }
 
             self.nodes.is_none() && !self.is_final
-        }   
-        else{
+        } else {
             false
         }
     }
 }
 
-impl Trie{
-    pub fn new() -> Self{
-        Self{
-            root: None
-        }
+impl Trie {
+    pub fn new() -> Self {
+        Self { root: None }
     }
 
-    pub fn insert<'a>(
-        &mut self, 
-        st: &'a str
-    ){
-        if let Some(ref mut root ) = self.root{
+    pub fn insert(&mut self, st: &str) {
+        if let Some(ref mut root) = self.root {
             root.insert(st);
-        }
-        else{
+        } else {
             let mut root = TrieNode::new();
             root.insert(st);
             self.root = Some(root);
         }
     }
 
-    pub fn search<'a>(
-        &self, 
-        st:&'a str
-    ) -> bool{
-        if let Some(ref root) = self.root{
+    pub fn search(&self, st: &str) -> bool {
+        if let Some(ref root) = self.root {
             root.search(st)
-        }
-        else{
+        } else {
             false
         }
     }
 
-    pub fn delete<'a>(
-        &mut self,
-        st: &'a str
-    ){
-        if let Some(mut root) = self.root.take(){
-            if !root.delete(st.chars()) {
-                self.root = Some(root);
-            }
+    pub fn delete(&mut self, st: &str) {
+        if let Some(mut root) = self.root.take()
+            && !root.delete(st.chars())
+        {
+            self.root = Some(root);
         }
     }
+}
 
-
+impl Default for Trie {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 #[macro_export]
@@ -192,48 +144,37 @@ macro_rules! trie {
 }
 
 #[cfg(test)]
-mod trie_tests{
+mod trie_tests {
     use crate::trie::trie::Trie;
 
     #[test]
-    fn test_insert(){
-        
-        let trie = trie!("hello","hello world", "good", "good morning");
+    fn test_insert() {
+        let trie = trie!("hello", "hello world", "good", "good morning");
         assert!(
-            trie.search("hello") &&
-            trie.search("hello world") &&
-            trie.search("good") &&
-            trie.search("good morning")
+            trie.search("hello")
+                && trie.search("hello world")
+                && trie.search("good")
+                && trie.search("good morning")
         );
-        
     }
 
     #[test]
-    fn test_invalid_insert(){
+    fn test_invalid_insert() {
         let trie = trie!("hello", "good");
-        assert!(
-            !trie.search("hello world") &&
-            !trie.search("good, ") &&
-            !trie.search("okay")
-        );
+        assert!(!trie.search("hello world") && !trie.search("good, ") && !trie.search("okay"));
     }
 
     #[test]
-    fn test_remove(){
+    fn test_remove() {
         let mut trie = trie!("he", "helo");
 
         trie.delete("helo");
 
-        assert!(
-            !trie.search("helo")
-        );
+        assert!(!trie.search("helo"));
 
         trie.delete("he");
 
-        assert!(
-            !trie.search("he")
-        );
-
+        assert!(!trie.search("he"));
     }
 
     #[test]

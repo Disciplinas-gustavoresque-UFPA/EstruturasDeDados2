@@ -1,44 +1,39 @@
 use std::{
-    boxed::Box, 
-    cmp::{
-        self, 
-        Ordering
-    }, 
-    mem::replace, 
-    unreachable
+    boxed::Box,
+    cmp::{self, Ordering},
+    mem::replace,
+    unreachable,
 };
 
-pub enum AvlTreeErr{
-    InvalidInsertion
+pub enum AvlTreeErr {
+    InvalidInsertion,
 }
 
 #[derive(Clone, Debug)]
-pub(crate) struct AvlNode<T>{
+pub(crate) struct AvlNode<T> {
     value: T,
     height: usize,
     left: Option<Box<AvlNode<T>>>,
-    right: Option<Box<AvlNode<T>>>
+    right: Option<Box<AvlNode<T>>>,
 }
 
-pub struct AvlTree<T>{
-    root: Option<Box<AvlNode<T>>>
+pub struct AvlTree<T> {
+    root: Option<Box<AvlNode<T>>>,
 }
 
-impl<T: Ord + Eq + Clone> AvlNode<T>{
-    pub(crate) fn new(
-        value: T
-    ) -> Self{
+impl<T: Ord + Eq + Clone> AvlNode<T> {
+    pub(crate) fn new(value: T) -> Self {
         Self {
             value,
             height: 1,
             left: None,
-            right: None
+            right: None,
         }
     }
 
-    fn get_balance_factor(&self) -> i8{
+    fn get_balance_factor(&self) -> i8 {
         let mut left: i64 = 0;
-        let mut right: i64= 0;
+        let mut right: i64 = 0;
 
         if let Some(ref lnode) = self.left {
             left = lnode.height as i64;
@@ -50,7 +45,7 @@ impl<T: Ord + Eq + Clone> AvlNode<T>{
         (right - left) as i8
     }
 
-    fn get_height(&self) -> usize{
+    fn get_height(&self) -> usize {
         let mut left = 0;
         let mut right = 0;
 
@@ -64,81 +59,51 @@ impl<T: Ord + Eq + Clone> AvlNode<T>{
         cmp::max(left, right) + 1
     }
 
-    fn rotate_right(&mut self){
-        let mut left = 
-            self
-            .left
-            .take()
-            .unwrap();
+    fn rotate_right(&mut self) {
+        let mut left = self.left.take().unwrap();
 
-        let left_right = 
-            left
-            .right
-            .take();
-    
-        let mut old_root = replace(
-            self,
-             *left
-        );
+        let left_right = left.right.take();
+
+        let mut old_root = replace(self, *left);
 
         old_root.left = left_right;
-        self.right = Some(
-            Box::new(
-                old_root
-            )
-        );
+        self.right = Some(Box::new(old_root));
 
         self.height = self.get_height();
         let right = self.right.as_mut().unwrap();
         let new_height_right = right.get_height();
         right.height = new_height_right;
-
     }
 
-    fn rotate_left(&mut self){
-        let mut right = 
-            self
-            .right
-            .take()
-            .unwrap();
+    fn rotate_left(&mut self) {
+        let mut right = self.right.take().unwrap();
 
-        let right_left = 
-            right
-            .left
-            .take();
-    
-        let mut old_root = replace(
-            self,
-             *right
-        );
+        let right_left = right.left.take();
+
+        let mut old_root = replace(self, *right);
 
         old_root.right = right_left;
 
-        self.left = Some(
-            Box::new(
-                old_root
-            )
-        );
+        self.left = Some(Box::new(old_root));
 
         self.height = self.get_height();
         let left = self.left.as_mut().unwrap();
         let new_height_left = left.get_height();
         left.height = new_height_left;
-
     }
 
-    pub(crate) fn auto_balancing(&mut self){
+    pub(crate) fn auto_balancing(&mut self) {
         match self.get_balance_factor() {
             /* A implementação do match arm junto da expressão if let Some(...)
              * não é estável e foi removida da implementação.
              * #51114 <https://github.com/rust-lang/rust/issues/51114>
              */
             -2 => {
-                /* Nos dois casos o else vai para unreachable!(), pois 
+                /* Nos dois casos o else vai para unreachable!(), pois
                  * para retornar -2 ou 2 é necessário o filho esquerdo/direito
                  * existir.
                  */
-                let Some(ref mut left) = self.left else{
+                let Some(ref mut left) = self.left else {
                     unreachable!();
                 };
 
@@ -147,96 +112,69 @@ impl<T: Ord + Eq + Clone> AvlNode<T>{
                 }
 
                 self.rotate_right();
-            },
+            }
             2 => {
                 let Some(ref mut right) = self.right else {
                     unreachable!()
                 };
 
-                if  right.get_balance_factor() == -1 {
+                if right.get_balance_factor() == -1 {
                     right.rotate_right();
                 }
 
                 self.rotate_left();
-            },
+            }
             _ => {}
         }
     }
 
-
-    pub(crate) fn insert(
-        &mut self, 
-        val: T
-    ) -> Result<(), AvlTreeErr>{
-
+    pub(crate) fn insert(&mut self, val: T) -> Result<(), AvlTreeErr> {
         if self.value == val {
             return Err(AvlTreeErr::InvalidInsertion);
         }
 
-        if 
-            self.value > val && 
-            let Some(ref mut left) = self.left
+        if self.value > val
+            && let Some(ref mut left) = self.left
         {
             left.insert(val)?;
-        }   
-        else if self.value > val {
-            self.left = Some(
-                Box::new(
-                    AvlNode::new(val)
-                )
-            );
-        }
-        else if 
-            self.value < val && 
-            let Some(ref mut right) = self.right
+        } else if self.value > val {
+            self.left = Some(Box::new(AvlNode::new(val)));
+        } else if self.value < val
+            && let Some(ref mut right) = self.right
         {
             right.insert(val)?;
-        }   
-        else{
-            self.right = Some(
-                Box::new(
-                    AvlNode::new(val)
-                )
-            );
+        } else {
+            self.right = Some(Box::new(AvlNode::new(val)));
         }
 
         self.auto_balancing();
-        
 
         self.height = self.get_height();
 
         Ok(())
     }
 
-    pub(crate) fn search(
-        &self, 
-        val: T
-    ) -> bool{
+    pub(crate) fn search(&self, val: T) -> bool {
         match self.value.cmp(&val) {
             Ordering::Equal => true,
             Ordering::Greater => {
                 if let Some(ref left) = self.left {
                     left.search(val)
-                } 
-                else{
+                } else {
                     false
                 }
-            },
+            }
             Ordering::Less => {
                 if let Some(ref right) = self.right {
                     right.search(val)
-                } 
-                else{
+                } else {
                     false
                 }
             }
         }
     }
 
-    pub(crate) fn get_all_balance_factors(
-        &self, 
-        vec: &mut Vec<i8>
-    ){
+    pub(crate) fn get_all_balance_factors(&self, vec: &mut Vec<i8>) {
         if let Some(ref left) = self.left {
             left.get_all_balance_factors(vec);
         }
@@ -248,48 +186,36 @@ impl<T: Ord + Eq + Clone> AvlNode<T>{
         }
     }
 
-    fn get_lower_node(
-        &self
-    ) -> T{
+    fn get_lower_node(&self) -> T {
         if let Some(ref left) = self.left {
             left.get_lower_node()
-        }
-        else {
+        } else {
             self.value.clone()
         }
     }
 
-    pub(crate) fn remove(
-        &mut self, 
-        val: T
-    ) -> Option<T>{
-        if 
-            self.value == val
-        {   
+    pub(crate) fn remove(&mut self, val: T) -> Option<T> {
+        if self.value == val {
             if self.left.is_none() || self.right.is_none() {
                 if let Some(left) = self.left.take() {
                     let _ = replace(self, *left);
-                }
-                else if let Some(right) = self.right.take() {
+                } else if let Some(right) = self.right.take() {
                     let _ = replace(self, *right);
                 }
-            }
-            else {
-                let Some(mut right) = self.right.take() else{
+            } else {
+                let Some(mut right) = self.right.take() else {
                     unreachable!()
                 };
 
                 let lower = right.get_lower_node();
                 right.remove(lower.clone());
-                
-                if 
-                    right.value == lower && 
-                    let Some(rright) = right.right.take()
+
+                if right.value == lower
+                    && let Some(rright) = right.right.take()
                 {
                     let _ = replace(&mut right, rright);
                     self.right = Some(right);
-                }
-                else if right.value != lower {
+                } else if right.value != lower {
                     self.right = Some(right);
                 }
 
@@ -301,19 +227,15 @@ impl<T: Ord + Eq + Clone> AvlNode<T>{
             self.height = self.get_height();
 
             Some(val)
-        }
-        else if 
-            self.value > val &&
-            let Some(mut left) = self.left.take()
+        } else if self.value > val
+            && let Some(mut left) = self.left.take()
         {
             let res = left.remove(val);
-            if 
-                let Some(ref vres) = res &&
-                *vres != left.value
+            if let Some(ref vres) = res
+                && *vres != left.value
             {
                 self.left = Some(left);
-            }
-            else if res.is_none() {
+            } else if res.is_none() {
                 self.left = Some(left)
             }
 
@@ -322,19 +244,15 @@ impl<T: Ord + Eq + Clone> AvlNode<T>{
             self.height = self.get_height();
 
             res
-        } 
-        else if 
-            self.value < val && 
-            let Some(mut right) = self.right.take()
+        } else if self.value < val
+            && let Some(mut right) = self.right.take()
         {
             let res = right.remove(val);
-            if 
-                let Some(ref vres) = res &&
-                *vres != right.value 
+            if let Some(ref vres) = res
+                && *vres != right.value
             {
                 self.right = Some(right);
-            }
-            else if res.is_none() {
+            } else if res.is_none() {
                 self.right = Some(right);
             }
 
@@ -343,55 +261,36 @@ impl<T: Ord + Eq + Clone> AvlNode<T>{
             self.height = self.get_height();
 
             res
-        }
-        else {
+        } else {
             None
         }
     }
-
-
-
 }
 
-
-impl<T: Ord + Eq + Clone>  AvlTree<T>{
-    pub fn new() -> Self{
-        Self {
-            root: None
-        }
+impl<T: Ord + Eq + Clone> AvlTree<T> {
+    pub fn new() -> Self {
+        Self { root: None }
     }
 
-    pub fn insert(
-        &mut self, 
-        val: T
-    ) -> Result<(), AvlTreeErr>{
+    pub fn insert(&mut self, val: T) -> Result<(), AvlTreeErr> {
         if let Some(ref mut root) = self.root {
             let res = root.insert(val);
             root.auto_balancing();
             res
-        }
-        else {
-            self.root = Some(
-                Box::new(
-                    AvlNode::new(val)
-                )
-            );
+        } else {
+            self.root = Some(Box::new(AvlNode::new(val)));
             Ok(())
         }
     }
 
-    pub fn remove(
-        &mut self,
-        val: T
-    ) -> Option<T>{
+    pub fn remove(&mut self, val: T) -> Option<T> {
         if let Some(mut root) = self.root.take() {
             let res = root.remove(val);
 
             root.auto_balancing();
-            
-            if 
-                let Some(ref vres) = res &&
-                root.value != *vres
+
+            if let Some(ref vres) = res
+                && root.value != *vres
             {
                 self.root = Some(root);
             }
@@ -404,32 +303,26 @@ impl<T: Ord + Eq + Clone>  AvlTree<T>{
             }
 
             res
-        }
-        else{
+        } else {
             None
         }
     }
 
-    pub fn search(
-        &self, 
-        val: T
-    ) -> bool{
+    pub fn search(&self, val: T) -> bool {
         if let Some(ref root) = self.root {
-            root.search(val) 
-        }
-        else {
+            root.search(val)
+        } else {
             false
         }
     }
 
-    pub fn get_all_balance_factors(&self) -> Vec<i8>{
+    pub fn get_all_balance_factors(&self) -> Vec<i8> {
         let mut vec = Vec::new();
         if let Some(ref root) = self.root {
             root.get_all_balance_factors(&mut vec);
         }
         vec
     }
-
 }
 
 #[macro_export]
@@ -438,7 +331,7 @@ macro_rules! avl_tree {
         {
             let mut avl_tree = AvlTree::new();
             $(
-                assert!( avl_tree.insert($val).is_ok() );    
+                assert!( avl_tree.insert($val).is_ok() );
             )*
             avl_tree
         }
@@ -446,13 +339,12 @@ macro_rules! avl_tree {
 }
 
 #[cfg(test)]
-mod avl_tree_tests{
+mod avl_tree_tests {
     use crate::avl_tree::avl_tree::{AvlTree, AvlTreeErr};
 
     #[test]
-    fn test_avl_insertion(){
-
-        let avl_tree = avl_tree!(1,2,3,4,5);
+    fn test_avl_insertion() {
+        let avl_tree = avl_tree!(1, 2, 3, 4, 5);
 
         for bfactors in avl_tree.get_all_balance_factors() {
             assert!(bfactors.abs() <= 1);
@@ -460,28 +352,24 @@ mod avl_tree_tests{
     }
 
     #[test]
-    fn test_avl_search(){
-        let avl_tree = avl_tree!(1,2,3,4,5,6,7,8,9,10);
+    fn test_avl_search() {
+        let avl_tree = avl_tree!(1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
 
-        for val in 1..11{
+        for val in 1..11 {
             assert!(avl_tree.search(val));
         }
-
     }
 
     /* Remove todos os nós da árvore enquanto checa o balanceamento
      * a cada remoção.
      */
     #[test]
-    fn test_avl_remove_1(){
-        let mut avl_tree = avl_tree!(1,2,3,4,5);
+    fn test_avl_remove_1() {
+        let mut avl_tree = avl_tree!(1, 2, 3, 4, 5);
 
-        for val in (1..=5).rev(){
+        for val in (1..=5).rev() {
             let res = avl_tree.remove(val);
-            assert!(
-                res.is_some() &&
-                !avl_tree.search(val)
-            );
+            assert!(res.is_some() && !avl_tree.search(val));
             for bfactors in avl_tree.get_all_balance_factors() {
                 assert!(bfactors.abs() <= 1);
             }
@@ -493,36 +381,29 @@ mod avl_tree_tests{
      * "remove" da AvlNode.
      */
     #[test]
-    fn test_avl_remove_2(){
+    fn test_avl_remove_2() {
         /* A raiz da árvore é 2 verificada via Debug */
-        let mut avl_tree = avl_tree!(1,2,3,4,5);
+        let mut avl_tree = avl_tree!(1, 2, 3, 4, 5);
 
         let res = avl_tree.remove(2);
-        assert!(
-            res.is_some() &&
-            !avl_tree.search(2)
-        );
+        assert!(res.is_some() && !avl_tree.search(2));
         for bfactors in avl_tree.get_all_balance_factors() {
             assert!(bfactors.abs() <= 1);
-        }  
+        }
     }
 
     /* Verifica se ao remover um valor inexistente a integridade
      * da árvore se mantém.
      */
     #[test]
-    fn test_avl_remove_3(){
-        let mut avl_tree = avl_tree!(1,2,3,4,5);
+    fn test_avl_remove_3() {
+        let mut avl_tree = avl_tree!(1, 2, 3, 4, 5);
 
         let res = avl_tree.remove(10);
-        assert!(
-            res.is_none()
-        );
-        
+        assert!(res.is_none());
+
         for v in 1..=5 {
-            assert!(
-                avl_tree.search(v)
-            );
+            assert!(avl_tree.search(v));
         }
 
         for bfactors in avl_tree.get_all_balance_factors() {
@@ -669,11 +550,11 @@ mod avl_tree_tests{
     fn test_search_non_existent_boundaries() {
         let avl_tree = avl_tree!(10, 20, 30, 40, 50);
 
-        assert!(!avl_tree.search(0));   // Menor que o mínimo
-        assert!(!avl_tree.search(15));  // Intermediário inexistente
-        assert!(!avl_tree.search(25));  // Intermediário inexistente
-        assert!(!avl_tree.search(35));  // Intermediário inexistente
-        assert!(!avl_tree.search(60));  // Maior que o máximo
+        assert!(!avl_tree.search(0)); // Menor que o mínimo
+        assert!(!avl_tree.search(15)); // Intermediário inexistente
+        assert!(!avl_tree.search(25)); // Intermediário inexistente
+        assert!(!avl_tree.search(35)); // Intermediário inexistente
+        assert!(!avl_tree.search(60)); // Maior que o máximo
     }
 
     #[test]

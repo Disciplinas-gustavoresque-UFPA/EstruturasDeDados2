@@ -7,7 +7,7 @@
 //! # Exemplo Rapido
 //!
 //! ```
-//! use estruturas_de_dados_2::graph_core::Graph;
+//! use estruturas_de_dados2::graph_core::Graph;
 //!
 //! let mut g = Graph::new_directed();
 //! let a = g.add_node("Belem");
