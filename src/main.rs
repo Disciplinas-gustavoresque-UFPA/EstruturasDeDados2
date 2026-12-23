@@ -12,5 +12,6 @@ pub mod sorting;
 pub mod statistics;
 pub mod trees;
 pub mod trie;
+pub mod d_ary_heap;
 
 fn main() {}
