@@ -9,6 +9,7 @@ use crate::graph_trace::{
 pub const BELLMAN_FORD_INFO: AlgorithmInfo = AlgorithmInfo {
     id: "bellman_ford",
     name: "Bellman-Ford",
+    author: "DharioNewbery",
     description: "Menor caminho aceitando pesos negativos e detectando ciclos negativos.",
     requirements: Requirements {
         direction: DirectionReq::Any,

@@ -116,6 +116,7 @@ fn algorithm_info_const_construction() {
     const INFO: AlgorithmInfo = AlgorithmInfo {
         id: "demo",
         name: "Demo",
+        author: "DharioNewbery",
         description: "Algoritmo de exemplo",
         requirements: Requirements {
             direction: DirectionReq::Any,

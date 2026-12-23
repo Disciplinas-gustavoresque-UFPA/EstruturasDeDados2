@@ -89,6 +89,7 @@ pub enum ParamSpec {
 pub struct AlgorithmInfo {
     pub id: &'static str,
     pub name: &'static str,
+    pub author: &'static str,
     pub description: &'static str,
     pub requirements: Requirements,
     pub params: &'static [ParamSpec],

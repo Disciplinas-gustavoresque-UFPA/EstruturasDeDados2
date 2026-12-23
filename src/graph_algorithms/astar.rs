@@ -30,6 +30,7 @@ const ASTAR_PARAMS: &[ParamSpec] = &[
 pub const ASTAR_INFO: AlgorithmInfo = AlgorithmInfo {
     id: "astar",
     name: "A* (Busca Informada)",
+    author: "DharioNewbery",
     description: "Busca heuristica entre origem e destino em grafos com pesos >= 0.",
     requirements: Requirements {
         direction: DirectionReq::Any,

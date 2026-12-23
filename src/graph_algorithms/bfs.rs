@@ -11,6 +11,7 @@ use crate::graph_trace::{
 pub const BFS_INFO: AlgorithmInfo = AlgorithmInfo {
     id: "bfs",
     name: "BFS (Busca em Largura)",
+    author: "DharioNewbery",
     description: "Explora o grafo em camadas a partir da origem; menor numero de saltos.",
     requirements: Requirements {
         direction: DirectionReq::Any,

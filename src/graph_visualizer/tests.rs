@@ -226,6 +226,11 @@ fn catalog_runners_execute_without_panic() {
     let props = GraphProperties::analyze(&g);
 
     for entry in catalog.entries() {
+        assert!(
+            !entry.info.author.is_empty(),
+            "algoritmo {} deve informar author",
+            entry.info.id
+        );
         if check_compatibility(&entry.info.requirements, &kind, &props).is_runnable() {
             let params = RunParams::from_info(entry.info, compiled.graph.node_count());
             let outcome = (entry.runner)(&compiled.graph, &compiled.positions, &params);

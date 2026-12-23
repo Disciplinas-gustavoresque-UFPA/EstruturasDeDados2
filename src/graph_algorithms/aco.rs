@@ -64,6 +64,7 @@ const ACO_PARAMS: &[ParamSpec] = &[
 pub const ACO_INFO: AlgorithmInfo = AlgorithmInfo {
     id: "aco",
     name: "ACO (Colonia de Formigas)",
+    author: "DharioNewbery",
     description: "Metaheuristica probabilistica baseada em trilhas de feromonio.",
     requirements: Requirements {
         direction: DirectionReq::Any,

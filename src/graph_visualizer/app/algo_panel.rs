@@ -87,6 +87,13 @@ pub fn draw_algo_panel(
                     let compat = check_compatibility(&info.requirements, kind, props);
 
                     ui.strong(info.name);
+                    ui.horizontal(|ui| {
+                        ui.small("Autor:");
+                        ui.hyperlink_to(
+                            format!("@{}", info.author),
+                            format!("https://github.com/{}", info.author),
+                        );
+                    });
                     ui.small(info.description);
 
                     match &compat {

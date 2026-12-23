@@ -124,6 +124,7 @@ impl Default for AlgorithmCatalog {
 const DIJKSTRA_INFO: AlgorithmInfo = AlgorithmInfo {
     id: "dijkstra",
     name: "Dijkstra",
+    author: "DharioNewbery",
     description: "Menor caminho a partir da origem para grafos com pesos >= 0.",
     requirements: Requirements {
         direction: DirectionReq::Any,
@@ -140,6 +141,7 @@ const DIJKSTRA_INFO: AlgorithmInfo = AlgorithmInfo {
 const PRIM_INFO: AlgorithmInfo = AlgorithmInfo {
     id: "prim",
     name: "Prim (MST)",
+    author: "lorhan-nascimento",
     description: "Arvore (ou floresta) geradora minima em grafos nao orientados.",
     requirements: Requirements {
         direction: DirectionReq::UndirectedOnly,
@@ -156,6 +158,7 @@ const PRIM_INFO: AlgorithmInfo = AlgorithmInfo {
 const KRUSKAL_INFO: AlgorithmInfo = AlgorithmInfo {
     id: "kruskal",
     name: "Kruskal (MST)",
+    author: "lorhan-nascimento",
     description: "Arvore (ou floresta) geradora minima ordenando arestas por peso.",
     requirements: Requirements {
         direction: DirectionReq::UndirectedOnly,
@@ -172,6 +175,7 @@ const KRUSKAL_INFO: AlgorithmInfo = AlgorithmInfo {
 const EDMONDS_KARP_INFO: AlgorithmInfo = AlgorithmInfo {
     id: "edmonds_karp",
     name: "Edmonds-Karp (Fluxo Maximo)",
+    author: "lorhan-nascimento",
     description: "Fluxo maximo e corte minimo via caminhos de aumento BFS.",
     requirements: Requirements {
         direction: DirectionReq::DirectedOnly,
@@ -188,6 +192,7 @@ const EDMONDS_KARP_INFO: AlgorithmInfo = AlgorithmInfo {
 const DINIC_INFO: AlgorithmInfo = AlgorithmInfo {
     id: "dinic",
     name: "Dinic (Fluxo Maximo)",
+    author: "lorhan-nascimento",
     description: "Fluxo maximo e corte minimo via grafo de niveis e fluxo bloqueante.",
     requirements: Requirements {
         direction: DirectionReq::DirectedOnly,
@@ -204,6 +209,7 @@ const DINIC_INFO: AlgorithmInfo = AlgorithmInfo {
 const FLOYD_WARSHALL_INFO: AlgorithmInfo = AlgorithmInfo {
     id: "floyd_warshall",
     name: "Floyd-Warshall (Todos os Pares)",
+    author: "oseasdaniel",
     description: "Menores distancias entre todos os pares de vertices.",
     requirements: Requirements {
         direction: DirectionReq::Any,
