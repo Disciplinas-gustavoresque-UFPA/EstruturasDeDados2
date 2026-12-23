@@ -470,6 +470,13 @@ impl InteractiveGraphApp {
         let hovered_node = response
             .hover_pos()
             .and_then(|p| hit_test_node(&self.compiled, &self.style, &self.camera, rect, p));
+        let hovered_edge = if hovered_node.is_none() {
+            response
+                .hover_pos()
+                .and_then(|p| hit_test_edge(&self.compiled, &self.camera, rect, p))
+        } else {
+            None
+        };
 
         let preview = self
             .edge_start
@@ -487,6 +494,7 @@ impl InteractiveGraphApp {
                 show_edge_labels: self.show_edge_labels,
                 show_legend: self.player.is_active(),
                 hovered_node,
+                hovered_edge,
                 elapsed: self.elapsed,
             },
             preview,

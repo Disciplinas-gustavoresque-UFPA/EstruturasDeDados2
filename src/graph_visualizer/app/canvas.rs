@@ -79,6 +79,7 @@ pub struct CanvasRenderOptions {
     pub show_edge_labels: bool,
     pub show_legend: bool,
     pub hovered_node: Option<NodeId>,
+    pub hovered_edge: Option<EdgeId>,
     pub elapsed: f32,
 }
 
@@ -325,6 +326,14 @@ fn draw_edge(
         .map(|i| eval_quad(p0, ctrl, p1, i as f32 / samples as f32))
         .collect();
 
+    let is_hovered = opts.hovered_edge == Some(edge_id);
+    if is_hovered {
+        painter.add(egui::Shape::line(
+            points.clone(),
+            Stroke::new(width + 6.5 * zoom.sqrt(), to_egui_alpha(Color::CYAN, 0.45)),
+        ));
+    }
+
     if let Some(glow) = style.glow {
         let glow_color = to_egui_alpha(glow, style.opacity);
         painter.add(egui::Shape::line(
@@ -333,10 +342,30 @@ fn draw_edge(
         ));
     }
 
-    if style.dashed {
-        draw_dashed_polyline(painter, &points, Stroke::new(width, base_color), 8.0, 6.0);
+    let stroke_color = if is_hovered {
+        to_egui(Color::CYAN)
     } else {
-        painter.add(egui::Shape::line(points, Stroke::new(width, base_color)));
+        base_color
+    };
+    let stroke_width = if is_hovered {
+        (width + 1.2).max(2.5)
+    } else {
+        width
+    };
+
+    if style.dashed {
+        draw_dashed_polyline(
+            painter,
+            &points,
+            Stroke::new(stroke_width, stroke_color),
+            8.0,
+            6.0,
+        );
+    } else {
+        painter.add(egui::Shape::line(
+            points,
+            Stroke::new(stroke_width, stroke_color),
+        ));
     }
 
     if style.flow_speed > 0.0 {
@@ -365,7 +394,7 @@ fn draw_edge(
         let right = base - perp * arrow_half_w;
         painter.add(egui::Shape::convex_polygon(
             vec![tip, left, right],
-            base_color,
+            stroke_color,
             Stroke::NONE,
         ));
     }
