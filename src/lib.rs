@@ -7,6 +7,7 @@ pub mod fisher_jenks;
 
 pub mod graph_core;
 pub mod hopcroft_karp;
+pub mod isotonic;
 
 pub mod permutation;
 pub mod searching;
