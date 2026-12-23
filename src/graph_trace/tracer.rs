@@ -27,10 +27,10 @@ pub trait Tracer<Ev> {
 pub struct NoTrace;
 
 impl<Ev> Tracer<Ev> for NoTrace {
-    #[inline(always)]
+    #[inline]
     fn emit(&mut self, _event: Ev) {}
 
-    #[inline(always)]
+    #[inline]
     fn enabled(&self) -> bool {
         false
     }

@@ -31,8 +31,7 @@ impl Weighting {
     #[must_use]
     pub const fn default_edge_weight(self) -> f64 {
         match self {
-            Self::Unweighted => 1.0,
-            Self::NonNegative | Self::Signed => 1.0,
+            Self::Unweighted | Self::NonNegative | Self::Signed => 1.0,
             Self::FlowCapacity => 10.0,
         }
     }

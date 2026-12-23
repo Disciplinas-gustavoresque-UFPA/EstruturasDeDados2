@@ -53,14 +53,13 @@ pub fn check_compatibility(
     let mut warnings: Vec<String> = Vec::new();
 
     match req.direction {
-        DirectionReq::Any => {}
         DirectionReq::DirectedOnly if !kind.is_directed() => {
             errors.push(String::from("Exige grafo orientado."));
         }
         DirectionReq::UndirectedOnly if kind.is_directed() => {
             errors.push(String::from("Exige grafo nao orientado."));
         }
-        _ => {}
+        DirectionReq::Any | DirectionReq::DirectedOnly | DirectionReq::UndirectedOnly => {}
     }
 
     match req.weights {

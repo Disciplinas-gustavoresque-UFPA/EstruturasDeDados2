@@ -161,8 +161,8 @@ fn normalize_positions(positions: &mut [[f32; 2]]) {
         max_y = max_y.max(p[1]);
     }
 
-    let cx = (min_x + max_x) * 0.5;
-    let cy = (min_y + max_y) * 0.5;
+    let cx = f32::midpoint(min_x, max_x);
+    let cy = f32::midpoint(min_y, max_y);
     let half_span = ((max_x - min_x).max(max_y - min_y) * 0.5).max(1e-4);
 
     for p in positions.iter_mut() {

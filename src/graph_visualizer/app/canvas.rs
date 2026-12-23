@@ -318,7 +318,7 @@ fn draw_edge(
 
     let unit = dir / len;
     let normal = Vec2::new(-unit.y, unit.x);
-    let mid = Pos2::new((p0.x + p1.x) * 0.5, (p0.y + p1.y) * 0.5);
+    let mid = Pos2::new(f32::midpoint(p0.x, p1.x), f32::midpoint(p0.y, p1.y));
     let ctrl = mid + normal * curve_offset;
 
     let samples = if curve_offset.abs() > 0.5 { 18 } else { 2 };
@@ -502,11 +502,13 @@ fn draw_node(
 }
 
 #[inline]
+#[must_use]
 pub fn to_egui(c: Color) -> Color32 {
     Color32::from_rgba_unmultiplied(c.r, c.g, c.b, c.a)
 }
 
 #[inline]
+#[must_use]
 pub fn to_egui_alpha(c: Color, opacity: f32) -> Color32 {
     let a = (f32::from(c.a) * opacity.clamp(0.0, 1.0)).round() as u8;
     Color32::from_rgba_unmultiplied(c.r, c.g, c.b, a)
@@ -527,7 +529,7 @@ fn dist_to_edge(p0: Pos2, p1: Pos2, curve_offset: f32, pos: Pos2) -> f32 {
         return f32::INFINITY;
     }
     let normal = Vec2::new(-dir.y / len, dir.x / len);
-    let mid = Pos2::new((p0.x + p1.x) * 0.5, (p0.y + p1.y) * 0.5);
+    let mid = Pos2::new(f32::midpoint(p0.x, p1.x), f32::midpoint(p0.y, p1.y));
     let ctrl = mid + normal * curve_offset;
 
     let samples = if curve_offset.abs() > 0.5 { 12 } else { 1 };

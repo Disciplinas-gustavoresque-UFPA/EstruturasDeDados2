@@ -131,9 +131,6 @@ fn check_dag<N, E>(graph: &Graph<N, E>) -> bool {
 }
 
 fn check_forest<N, E>(graph: &Graph<N, E>) -> bool {
-    let n = graph.node_count();
-    let mut parent: Vec<usize> = (0..n).collect();
-
     fn find(parent: &mut [usize], mut x: usize) -> usize {
         while parent[x] != x {
             parent[x] = parent[parent[x]];
@@ -141,6 +138,9 @@ fn check_forest<N, E>(graph: &Graph<N, E>) -> bool {
         }
         x
     }
+
+    let n = graph.node_count();
+    let mut parent: Vec<usize> = (0..n).collect();
 
     for edge in graph.edges() {
         let ru = find(&mut parent, edge.source().index());
