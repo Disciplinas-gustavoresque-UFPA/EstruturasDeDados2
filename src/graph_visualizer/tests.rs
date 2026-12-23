@@ -445,3 +445,41 @@ fn bellman_ford_traced_matches_official_and_traces_negative_cycle() {
             .any(|ev| matches!(ev, OwnedGraphEvent::NegativeCycle))
     );
 }
+
+#[test]
+fn dijkstra_traced_matches_official_and_emits_substeps() {
+    use crate::graph_algorithms::{
+        dijkstra_all, dijkstra_all_traced, dijkstra_path, dijkstra_path_traced,
+    };
+    use crate::graph_trace::OwnedGraphEvent;
+
+    let kind = GraphKind::new(Direction::Undirected, Weighting::NonNegative);
+    let g = generate_graph(kind, &GeneratorConfig::default());
+    let compiled = CompiledGraph::compile(&g);
+    let start = NodeId::new(0);
+    let target = NodeId::new(7);
+
+    let official = dijkstra_all(&compiled.graph, start).unwrap();
+    let mut rec = TraceRecorder::new();
+    let traced = dijkstra_all_traced(&compiled.graph, start, &mut rec).unwrap();
+    assert_eq!(official.distances(), traced.distances());
+    assert!(rec.group_count() > 2);
+    assert!(rec.step_count() > rec.group_count());
+
+    let path_off = dijkstra_path(&compiled.graph, start, target).unwrap();
+    let mut path_rec = TraceRecorder::new();
+    let path_tr = dijkstra_path_traced(&compiled.graph, start, target, &mut path_rec).unwrap();
+    assert_eq!(path_off, path_tr);
+    assert!(
+        path_rec
+            .all_events()
+            .any(|ev| matches!(ev, OwnedGraphEvent::PathFound { .. }))
+    );
+
+    let catalog = AlgorithmCatalog::builtin();
+    let entry = catalog.find("dijkstra").unwrap();
+    let params = RunParams::from_info(entry.info, compiled.graph.node_count());
+    let outcome = (entry.runner)(&compiled.graph, &compiled.positions, &params);
+    assert!(!outcome.is_error);
+    assert!(outcome.steps.len() > 2);
+}

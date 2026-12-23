@@ -32,7 +32,9 @@ pub use bellman_ford::{
 };
 pub use bfs::{BFS_INFO, BfsResult, bfs_all, bfs_all_traced, bfs_path, bfs_path_traced};
 pub use dijkstra::{
-    DijkstraResult, dijkstra_all, dijkstra_all_with, dijkstra_path, dijkstra_path_with,
+    DIJKSTRA_INFO, DijkstraResult, dijkstra_all, dijkstra_all_traced, dijkstra_all_with,
+    dijkstra_all_with_traced, dijkstra_path, dijkstra_path_traced, dijkstra_path_with,
+    dijkstra_path_with_traced,
 };
 pub use error::SearchError;
 pub use flow::{MaxFlow, dinic, dinic_with, edmonds_karp, edmonds_karp_with};

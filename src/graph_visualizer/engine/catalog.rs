@@ -5,9 +5,9 @@
 
 use crate::floyd_warshall::floyd_warshall;
 use crate::graph_algorithms::{
-    ACO_INFO, ASTAR_INFO, AcoConfig, BELLMAN_FORD_INFO, BFS_INFO, aco_search_traced,
+    ACO_INFO, ASTAR_INFO, AcoConfig, BELLMAN_FORD_INFO, BFS_INFO, DIJKSTRA_INFO, aco_search_traced,
     astar_search_traced, bellman_ford_all_traced, bellman_ford_path_traced, bfs_all_traced,
-    bfs_path_traced, dijkstra_all, dijkstra_path, dinic, edmonds_karp, kruskal, prim,
+    bfs_path_traced, dijkstra_all_traced, dijkstra_path_traced, dinic, edmonds_karp, kruskal, prim,
 };
 use crate::graph_core::{Graph, NodeId};
 use crate::graph_trace::{
@@ -120,23 +120,6 @@ impl Default for AlgorithmCatalog {
 // ============================================================================
 // Fichas declarativas dos algoritmos
 // ============================================================================
-
-const DIJKSTRA_INFO: AlgorithmInfo = AlgorithmInfo {
-    id: "dijkstra",
-    name: "Dijkstra",
-    author: "DharioNewbery",
-    description: "Menor caminho a partir da origem para grafos com pesos >= 0.",
-    requirements: Requirements {
-        direction: DirectionReq::Any,
-        weights: WeightReq::NonNegative,
-        needs_source: true,
-        needs_target: TargetReq::Optional,
-        distinct_endpoints: false,
-        warn_undirected_negative: false,
-        min_nodes: 1,
-    },
-    params: &[],
-};
 
 const PRIM_INFO: AlgorithmInfo = AlgorithmInfo {
     id: "prim",
@@ -279,59 +262,27 @@ fn run_dijkstra(
     let mut rec = TraceRecorder::new();
 
     if let Some(target) = params.target {
-        match dijkstra_path(graph, start, target) {
-            Ok(Some(path)) => {
-                rec.emit(GraphEvent::StepBegin {
-                    label: "Caminho minimo (Dijkstra)",
-                });
-                rec.emit(GraphEvent::PathFound {
-                    nodes: &path.nodes,
-                    edges: &path.edges,
-                    cost: path.total_cost,
-                });
-                AlgorithmOutcome {
-                    summary: format!(
-                        "Menor custo: {:.2} ({} aresta(s)).",
-                        path.total_cost,
-                        path.hop_count()
-                    ),
-                    steps: rec.into_steps(),
-                    is_error: false,
-                }
-            }
-            Ok(None) => {
-                rec.emit(GraphEvent::StepBegin {
-                    label: "Destino inalcancavel",
-                });
-                rec.emit(GraphEvent::NodeFinalized { node: start });
-                AlgorithmOutcome {
-                    summary: String::from("Destino inalcancavel."),
-                    steps: rec.into_steps(),
-                    is_error: false,
-                }
-            }
+        match dijkstra_path_traced(graph, start, target, &mut rec) {
+            Ok(Some(path)) => AlgorithmOutcome {
+                summary: format!(
+                    "Menor custo: {:.2} ({} aresta(s)).",
+                    path.total_cost,
+                    path.hop_count()
+                ),
+                steps: rec.into_steps(),
+                is_error: false,
+            },
+            Ok(None) => AlgorithmOutcome {
+                summary: String::from("Destino inalcancavel."),
+                steps: rec.into_steps(),
+                is_error: false,
+            },
             Err(err) => AlgorithmOutcome::error(err.to_string()),
         }
     } else {
-        match dijkstra_all(graph, start) {
+        match dijkstra_all_traced(graph, start, &mut rec) {
             Ok(res) => {
-                rec.emit(GraphEvent::StepBegin {
-                    label: "Distancias minimas (Dijkstra)",
-                });
-                let mut reachable = 0;
-                for node in graph.nodes() {
-                    if let Some(d) = res.distance(node)
-                        && d.is_finite()
-                    {
-                        reachable += 1;
-                        rec.emit(GraphEvent::NodeFinalized { node });
-                        rec.emit(GraphEvent::NodeValue {
-                            node,
-                            key: "d",
-                            value: d,
-                        });
-                    }
-                }
+                let reachable = graph.nodes().filter(|&n| res.distance(n).is_some()).count();
                 AlgorithmOutcome {
                     summary: format!("Distancias calculadas para {reachable} vertice(s)."),
                     steps: rec.into_steps(),
