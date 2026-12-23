@@ -1,6 +1,3 @@
-use std::collections::hash_map::DefaultHasher;
-use std::hash::{Hash, Hasher};
-
 pub struct BloomFilter {
 	bits: Vec<u64>,
 	num_bits: usize,
@@ -127,13 +124,13 @@ mod tests {
 	}
 
 	#[test]
-	#[should_panic(expected = "must have room for 1 bit or more")]
+	#[should_panic(expected = "num_bits must be greater than 0")]
 	fn new_panics_on_zero_bits() {
 		BloomFilter::new(0, 3, test_hash_proxy);
 	}
 
 	#[test]
-	#[should_panic(expected = "must expect at least 1 hash")]
+	#[should_panic(expected = "num_hashes must be greater than 0")]
 	fn new_panics_on_zero_hashes() {
 		BloomFilter::new(64, 0, test_hash_proxy);
 	}
