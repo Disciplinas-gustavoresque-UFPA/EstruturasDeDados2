@@ -99,3 +99,88 @@ impl<T: Ord> DaryHeap<T> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_estado_inicial() {
+        let heap: DaryHeap<i32> = DaryHeap::new(3);
+        assert!(heap.is_empty());
+        assert_eq!(heap.len(), 0);
+        assert_eq!(heap.peek(), None);
+    }
+
+    #[test]
+    fn test_insercao_e_ordenacao() {
+        let mut heap = DaryHeap::new(3);
+        let valores = [15, 3, 9, 1, 20, 7, 4, 12];
+        for v in valores {
+            heap.push(v);
+        }
+
+        let mut resultado = Vec::new();
+        while let Some(min) = heap.pop() {
+            resultado.push(min);
+        }
+
+        assert_eq!(resultado, vec![1, 3, 4, 7, 9, 12, 15, 20]);
+    }
+
+    #[test]
+    fn test_diferentes_fatores_d() {
+        for d in [2, 3, 4, 5] {
+            let mut heap = DaryHeap::new(d);
+            let valores = [42, 10, 55, 2, 18, 7, 99, 1, 23];
+            for v in valores {
+                heap.push(v);
+            }
+
+            let mut ordenado = Vec::new();
+            while let Some(min) = heap.pop() {
+                ordenado.push(min);
+            }
+
+            assert_eq!(ordenado, vec![1, 2, 7, 10, 18, 23, 42, 55, 99]);
+        }
+    }
+
+    #[test]
+    fn test_peek_nao_remove() {
+        let mut heap = DaryHeap::new(4);
+        heap.push(10);
+        heap.push(2);
+        heap.push(8);
+
+        assert_eq!(heap.peek(), Some(&2));
+        assert_eq!(heap.len(), 3);
+        assert_eq!(heap.pop(), Some(2));
+        assert_eq!(heap.peek(), Some(&8));
+        assert_eq!(heap.len(), 2);
+    }
+
+    #[test]
+    fn test_duplicados_e_pop_vazio() {
+        let mut heap = DaryHeap::new(3);
+        assert_eq!(heap.pop(), None);
+
+        for v in [5, 1, 5, 1, 3, 3] {
+            heap.push(v);
+        }
+
+        let mut resultado = Vec::new();
+        while let Some(min) = heap.pop() {
+            resultado.push(min);
+        }
+
+        assert_eq!(resultado, vec![1, 1, 3, 3, 5, 5]);
+        assert_eq!(heap.pop(), None);
+    }
+
+    #[test]
+    #[should_panic]
+    fn test_fator_d_invalido() {
+        let _heap: DaryHeap<i32> = DaryHeap::new(1);
+    }
+}
