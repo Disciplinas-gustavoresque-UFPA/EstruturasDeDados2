@@ -9,6 +9,7 @@ pub mod graph_core;
 pub mod hopcroft_karp;
 pub mod isotonic;
 
+pub mod kaplan_meier;
 pub mod otsu;
 pub mod permutation;
 pub mod searching;
