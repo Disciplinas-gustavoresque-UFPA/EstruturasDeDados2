@@ -29,6 +29,12 @@ mod table;
 
 pub use analysis::{Analysis, AnalysisError, AnalysisWarning, VariableResult, regress_on_each};
 pub use plot::{MAX_POINTS, PlotLabels, residual_plot_svg, scatter_plot_svg};
+// Funções de apoio dos gráficos, usadas também pelo histograma do bootstrap
+// (`src/statistics/bootstrap/plot.rs`). `pub(in crate::statistics)` quer
+// dizer: visíveis só dentro do módulo de estatística.
+pub(in crate::statistics) use plot::{
+    escape, format_decimal, group_thousands, nice_step, nice_ticks, padded_range, tick_label,
+};
 pub use simple::{
     Coefficient, CorrelationTest, FittedModel, RegressionError, SimpleRegression,
     simple_linear_regression,
