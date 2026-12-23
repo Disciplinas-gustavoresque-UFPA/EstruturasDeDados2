@@ -235,9 +235,6 @@ where
 
         for edge in graph.edges_from(node) {
             let next = edge.target();
-            if tracer.enabled() {
-                tracer.emit(GraphEvent::EdgeExamined { edge: edge.id() });
-            }
             if depths[next.index()].is_none() {
                 let next_depth = current_depth + 1;
                 depths[next.index()] = Some(next_depth);
@@ -245,6 +242,10 @@ where
                 prev_edge[next.index()] = Some(edge.id());
 
                 if tracer.enabled() {
+                    tracer.emit(GraphEvent::SubstepBegin {
+                        label: "Descobre vizinho",
+                    });
+                    tracer.emit(GraphEvent::EdgeExamined { edge: edge.id() });
                     tracer.emit(GraphEvent::EdgeAccepted { edge: edge.id() });
                     tracer.emit(GraphEvent::NodeDiscovered { node: next });
                     tracer.emit(GraphEvent::NodeValue {
@@ -257,6 +258,9 @@ where
                 if stop_at == Some(next) {
                     visit_order.push(next);
                     if tracer.enabled() {
+                        tracer.emit(GraphEvent::SubstepBegin {
+                            label: "Destino encontrado",
+                        });
                         tracer.emit(GraphEvent::NodeFinalized { node });
                         tracer.emit(GraphEvent::NodeFinalized { node: next });
                     }
@@ -270,10 +274,22 @@ where
                         priority: Some(next_depth as f64),
                     });
                 }
+            } else if tracer.enabled() {
+                tracer.emit(GraphEvent::SubstepBegin {
+                    label: "Vizinho ja visitado",
+                });
+                tracer.emit(GraphEvent::EdgeExamined { edge: edge.id() });
+                tracer.emit(GraphEvent::EdgeRejected {
+                    edge: edge.id(),
+                    reason: "ja visitado",
+                });
             }
         }
 
         if tracer.enabled() {
+            tracer.emit(GraphEvent::SubstepBegin {
+                label: "Finaliza vertice",
+            });
             tracer.emit(GraphEvent::NodeFinalized { node });
         }
     }

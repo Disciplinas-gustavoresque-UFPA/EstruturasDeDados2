@@ -295,6 +295,15 @@ where
 
     while let Some(HeapEntry { g_score, node, .. }) = heap.pop() {
         if g_score > g_scores[node.index()] {
+            if tracer.enabled() {
+                tracer.emit(GraphEvent::SubstepBegin {
+                    label: "Descarta entrada obsoleta da heap",
+                });
+                tracer.emit(GraphEvent::FrontierPop { node });
+                tracer.emit(GraphEvent::Note(
+                    "Entrada obsoleta na fila de prioridade descartada.",
+                ));
+            }
             continue;
         }
 
@@ -310,6 +319,9 @@ where
 
         if node == target {
             if tracer.enabled() {
+                tracer.emit(GraphEvent::SubstepBegin {
+                    label: "Destino alcancado",
+                });
                 tracer.emit(GraphEvent::NodeFinalized { node });
             }
             break;
@@ -319,10 +331,6 @@ where
             let weight = validate_non_negative_weight(edge.id(), weight_fn(edge.weight()))?;
             let next = edge.target();
             let tentative_g = g_score + weight;
-
-            if tracer.enabled() {
-                tracer.emit(GraphEvent::EdgeExamined { edge: edge.id() });
-            }
 
             if tentative_g < g_scores[next.index()] {
                 let h = validate_heuristic(heuristic(next, target))?;
@@ -337,6 +345,10 @@ where
                 });
 
                 if tracer.enabled() {
+                    tracer.emit(GraphEvent::SubstepBegin {
+                        label: "Relaxa aresta (melhor g/f)",
+                    });
+                    tracer.emit(GraphEvent::EdgeExamined { edge: edge.id() });
                     tracer.emit(GraphEvent::EdgeRelaxed {
                         edge: edge.id(),
                         new_value: tentative_g,
@@ -362,10 +374,22 @@ where
                         priority: Some(f),
                     });
                 }
+            } else if tracer.enabled() {
+                tracer.emit(GraphEvent::SubstepBegin {
+                    label: "Descarta aresta (caminho pior)",
+                });
+                tracer.emit(GraphEvent::EdgeExamined { edge: edge.id() });
+                tracer.emit(GraphEvent::EdgeRejected {
+                    edge: edge.id(),
+                    reason: "caminho pior",
+                });
             }
         }
 
         if tracer.enabled() {
+            tracer.emit(GraphEvent::SubstepBegin {
+                label: "Finaliza vertice",
+            });
             tracer.emit(GraphEvent::NodeFinalized { node });
         }
     }

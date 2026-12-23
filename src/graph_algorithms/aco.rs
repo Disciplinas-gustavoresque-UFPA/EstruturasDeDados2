@@ -331,6 +331,7 @@ where
 
     for iter in 0..config.iterations {
         deposits.fill(0.0);
+        let mut iter_best: Option<SearchPath> = None;
 
         for _ in 0..config.num_ants {
             if let Some(path) = construct_ant_path(
@@ -346,6 +347,14 @@ where
                 let deposit = config.q / path.total_cost.max(MIN_COST_EPSILON);
                 for &edge_id in &path.edges {
                     deposits[edge_id.index()] += deposit;
+                }
+
+                if tracer.enabled()
+                    && iter_best
+                        .as_ref()
+                        .is_none_or(|b| path.total_cost < b.total_cost)
+                {
+                    iter_best = Some(path.clone());
                 }
 
                 let is_better = best_path
@@ -368,26 +377,45 @@ where
 
         if tracer.enabled() {
             tracer.emit(GraphEvent::StepBegin {
-                label: "Iteracao ACO concluida",
+                label: "Iteracao ACO",
             });
             tracer.emit(GraphEvent::Phase {
                 name: "iteracao",
                 index: iter + 1,
             });
+
+            tracer.emit(GraphEvent::SubstepBegin {
+                label: "Melhor rota da iteracao",
+            });
+            if let Some(ref local_best) = iter_best {
+                tracer.emit(GraphEvent::PathFound {
+                    nodes: &local_best.nodes,
+                    edges: &local_best.edges,
+                    cost: local_best.total_cost,
+                });
+            } else {
+                tracer.emit(GraphEvent::Note(
+                    "Nenhuma formiga alcancou o destino nesta iteracao.",
+                ));
+            }
+
+            tracer.emit(GraphEvent::SubstepBegin {
+                label: "Evaporacao e deposito de feromonios",
+            });
             tracer.emit(GraphEvent::EdgeValues {
                 key: "feromonio",
                 values: &pheromones,
             });
+
             if let Some(ref best) = best_path {
+                tracer.emit(GraphEvent::SubstepBegin {
+                    label: "Melhor rota global acumulada",
+                });
                 tracer.emit(GraphEvent::PathFound {
                     nodes: &best.nodes,
                     edges: &best.edges,
                     cost: best.total_cost,
                 });
-            } else {
-                tracer.emit(GraphEvent::Note(
-                    "Nenhuma formiga alcancou o destino ate esta iteracao.",
-                ));
             }
         }
     }

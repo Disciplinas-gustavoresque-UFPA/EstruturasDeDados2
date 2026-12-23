@@ -199,6 +199,10 @@ where
                     updated = true;
 
                     if tracer.enabled() {
+                        tracer.emit(GraphEvent::SubstepBegin {
+                            label: "Relaxa aresta",
+                        });
+                        tracer.emit(GraphEvent::EdgeExamined { edge: edge.id });
                         tracer.emit(GraphEvent::EdgeRelaxed {
                             edge: edge.id,
                             new_value: candidate,
@@ -210,11 +214,23 @@ where
                             value: candidate,
                         });
                     }
+                } else if tracer.enabled() {
+                    tracer.emit(GraphEvent::SubstepBegin {
+                        label: "Sem melhoria na aresta",
+                    });
+                    tracer.emit(GraphEvent::EdgeExamined { edge: edge.id });
+                    tracer.emit(GraphEvent::EdgeRejected {
+                        edge: edge.id,
+                        reason: "sem melhoria",
+                    });
                 }
             }
         }
         if !updated {
             if tracer.enabled() {
+                tracer.emit(GraphEvent::SubstepBegin {
+                    label: "Encerramento antecipado",
+                });
                 tracer.emit(GraphEvent::Note(
                     "Nenhuma aresta relaxada nesta rodada; encerrando antecipadamente.",
                 ));
@@ -224,11 +240,16 @@ where
     }
 
     if updated {
+        if tracer.enabled() {
+            tracer.emit(GraphEvent::StepBegin {
+                label: "Verifica ciclo negativo",
+            });
+        }
         for edge in &directed_edges {
             let dist_u = distances[edge.source.index()];
             if dist_u.is_finite() && dist_u + edge.weight < distances[edge.target.index()] {
                 if tracer.enabled() {
-                    tracer.emit(GraphEvent::StepBegin {
+                    tracer.emit(GraphEvent::SubstepBegin {
                         label: "Ciclo negativo detectado",
                     });
                     tracer.emit(GraphEvent::EdgeRejected {
@@ -239,6 +260,14 @@ where
                 }
                 return Err(SearchError::NegativeCycle);
             }
+        }
+        if tracer.enabled() {
+            tracer.emit(GraphEvent::SubstepBegin {
+                label: "Nenhum ciclo negativo encontrado",
+            });
+            tracer.emit(GraphEvent::Note(
+                "Verificacao concluida sem ciclo negativo.",
+            ));
         }
     }
 
