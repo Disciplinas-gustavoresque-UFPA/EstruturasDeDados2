@@ -115,6 +115,47 @@ impl<T: Ord> DaryHeap<T> {
 
         heap
     }
+
+    // verifica se um valor existe na heap
+    pub fn contains(&self, valor: &T) -> bool {
+        self.dados.contains(valor)
+    }
+
+    // diminui o valor do elemento no indice idx e restaura a propriedade de heap
+    pub fn decrease_key(&mut self, idx: usize, novo_valor: T) -> bool {
+        if idx >= self.dados.len() || novo_valor > self.dados[idx] {
+            return false;
+        }
+
+        self.dados[idx] = novo_valor;
+        self.sift_up(idx);
+        true
+    }
+
+    // remove e retorna o elemento no indice idx, ou none se o indice for invalido
+    pub fn remove(&mut self, idx: usize) -> Option<T> {
+        let len = self.dados.len();
+        if idx >= len {
+            return None;
+        }
+
+        let ultimo = len - 1;
+        if idx == ultimo {
+            return self.dados.pop();
+        }
+
+        self.dados.swap(idx, ultimo);
+        let removido = self.dados.pop();
+
+        // como o elemento vindo do final pode ser menor que o pai ou maior que os filhos, tentamos subir e descer para restaurar a propriedade de heap.
+        if idx > 0 && self.dados[idx] < self.dados[self.pai(idx)] {
+            self.sift_up(idx);
+        } else {
+            self.sift_down(idx);
+        }
+
+        removido
+    }
 }
 
 #[cfg(test)]
@@ -213,5 +254,44 @@ mod tests {
         }
 
         assert_eq!(resultado, vec![1, 3, 4, 7, 9, 12, 15, 20]);
+    }
+
+    #[test]
+    fn test_contains() {
+        let heap = DaryHeap::heapify(3, vec![10, 4, 7, 1]);
+        assert!(heap.contains(&4));
+        assert!(heap.contains(&1));
+        assert!(!heap.contains(&99));
+    }
+
+    #[test]
+    fn test_decrease_key() {
+        let mut heap = DaryHeap::heapify(3, vec![10, 20, 30, 40, 50]);
+        // indice fora do limite ou valor maior deve retornar false
+        assert!(!heap.decrease_key(10, 1));
+        assert!(!heap.decrease_key(1, 99));
+
+        // diminui o elemento no indice 4 (50 -> 5), que deve virar a nova raiz
+        assert!(heap.decrease_key(4, 5));
+        assert_eq!(heap.peek(), Some(&5));
+    }
+
+    #[test]
+    fn test_remove() {
+        let mut heap = DaryHeap::heapify(3, vec![10, 2, 15, 8, 20, 5]);
+        assert_eq!(heap.remove(99), None);
+
+        // remove um elemento intermediario e valida que o restante sai ordenado
+        let removido = heap.remove(2);
+        assert!(removido.is_some());
+
+        let mut restante = Vec::new();
+        while let Some(min) = heap.pop() {
+            restante.push(min);
+        }
+
+        let mut esperado = restante.clone();
+        esperado.sort();
+        assert_eq!(restante, esperado);
     }
 }
