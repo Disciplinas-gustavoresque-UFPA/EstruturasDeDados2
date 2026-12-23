@@ -37,6 +37,15 @@ impl<T: Ord> AvlTree<T> {
         inserted
     }
 
+    /// Remove o valor; retorna `false` se ele não existia. O(log n).
+    pub fn remove(&mut self, value: &T) -> bool {
+        let removed = remove(&mut self.root, value);
+        if removed {
+            self.len -= 1;
+        }
+        removed
+    }
+
     /// Informa se o valor está na árvore. O(log n).
     pub fn contains(&self, value: &T) -> bool {
         let mut current = &self.root;
@@ -93,6 +102,46 @@ fn insert<T: Ord>(link: &mut Link<T>, value: T) -> bool {
     inserted
 }
 
+fn remove<T: Ord>(link: &mut Link<T>, value: &T) -> bool {
+    let Some(node) = link else {
+        return false;
+    };
+    let removed = match value.cmp(&node.value) {
+        Ordering::Less => remove(&mut node.left, value),
+        Ordering::Greater => remove(&mut node.right, value),
+        Ordering::Equal => {
+            match take_min(&mut node.right) {
+                // O sucessor (menor valor da direita) ocupa o lugar.
+                Some(successor) => node.value = successor,
+                // Sem filho direito: o esquerdo (ou nada) sobe.
+                None => {
+                    *link = node.left.take();
+                    return true;
+                }
+            }
+            true
+        }
+    };
+    if removed {
+        rebalance(node);
+    }
+    removed
+}
+
+/// Retira o menor valor da subárvore, rebalanceando na volta.
+fn take_min<T>(link: &mut Link<T>) -> Option<T> {
+    let node = link.as_mut()?;
+    if node.left.is_some() {
+        let min = take_min(&mut node.left);
+        rebalance(node);
+        min
+    } else {
+        let node = link.take()?;
+        *link = node.right;
+        Some(node.value)
+    }
+}
+
 /// Atualiza a altura e, se os lados diferirem em mais de 1, rotaciona.
 fn rebalance<T>(node: &mut Box<Node<T>>) {
     update_height(node);
@@ -145,6 +194,7 @@ fn rotate_left<T>(node: &mut Box<Node<T>>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeSet;
 
     /// Confere alturas e balanceamento, coletando os valores em ordem.
     fn check<'a, T>(link: &'a Link<T>, values: &mut Vec<&'a T>) -> usize {
@@ -206,5 +256,45 @@ mod tests {
         assert_eq!(tree.height(), 10);
         assert!((1..=1000).all(|value| tree.contains(&value)));
         assert!(!tree.contains(&1001));
+    }
+
+    #[test]
+    fn remocao_nos_tres_casos() {
+        let mut tree = AvlTree::new();
+        for value in [50, 30, 70, 20, 40, 60, 80] {
+            tree.insert(value);
+        }
+        // Folha, nó com um filho e nó com dois filhos.
+        for value in [20, 30, 50] {
+            assert!(tree.remove(&value));
+            assert!(!tree.contains(&value));
+            assert_valid(&tree);
+        }
+        assert!(!tree.remove(&99));
+        assert_eq!(tree.len(), 4);
+    }
+
+    #[test]
+    fn operacoes_aleatorias_comparadas_com_btreeset() {
+        // Xorshift com semente fixa: o teste se repete sempre igual.
+        let mut state = 0x2545_F491_4F6C_DD1D_u64;
+        let mut tree = AvlTree::new();
+        let mut reference = BTreeSet::new();
+        for _ in 0..5_000 {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            let value = (state % 200) as i32;
+            if (state >> 32).is_multiple_of(2) {
+                assert_eq!(tree.insert(value), reference.insert(value));
+            } else {
+                assert_eq!(tree.remove(&value), reference.remove(&value));
+            }
+            assert_eq!(tree.contains(&value), reference.contains(&value));
+            assert_valid(&tree);
+        }
+        let mut values = Vec::new();
+        check(&tree.root, &mut values);
+        assert!(values.into_iter().eq(reference.iter()));
     }
 }
