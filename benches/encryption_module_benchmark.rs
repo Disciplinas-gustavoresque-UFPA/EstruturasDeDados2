@@ -1,7 +1,7 @@
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
 use std::hint::black_box;
 
-// Reuse the binary's module tree without introducing a library target.
+// Inclui os módulos de cifra diretamente pelo caminho.
 // A árvore completa é validada no binário; aqui só medimos as cifras abaixo.
 #[allow(dead_code, unused_imports)]
 #[path = "../src/encryption/mod.rs"]

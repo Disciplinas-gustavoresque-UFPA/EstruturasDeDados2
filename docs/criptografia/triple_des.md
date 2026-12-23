@@ -14,10 +14,10 @@ Com 16 bytes, os oito primeiros formam K1 e K3 e os oito seguintes formam K2. Co
 - Comprimentos inválidos retornam erro tipado com o comprimento recebido, sem truncar nem completar a chave.
 - A instância guarda a chave expandida; chamadas não alteram seu estado.
 
-O pacote atual declara seus módulos em `main.rs`. O exemplo abaixo é para uso dentro desse pacote; os testes executáveis demonstram a mesma API.
+O pacote atual declara seus módulos em `lib.rs`. O exemplo abaixo usa a biblioteca; os testes executáveis demonstram a mesma API.
 
 ```rust
-use crate::encryption::TripleDes;
+use estruturas_de_dados::encryption::TripleDes;
 
 let cipher = TripleDes::new(b"12345678abcdefgh87654321").unwrap();
 let plain = *b"mensagem";

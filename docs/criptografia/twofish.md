@@ -18,10 +18,10 @@ A expansão separa as palavras pares e ímpares da chave para gerar 40 subchaves
 - Comprimentos inválidos retornam erro tipado com o comprimento recebido, sem truncar nem completar a chave.
 - A instância guarda a chave expandida; chamadas não alteram seu estado.
 
-O pacote atual declara seus módulos em `main.rs`. O exemplo abaixo é para uso dentro desse pacote; os testes executáveis demonstram a mesma API.
+O pacote atual declara seus módulos em `lib.rs`. O exemplo abaixo usa a biblioteca; os testes executáveis demonstram a mesma API.
 
 ```rust
-use crate::encryption::Twofish;
+use estruturas_de_dados::encryption::Twofish;
 
 let cipher = Twofish::new(&[0; 32]).unwrap();
 let plain = [0; 16];
@@ -46,7 +46,8 @@ assert_eq!(cipher.decrypt_block(&encrypted), plain);
 | `src/encryption/symmetric/twofish_tables.rs` | Constantes normativas e referência da sua origem. |
 | `src/encryption/symmetric/twofish_tests.rs` | Vetores publicados e testes diferenciais contra RustCrypto. |
 | `src/encryption/symmetric/xor.rs` | Cifra XOR e seus testes existentes. |
-| `src/main.rs` | Entrada do pacote binário e declaração dos módulos públicos. |
+| `src/lib.rs` | Declaração dos módulos públicos da biblioteca. |
+| `src/main.rs` | Entrada do menu de terminal. |
 | `src/searching/find.rs` | Busca linear e seus testes. |
 | `src/searching/max.rs` | Busca do maior elemento e seus testes. |
 | `src/searching/min.rs` | Busca do menor elemento e seus testes. |

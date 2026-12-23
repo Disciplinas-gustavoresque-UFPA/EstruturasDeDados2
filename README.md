@@ -19,11 +19,23 @@ O projeto reúne as contribuições das duas turmas na construção de uma bibli
 
 ## Estado do projeto
 
-O repositório está em fase de organização inicial e ainda não contém implementações nem um arquivo `Cargo.toml`. A estrutura da biblioteca e as orientações de contribuição serão adicionadas ao longo do desenvolvimento.
+A biblioteca já compila e reúne:
 
-## Preparação do ambiente: instalação do Rust e do Cargo
+| Módulo | Conteúdo |
+| --- | --- |
+| `data_structures` | Patricia Trie |
+| `trees` | Árvore AVL e Segment Tree |
+| `searching` | Busca linear, mínimo e máximo |
+| `sorting` | Bubble, Insertion, Selection e Merge Sort |
+| `encryption` | César, Vigenère, XOR, RC4, AES, Blowfish, DES, 3DES e Twofish |
 
-**Antes de começar as atividades, instale o Rust e confirme que o Cargo está funcionando.** Esta seção apresenta o passo a passo para preparar o ambiente.
+As cifras são didáticas e não devem proteger dados reais.
+
+## Preparação do ambiente
+
+É preciso ter **Rust 1.89 ou mais recente** e confirmar que o **Cargo** está funcionando.
+
+> **O Cargo é instalado junto com o Rust ao usar o `rustup`. Não é necessário instalar o Cargo separadamente.** Utilize a instalação padrão com o canal estável (`stable`), conforme a [documentação oficial de instalação do Cargo](https://doc.rust-lang.org/cargo/getting-started/installation.html).
 
 ### Entenda as ferramentas
 
@@ -34,7 +46,14 @@ O repositório está em fase de organização inicial e ainda não contém imple
 | **Cargo** | Ferramenta para gerenciar dependências, compilar projetos, executar testes e gerar documentação. |
 | **`rustup`** | Instalador e gerenciador das versões e ferramentas do Rust. |
 
-> **O Cargo é instalado junto com o Rust ao usar o `rustup`. Não é necessário instalar o Cargo separadamente.** Utilize a instalação padrão com o canal estável (`stable`), conforme a [documentação oficial de instalação do Cargo](https://doc.rust-lang.org/cargo/getting-started/installation.html).
+## Como executar
+
+```bash
+cargo run                        # abre o menu
+cargo test                       # executa os testes
+cargo clippy --all-targets       # analisa o código
+cargo bench --bench encryption   # mede as cifras
+```
 
 ### 1. Instalação no Windows
 
@@ -140,9 +159,20 @@ O Cargo acompanha a atualização do Rust. Consulte a seção sobre gerenciament
 
 ```text
 EstruturasDeDados2/
-├── .gitignore    # Regras para ignorar arquivos gerados e temporários
-├── LICENSE       # Licença Apache 2.0
-└── README.md     # Apresentação e orientações do projeto
+├── benches/               # Medições das cifras
+├── docs/                  # Documentação dos algoritmos
+├── src/
+│   ├── data_structures/   # Patricia Trie
+│   ├── encryption/        # Cifras
+│   ├── menu/              # Menu de terminal
+│   ├── searching/         # Buscas
+│   ├── sorting/           # Ordenações
+│   ├── trees/             # AVL e Segment Tree
+│   ├── lib.rs             # Biblioteca
+│   └── main.rs            # Programa do menu
+├── Cargo.toml
+├── LICENSE
+└── README.md
 ```
 
 ## Como obter o projeto
@@ -153,8 +183,6 @@ Com o Git instalado, execute no terminal:
 git clone https://github.com/Disciplinas-gustavoresque-UFPA/EstruturasDeDados2.git
 cd EstruturasDeDados2
 ```
-
-**Neste estágio, ainda não é possível compilar esta biblioteca**, pois o arquivo `Cargo.toml` e os códigos-fonte ainda serão adicionados. O teste com `verificacao_rust` descrito acima pode ser realizado independentemente disso.
 
 ## Materiais para começar
 

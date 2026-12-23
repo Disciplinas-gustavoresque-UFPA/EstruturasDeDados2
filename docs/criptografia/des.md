@@ -18,10 +18,10 @@ A expansão aplica PC-1, rotações das duas metades de 28 bits e PC-2. Os bits 
 - Comprimentos inválidos retornam erro tipado com o comprimento recebido, sem truncar nem completar a chave.
 - A instância guarda a chave expandida; chamadas não alteram seu estado.
 
-O pacote atual declara seus módulos em `main.rs`. O exemplo abaixo é para uso dentro desse pacote; os testes executáveis demonstram a mesma API.
+O pacote atual declara seus módulos em `lib.rs`. O exemplo abaixo usa a biblioteca; os testes executáveis demonstram a mesma API.
 
 ```rust
-use crate::encryption::Des;
+use estruturas_de_dados::encryption::Des;
 
 let cipher = Des::new(&0x133457799bbcdff1u64.to_be_bytes()).unwrap();
 let plain = 0x0123456789abcdefu64.to_be_bytes();
@@ -47,7 +47,8 @@ assert_eq!(cipher.decrypt_block(&encrypted), plain);
 | `src/encryption/symmetric/des/tests.rs` | Vetores publicados e testes diferenciais contra RustCrypto. |
 | `src/encryption/symmetric/mod.rs` | Organiza as implementações de criptografia simétrica. |
 | `src/encryption/symmetric/xor.rs` | Cifra XOR e seus testes existentes. |
-| `src/main.rs` | Entrada do pacote binário e declaração dos módulos públicos. |
+| `src/lib.rs` | Declaração dos módulos públicos da biblioteca. |
+| `src/main.rs` | Entrada do menu de terminal. |
 | `src/searching/find.rs` | Busca linear e seus testes. |
 | `src/searching/max.rs` | Busca do maior elemento e seus testes. |
 | `src/searching/min.rs` | Busca do menor elemento e seus testes. |

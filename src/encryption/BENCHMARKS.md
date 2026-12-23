@@ -2,8 +2,7 @@
 
 The `encryption` Cargo benchmark uses Criterion on stable Rust. Cipher
 implementations remain std-only; Criterion is a development dependency.
-The benchmark imports the existing module tree because this package has no
-library target.
+The benchmark imports the module tree directly with `#[path]`
 
 Run a correctness smoke check without timing:
 
