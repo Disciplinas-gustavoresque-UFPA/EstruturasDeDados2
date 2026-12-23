@@ -1,4 +1,5 @@
 //! Buffer de texto com uma lacuna na posição do cursor.
+//! As posições e o tamanho são medidos em `char` (valores escalares Unicode).
 
 pub struct GapBuffer {
     buffer: Vec<char>,
@@ -7,6 +8,7 @@ pub struct GapBuffer {
 }
 
 impl GapBuffer {
+    /// Cria um buffer vazio em O(capacity).
     pub fn new(capacity: usize) -> Self {
         Self {
             buffer: vec!['\0'; capacity],
@@ -15,15 +17,18 @@ impl GapBuffer {
         }
     }
 
+    /// Retorna o tamanho do texto em O(1).
     pub fn len(&self) -> usize {
         self.buffer.len() - (self.end - self.start)
     }
 
+    /// Verifica se o texto está vazio em O(1).
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
 
-    /// Move o cursor para uma posição em caracteres, contando a partir de zero.
+    /// Move o cursor em O(d), sendo d a distância percorrida em `char`.
+    /// Aceita posições de zero até `len()` e retorna false fora desse intervalo.
     pub fn move_to(&mut self, pos: usize) -> bool {
         if pos > self.len() {
             return false;
@@ -41,6 +46,7 @@ impl GapBuffer {
         true
     }
 
+    /// Insere no cursor em O(1) amortizado. Expandir o buffer custa O(n).
     pub fn insert(&mut self, ch: char) {
         if self.start == self.end {
             // Abre espaço no cursor e desloca o restante do texto para a direita.
@@ -55,7 +61,7 @@ impl GapBuffer {
         self.start += 1;
     }
 
-    /// Remove o caractere anterior ao cursor.
+    /// Remove o caractere anterior ao cursor em O(1).
     pub fn backspace(&mut self) -> Option<char> {
         if self.start == 0 {
             return None;
@@ -64,6 +70,14 @@ impl GapBuffer {
         Some(self.buffer[self.start])
     }
 
+    /// Remove o caractere à frente do cursor em O(1).
+    pub fn delete(&mut self) -> Option<char> {
+        let ch = *self.buffer.get(self.end)?;
+        self.end += 1;
+        Some(ch)
+    }
+
+    /// Reconstrói o texto em O(n), sendo n a quantidade de `char`.
     pub fn text(&self) -> String {
         let mut text: String = self.buffer[..self.start].iter().collect();
         text.extend(&self.buffer[self.end..]);
@@ -94,11 +108,39 @@ mod tests {
     fn empty_and_limits() {
         let mut b = GapBuffer::new(0);
         assert!(b.is_empty());
+        assert_eq!(b.delete(), None);
         assert_eq!(b.backspace(), None);
         b.insert('a');
         assert!(!b.move_to(2));
         assert!(b.move_to(0));
         b.insert('b');
         assert_eq!(b.text(), "ba");
+    }
+
+    #[test]
+    fn compare_with_vec() {
+        let mut b = GapBuffer::new(4);
+        let mut model: Vec<char> = "aé🦀日".chars().collect();
+        for &ch in &model {
+            b.insert(ch);
+        }
+        assert_eq!(b.delete(), None);
+
+        assert!(b.move_to(2));
+        b.insert('x');
+        model.insert(2, 'x');
+        assert_eq!(b.text(), model.iter().collect::<String>());
+
+        assert_eq!(b.delete(), Some(model.remove(3)));
+        assert_eq!(b.backspace(), Some(model.remove(2)));
+        assert_eq!(b.text(), model.iter().collect::<String>());
+
+        assert!(b.move_to(0));
+        while !model.is_empty() {
+            assert_eq!(b.delete(), Some(model.remove(0)));
+            assert_eq!(b.text(), model.iter().collect::<String>());
+            assert_eq!(b.len(), model.len());
+        }
+        assert_eq!(b.delete(), None);
     }
 }
