@@ -57,6 +57,9 @@ fn configure_visuals(ctx: &egui::Context) {
         egui::Stroke::new(1.0_f32, Color32::from_rgb(51, 65, 85));
     visuals.selection.bg_fill = Color32::from_rgb(30, 64, 175);
     ctx.set_visuals(visuals);
+    ctx.style_mut(|style| {
+        style.interaction.tooltip_delay = 0.0;
+    });
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]

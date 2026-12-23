@@ -135,6 +135,19 @@ fn compatibility_matrix_enforces_algorithm_limits() {
         check_compatibility(&prim.info.requirements, &flow_kind, &props_flow),
         Compatibility::Incompatible(_)
     ));
+
+    // 3. Multiplos motivos de bloqueio coletados simultaneamente
+    let empty_undirected = GraphKind::new(Direction::Undirected, Weighting::Unweighted);
+    let g_empty = EditableGraph::new(empty_undirected);
+    let props_empty = GraphProperties::analyze(&g_empty);
+    let dinic_compat =
+        check_compatibility(&dinic.info.requirements, &empty_undirected, &props_empty);
+    assert!(matches!(dinic_compat, Compatibility::Incompatible(_)));
+    assert!(
+        dinic_compat.reasons().len() >= 3,
+        "esperava >= 3 motivos (orientacao, rede de fluxo e vertices), obteve {:?}",
+        dinic_compat.reasons()
+    );
 }
 
 #[test]
