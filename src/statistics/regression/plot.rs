@@ -309,7 +309,7 @@ fn min_max(data: &[f64]) -> (f64, f64) {
 
 /// A faixa de um eixo, com 5% de folga de cada lado, dividida por uma
 /// potência de 10 (a "escala"). Responde (escala, início, fim).
-fn padded_range(low: f64, high: f64) -> (f64, f64, f64) {
+pub(in crate::statistics) fn padded_range(low: f64, high: f64) -> (f64, f64, f64) {
     let largest = low.abs().max(high.abs());
     let scale = if largest > 0.0 {
         10f64.powi(largest.log10().floor() as i32)
@@ -330,7 +330,7 @@ fn padded_range(low: f64, high: f64) -> (f64, f64, f64) {
 /// 1, 2 ou 5 × 10ᵏ, o mais próximo de um quinto da faixa.
 ///
 /// Exemplo: de 0 a 10, um quinto é 2, e as marcas são 0, 2, 4, 6, 8 e 10.
-fn nice_ticks(low: f64, high: f64) -> Vec<f64> {
+pub(in crate::statistics) fn nice_ticks(low: f64, high: f64) -> Vec<f64> {
     // Faixa vazia (ou com NaN): uma marca só.
     if high <= low || high.is_nan() || low.is_nan() {
         return vec![low];
@@ -350,7 +350,7 @@ fn nice_ticks(low: f64, high: f64) -> Vec<f64> {
 }
 
 /// O passo das marcas (veja [`nice_ticks`]).
-fn nice_step(low: f64, high: f64) -> f64 {
+pub(in crate::statistics) fn nice_step(low: f64, high: f64) -> f64 {
     let raw = (high - low) / 5.0;
     let magnitude = 10f64.powi(raw.log10().floor() as i32);
     let ratio = raw / magnitude;
@@ -369,7 +369,7 @@ fn nice_step(low: f64, high: f64) -> f64 {
 /// O texto de uma marca. `tick` está dividido pela escala do eixo; com
 /// escalas muito grandes ou muito pequenas, usa a notação científica
 /// (`2e200`), e no resto, vírgula decimal e ponto nos milhares (`12.500,5`).
-fn tick_label(tick: f64, low: f64, high: f64, scale: f64) -> String {
+pub(in crate::statistics) fn tick_label(tick: f64, low: f64, high: f64, scale: f64) -> String {
     let step = nice_step(low, high);
     let decimals = if step >= 1.0 {
         0
@@ -392,7 +392,7 @@ fn tick_label(tick: f64, low: f64, high: f64, scale: f64) -> String {
 
 /// Um número com vírgula decimal, ponto nos milhares e o sinal de menos
 /// tipográfico (−).
-fn format_decimal(value: f64, decimals: usize) -> String {
+pub(in crate::statistics) fn format_decimal(value: f64, decimals: usize) -> String {
     let text = format!("{:.*}", decimals, value.abs());
     let (integer, fraction) = match text.split_once('.') {
         Some((i, f)) => (i, Some(f)),
@@ -408,7 +408,7 @@ fn format_decimal(value: f64, decimals: usize) -> String {
 }
 
 /// Um número inteiro com ponto nos milhares (100000 → "100.000").
-fn group_thousands(n: usize) -> String {
+pub(in crate::statistics) fn group_thousands(n: usize) -> String {
     group_digits(&n.to_string())
 }
 
@@ -427,7 +427,7 @@ fn group_digits(digits: &str) -> String {
 
 /// Troca os caracteres especiais do SVG (`&`, `<`, `>`, `"`, `'`) pelos seus
 /// códigos, para um nome de coluna como "a < b" não estragar o desenho.
-fn escape(text: &str) -> String {
+pub(in crate::statistics) fn escape(text: &str) -> String {
     let mut out = String::new();
     for c in text.chars() {
         match c {
