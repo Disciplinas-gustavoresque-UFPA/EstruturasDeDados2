@@ -17,15 +17,24 @@ pub mod result;
 #[cfg(test)]
 mod tests;
 
-pub use aco::{AcoConfig, AcoResult, aco_path, aco_path_with, aco_search, aco_search_with};
-pub use astar::{AStarResult, astar_path, astar_path_with, astar_search, astar_search_with};
-pub use bellman_ford::{
-    BellmanFordResult, bellman_ford_all, bellman_ford_all_with, bellman_ford_path,
-    bellman_ford_path_with,
+pub use aco::{
+    ACO_INFO, AcoConfig, AcoResult, aco_path, aco_path_with, aco_search, aco_search_traced,
+    aco_search_with, aco_search_with_traced,
 };
-pub use bfs::{BfsResult, bfs_all, bfs_path};
+pub use astar::{
+    ASTAR_INFO, AStarResult, astar_path, astar_path_with, astar_search, astar_search_traced,
+    astar_search_with, astar_search_with_traced,
+};
+pub use bellman_ford::{
+    BELLMAN_FORD_INFO, BellmanFordResult, bellman_ford_all, bellman_ford_all_traced,
+    bellman_ford_all_with, bellman_ford_all_with_traced, bellman_ford_path,
+    bellman_ford_path_traced, bellman_ford_path_with, bellman_ford_path_with_traced,
+};
+pub use bfs::{BFS_INFO, BfsResult, bfs_all, bfs_all_traced, bfs_path, bfs_path_traced};
 pub use dijkstra::{
-    DijkstraResult, dijkstra_all, dijkstra_all_with, dijkstra_path, dijkstra_path_with,
+    DIJKSTRA_INFO, DijkstraResult, dijkstra_all, dijkstra_all_traced, dijkstra_all_with,
+    dijkstra_all_with_traced, dijkstra_path, dijkstra_path_traced, dijkstra_path_with,
+    dijkstra_path_with_traced,
 };
 pub use error::SearchError;
 pub use flow::{MaxFlow, dinic, dinic_with, edmonds_karp, edmonds_karp_with};

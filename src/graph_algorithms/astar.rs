@@ -4,6 +4,45 @@ use std::collections::BinaryHeap;
 use crate::graph_algorithms::error::SearchError;
 use crate::graph_algorithms::result::{SearchPath, reconstruct_path, validate_non_negative_weight};
 use crate::graph_core::{Graph, NodeId};
+use crate::graph_trace::{
+    AlgorithmInfo, DirectionReq, GraphEvent, NoTrace, ParamSpec, Requirements, TargetReq, Tracer,
+    WeightReq,
+};
+
+const ASTAR_HEURISTICS: &[&str] = &["Euclidiana (tela)", "Manhattan (tela)", "Zero (Dijkstra)"];
+const ASTAR_PARAMS: &[ParamSpec] = &[
+    ParamSpec::Choice {
+        id: "heuristic",
+        label: "Heuristica",
+        options: ASTAR_HEURISTICS,
+        default: 0,
+    },
+    ParamSpec::Float {
+        id: "scale",
+        label: "Escala da heuristica",
+        min: 0.0,
+        max: 20.0,
+        default: 1.0,
+    },
+];
+
+/// Metadados declarativos do algoritmo A* para integracao com consumidores de `graph_trace`.
+pub const ASTAR_INFO: AlgorithmInfo = AlgorithmInfo {
+    id: "astar",
+    name: "A* (Busca Informada)",
+    author: "DharioNewbery",
+    description: "Busca heuristica entre origem e destino em grafos com pesos >= 0.",
+    requirements: Requirements {
+        direction: DirectionReq::Any,
+        weights: WeightReq::NonNegative,
+        needs_source: true,
+        needs_target: TargetReq::Required,
+        distinct_endpoints: false,
+        warn_undirected_negative: false,
+        min_nodes: 1,
+    },
+    params: ASTAR_PARAMS,
+};
 
 #[derive(Copy, Clone, Debug)]
 struct HeapEntry {
@@ -153,6 +192,38 @@ where
     F: Fn(&E) -> f64,
     H: Fn(NodeId, NodeId) -> f64,
 {
+    astar_search_with_traced(graph, start, target, weight_fn, heuristic, &mut NoTrace)
+}
+
+/// Variante instrumentada de [`astar_search`] que emite eventos [`GraphEvent`] via `tracer`.
+pub fn astar_search_traced<N, H, T>(
+    graph: &Graph<N, f64>,
+    start: NodeId,
+    target: NodeId,
+    heuristic: H,
+    tracer: &mut T,
+) -> Result<AStarResult, SearchError>
+where
+    H: Fn(NodeId, NodeId) -> f64,
+    T: for<'a> Tracer<GraphEvent<'a>>,
+{
+    astar_search_with_traced(graph, start, target, |w| *w, heuristic, tracer)
+}
+
+/// Variante instrumentada de [`astar_search_with`] que emite eventos [`GraphEvent`] via `tracer`.
+pub fn astar_search_with_traced<N, E, F, H, T>(
+    graph: &Graph<N, E>,
+    start: NodeId,
+    target: NodeId,
+    weight_fn: F,
+    heuristic: H,
+    tracer: &mut T,
+) -> Result<AStarResult, SearchError>
+where
+    F: Fn(&E) -> f64,
+    H: Fn(NodeId, NodeId) -> f64,
+    T: for<'a> Tracer<GraphEvent<'a>>,
+{
     if !graph.contains_node(start) {
         return Err(SearchError::NodeNotFound(start));
     }
@@ -166,10 +237,21 @@ where
     g_scores[start.index()] = 0.0;
 
     if start == target {
+        let path = SearchPath::new(vec![start], Vec::new(), 0.0);
+        if tracer.enabled() {
+            tracer.emit(GraphEvent::StepBegin {
+                label: "Origem igual ao destino",
+            });
+            tracer.emit(GraphEvent::PathFound {
+                nodes: &path.nodes,
+                edges: &path.edges,
+                cost: path.total_cost,
+            });
+        }
         return Ok(AStarResult {
             start,
             target,
-            path: Some(SearchPath::new(vec![start], Vec::new(), 0.0)),
+            path: Some(path),
             expanded_nodes: 0,
             g_scores,
         });
@@ -186,14 +268,63 @@ where
         node: start,
     });
 
+    if tracer.enabled() {
+        tracer.emit(GraphEvent::StepBegin {
+            label: "Inicializa A* na origem",
+        });
+        tracer.emit(GraphEvent::NodeDiscovered { node: start });
+        tracer.emit(GraphEvent::NodeValue {
+            node: start,
+            key: "g",
+            value: 0.0,
+        });
+        tracer.emit(GraphEvent::NodeValue {
+            node: start,
+            key: "h",
+            value: start_h,
+        });
+        tracer.emit(GraphEvent::NodeValue {
+            node: start,
+            key: "f",
+            value: start_h,
+        });
+        tracer.emit(GraphEvent::FrontierPush {
+            node: start,
+            priority: Some(start_h),
+        });
+    }
+
     while let Some(HeapEntry { g_score, node, .. }) = heap.pop() {
         if g_score > g_scores[node.index()] {
+            if tracer.enabled() {
+                tracer.emit(GraphEvent::SubstepBegin {
+                    label: "Descarta entrada obsoleta da heap",
+                });
+                tracer.emit(GraphEvent::FrontierPop { node });
+                tracer.emit(GraphEvent::Note(
+                    "Entrada obsoleta na fila de prioridade descartada.",
+                ));
+            }
             continue;
         }
 
         expanded_nodes += 1;
 
+        if tracer.enabled() {
+            tracer.emit(GraphEvent::StepBegin {
+                label: "Expande vertice com menor f(n)",
+            });
+            tracer.emit(GraphEvent::FrontierPop { node });
+            tracer.emit(GraphEvent::NodeVisited { node });
+        }
+
         if node == target {
+            if tracer.enabled() {
+                tracer.emit(GraphEvent::SubstepBegin {
+                    label: "Destino alcancado",
+                });
+                tracer.emit(GraphEvent::NodeFinalized { node });
+            }
             break;
         }
 
@@ -204,15 +335,63 @@ where
 
             if tentative_g < g_scores[next.index()] {
                 let h = validate_heuristic(heuristic(next, target))?;
+                let f = tentative_g + h;
                 g_scores[next.index()] = tentative_g;
                 prev_node[next.index()] = Some(node);
                 prev_edge[next.index()] = Some(edge.id());
                 heap.push(HeapEntry {
-                    f_score: tentative_g + h,
+                    f_score: f,
                     g_score: tentative_g,
                     node: next,
                 });
+
+                if tracer.enabled() {
+                    tracer.emit(GraphEvent::SubstepBegin {
+                        label: "Relaxa aresta (melhor g/f)",
+                    });
+                    tracer.emit(GraphEvent::EdgeExamined { edge: edge.id() });
+                    tracer.emit(GraphEvent::EdgeRelaxed {
+                        edge: edge.id(),
+                        new_value: tentative_g,
+                    });
+                    tracer.emit(GraphEvent::NodeDiscovered { node: next });
+                    tracer.emit(GraphEvent::NodeValue {
+                        node: next,
+                        key: "g",
+                        value: tentative_g,
+                    });
+                    tracer.emit(GraphEvent::NodeValue {
+                        node: next,
+                        key: "h",
+                        value: h,
+                    });
+                    tracer.emit(GraphEvent::NodeValue {
+                        node: next,
+                        key: "f",
+                        value: f,
+                    });
+                    tracer.emit(GraphEvent::FrontierPush {
+                        node: next,
+                        priority: Some(f),
+                    });
+                }
+            } else if tracer.enabled() {
+                tracer.emit(GraphEvent::SubstepBegin {
+                    label: "Descarta aresta (caminho pior)",
+                });
+                tracer.emit(GraphEvent::EdgeExamined { edge: edge.id() });
+                tracer.emit(GraphEvent::EdgeRejected {
+                    edge: edge.id(),
+                    reason: "caminho pior",
+                });
             }
+        }
+
+        if tracer.enabled() {
+            tracer.emit(GraphEvent::SubstepBegin {
+                label: "Finaliza vertice",
+            });
+            tracer.emit(GraphEvent::NodeFinalized { node });
         }
     }
 
@@ -223,6 +402,24 @@ where
         &prev_edge,
         g_scores[target.index()],
     );
+
+    if tracer.enabled() {
+        if let Some(ref p) = path {
+            tracer.emit(GraphEvent::StepBegin {
+                label: "Caminho minimo encontrado (A*)",
+            });
+            tracer.emit(GraphEvent::PathFound {
+                nodes: &p.nodes,
+                edges: &p.edges,
+                cost: p.total_cost,
+            });
+        } else {
+            tracer.emit(GraphEvent::StepBegin {
+                label: "Destino inalcancavel",
+            });
+            tracer.emit(GraphEvent::Note("Nao ha caminho ate o destino."));
+        }
+    }
 
     Ok(AStarResult {
         start,

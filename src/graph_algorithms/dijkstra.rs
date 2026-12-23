@@ -4,6 +4,27 @@ use std::collections::BinaryHeap;
 use crate::graph_algorithms::error::SearchError;
 use crate::graph_algorithms::result::{SearchPath, reconstruct_path, validate_non_negative_weight};
 use crate::graph_core::{EdgeId, Graph, NodeId};
+use crate::graph_trace::{
+    AlgorithmInfo, DirectionReq, GraphEvent, NoTrace, Requirements, TargetReq, Tracer, WeightReq,
+};
+
+/// Metadados declarativos do algoritmo de Dijkstra para integracao com consumidores de `graph_trace`.
+pub const DIJKSTRA_INFO: AlgorithmInfo = AlgorithmInfo {
+    id: "dijkstra",
+    name: "Dijkstra",
+    author: "DharioNewbery",
+    description: "Menor caminho a partir da origem para grafos com pesos >= 0.",
+    requirements: Requirements {
+        direction: DirectionReq::Any,
+        weights: WeightReq::NonNegative,
+        needs_source: true,
+        needs_target: TargetReq::Optional,
+        distinct_endpoints: false,
+        warn_undirected_negative: false,
+        min_nodes: 1,
+    },
+    params: &[],
+};
 
 #[derive(Copy, Clone, Debug)]
 struct HeapEntry {
@@ -92,7 +113,33 @@ pub fn dijkstra_all_with<N, E, F>(
 where
     F: Fn(&E) -> f64,
 {
-    run_dijkstra(graph, start, None, weight_fn)
+    run_dijkstra(graph, start, None, weight_fn, &mut NoTrace)
+}
+
+/// Variante instrumentada de [`dijkstra_all`] que emite eventos [`GraphEvent`] via `tracer`.
+pub fn dijkstra_all_traced<N, T>(
+    graph: &Graph<N, f64>,
+    start: NodeId,
+    tracer: &mut T,
+) -> Result<DijkstraResult, SearchError>
+where
+    T: for<'a> Tracer<GraphEvent<'a>>,
+{
+    run_dijkstra(graph, start, None, |w| *w, tracer)
+}
+
+/// Variante instrumentada de [`dijkstra_all_with`] que emite eventos [`GraphEvent`] via `tracer`.
+pub fn dijkstra_all_with_traced<N, E, F, T>(
+    graph: &Graph<N, E>,
+    start: NodeId,
+    weight_fn: F,
+    tracer: &mut T,
+) -> Result<DijkstraResult, SearchError>
+where
+    F: Fn(&E) -> f64,
+    T: for<'a> Tracer<GraphEvent<'a>>,
+{
+    run_dijkstra(graph, start, None, weight_fn, tracer)
 }
 
 /// Encontra o caminho minimo entre `start` e `target` em um grafo com pesos `f64`.
@@ -103,6 +150,19 @@ pub fn dijkstra_path<N>(
     target: NodeId,
 ) -> Result<Option<SearchPath>, SearchError> {
     dijkstra_path_with(graph, start, target, |w| *w)
+}
+
+/// Variante instrumentada de [`dijkstra_path`] que emite eventos [`GraphEvent`] via `tracer`.
+pub fn dijkstra_path_traced<N, T>(
+    graph: &Graph<N, f64>,
+    start: NodeId,
+    target: NodeId,
+    tracer: &mut T,
+) -> Result<Option<SearchPath>, SearchError>
+where
+    T: for<'a> Tracer<GraphEvent<'a>>,
+{
+    dijkstra_path_with_traced(graph, start, target, |w| *w, tracer)
 }
 
 /// Encontra o caminho minimo entre `start` e `target` extraindo custos com `weight_fn`.
@@ -116,6 +176,21 @@ pub fn dijkstra_path_with<N, E, F>(
 where
     F: Fn(&E) -> f64,
 {
+    dijkstra_path_with_traced(graph, start, target, weight_fn, &mut NoTrace)
+}
+
+/// Variante instrumentada de [`dijkstra_path_with`] que emite eventos [`GraphEvent`] via `tracer`.
+pub fn dijkstra_path_with_traced<N, E, F, T>(
+    graph: &Graph<N, E>,
+    start: NodeId,
+    target: NodeId,
+    weight_fn: F,
+    tracer: &mut T,
+) -> Result<Option<SearchPath>, SearchError>
+where
+    F: Fn(&E) -> f64,
+    T: for<'a> Tracer<GraphEvent<'a>>,
+{
     if !graph.contains_node(start) {
         return Err(SearchError::NodeNotFound(start));
     }
@@ -123,21 +198,52 @@ where
         return Err(SearchError::NodeNotFound(target));
     }
     if start == target {
-        return Ok(Some(SearchPath::new(vec![start], Vec::new(), 0.0)));
+        let path = SearchPath::new(vec![start], Vec::new(), 0.0);
+        if tracer.enabled() {
+            tracer.emit(GraphEvent::StepBegin {
+                label: "Origem igual ao destino",
+            });
+            tracer.emit(GraphEvent::PathFound {
+                nodes: &path.nodes,
+                edges: &path.edges,
+                cost: path.total_cost,
+            });
+        }
+        return Ok(Some(path));
     }
 
-    let result = run_dijkstra(graph, start, Some(target), weight_fn)?;
-    Ok(result.path_to(target))
+    let result = run_dijkstra(graph, start, Some(target), weight_fn, tracer)?;
+    let path = result.path_to(target);
+    if tracer.enabled() {
+        if let Some(ref p) = path {
+            tracer.emit(GraphEvent::StepBegin {
+                label: "Caminho minimo encontrado (Dijkstra)",
+            });
+            tracer.emit(GraphEvent::PathFound {
+                nodes: &p.nodes,
+                edges: &p.edges,
+                cost: p.total_cost,
+            });
+        } else {
+            tracer.emit(GraphEvent::StepBegin {
+                label: "Destino inalcancavel",
+            });
+            tracer.emit(GraphEvent::Note("Nao ha caminho ate o destino."));
+        }
+    }
+    Ok(path)
 }
 
-fn run_dijkstra<N, E, F>(
+fn run_dijkstra<N, E, F, T>(
     graph: &Graph<N, E>,
     start: NodeId,
     stop_at: Option<NodeId>,
     weight_fn: F,
+    tracer: &mut T,
 ) -> Result<DijkstraResult, SearchError>
 where
     F: Fn(&E) -> f64,
+    T: for<'a> Tracer<GraphEvent<'a>>,
 {
     if !graph.contains_node(start) {
         return Err(SearchError::NodeNotFound(start));
@@ -155,12 +261,51 @@ where
         node: start,
     });
 
+    if tracer.enabled() {
+        tracer.emit(GraphEvent::StepBegin {
+            label: "Inicializa Dijkstra na origem",
+        });
+        tracer.emit(GraphEvent::NodeDiscovered { node: start });
+        tracer.emit(GraphEvent::NodeValue {
+            node: start,
+            key: "d",
+            value: 0.0,
+        });
+        tracer.emit(GraphEvent::FrontierPush {
+            node: start,
+            priority: Some(0.0),
+        });
+    }
+
     while let Some(HeapEntry { cost, node }) = heap.pop() {
         if cost > distances[node.index()] {
+            if tracer.enabled() {
+                tracer.emit(GraphEvent::SubstepBegin {
+                    label: "Descarta entrada obsoleta da heap",
+                });
+                tracer.emit(GraphEvent::FrontierPop { node });
+                tracer.emit(GraphEvent::Note(
+                    "Entrada obsoleta na fila de prioridade descartada.",
+                ));
+            }
             continue;
         }
 
+        if tracer.enabled() {
+            tracer.emit(GraphEvent::StepBegin {
+                label: "Expande vertice de menor distancia",
+            });
+            tracer.emit(GraphEvent::FrontierPop { node });
+            tracer.emit(GraphEvent::NodeVisited { node });
+        }
+
         if stop_at == Some(node) {
+            if tracer.enabled() {
+                tracer.emit(GraphEvent::SubstepBegin {
+                    label: "Destino alcancado",
+                });
+                tracer.emit(GraphEvent::NodeFinalized { node });
+            }
             break;
         }
 
@@ -177,7 +322,44 @@ where
                     cost: next_cost,
                     node: next,
                 });
+
+                if tracer.enabled() {
+                    tracer.emit(GraphEvent::SubstepBegin {
+                        label: "Relaxa aresta (menor distancia)",
+                    });
+                    tracer.emit(GraphEvent::EdgeExamined { edge: edge.id() });
+                    tracer.emit(GraphEvent::EdgeRelaxed {
+                        edge: edge.id(),
+                        new_value: next_cost,
+                    });
+                    tracer.emit(GraphEvent::NodeDiscovered { node: next });
+                    tracer.emit(GraphEvent::NodeValue {
+                        node: next,
+                        key: "d",
+                        value: next_cost,
+                    });
+                    tracer.emit(GraphEvent::FrontierPush {
+                        node: next,
+                        priority: Some(next_cost),
+                    });
+                }
+            } else if tracer.enabled() {
+                tracer.emit(GraphEvent::SubstepBegin {
+                    label: "Descarta aresta (sem melhoria)",
+                });
+                tracer.emit(GraphEvent::EdgeExamined { edge: edge.id() });
+                tracer.emit(GraphEvent::EdgeRejected {
+                    edge: edge.id(),
+                    reason: "sem melhoria",
+                });
             }
+        }
+
+        if tracer.enabled() {
+            tracer.emit(GraphEvent::SubstepBegin {
+                label: "Finaliza vertice",
+            });
+            tracer.emit(GraphEvent::NodeFinalized { node });
         }
     }
 
