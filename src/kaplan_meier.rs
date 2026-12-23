@@ -7,7 +7,8 @@ pub fn curve(observations: &[(u64, bool)]) -> Vec<(u64, f64)> {
     let mut sorted = observations.to_vec();
     sorted.sort_unstable_by_key(|x| x.0);
     let mut risk = sorted.len();
-    let mut survival = 1.;
+    let mut baseline = 1.;
+    let mut initial_risk = risk;
     let groups = sorted.chunk_by(|a, b| a.0 == b.0);
     let size = groups
         .clone()
@@ -17,11 +18,17 @@ pub fn curve(observations: &[(u64, bool)]) -> Vec<(u64, f64)> {
     for group in groups {
         let events = group.iter().filter(|x| x.1).count();
         // Censuras simultâneas ainda participam do denominador.
+        // Até a próxima censura, os fatores consecutivos se cancelam.
+        // Calcular a razão uma só vez evita acumular erros de arredondamento.
+        let survival = baseline * ((risk - events) as f64 / initial_risk as f64);
         if events > 0 {
-            survival *= (risk - events) as f64 / risk as f64;
             points.push((group[0].0, survival));
         }
         risk -= group.len();
+        if events < group.len() {
+            baseline = survival;
+            initial_risk = risk;
+        }
     }
     points
 }
@@ -64,4 +71,24 @@ fn median_can_be_unobserved() {
     assert_eq!(median(&[(3, true), (4, false)]), Some(3));
     assert_eq!(median(&[(3, true), (4, false), (5, false)]), None);
     assert_eq!(median(&[]), None);
+}
+
+#[test]
+fn median_at_exact_half() {
+    let mut observations: Vec<_> = (1..=24).map(|t| (t, true)).collect();
+    assert_eq!(median(&observations), Some(12));
+    observations.push((25, false));
+    assert_eq!(median(&observations), Some(13));
+}
+
+#[test]
+fn censored_intervals_restart_the_risk_set() {
+    let mut data: Vec<_> = (1..=24).map(|t| (t, true)).collect();
+    data.extend([(0, false), (0, false)]);
+    assert_eq!(median(&data), Some(12));
+    let data = [(1, true), (1, false), (2, true), (3, true), (4, false)];
+    assert_eq!(median(&data), Some(3));
+    let points = curve(&data);
+    assert!((points[1].1 - 8. / 15.).abs() < f64::EPSILON);
+    assert!((points[2].1 - 4. / 15.).abs() < f64::EPSILON);
 }
