@@ -7,6 +7,7 @@ pub mod eertree;
 pub mod graph_core;
 pub mod hopcroft_karp;
 
+pub mod permutation;
 pub mod searching;
 pub mod sorting;
 pub mod sparse_polynomial;
