@@ -1,5 +1,4 @@
 pub mod bitset;
-pub mod bloom_filter;
 pub mod chained_hash_table;
 pub mod count_min_sketch;
 pub mod double_hash_table;
