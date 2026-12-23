@@ -11,6 +11,7 @@
 //! | `contains`        | O(log n)       | O(n)      | O(n) esperado |
 //! | `kth(k)`          | O(log n)       | O(n)      | O(n) esperado |
 //! | `rank(key)`       | O(log n)       | O(n)      | O(n) esperado |
+//! | `iter` (percurso) | O(n)           | O(n)      | O(1) auxiliar |
 //! | `len`, `is_empty` | O(1)           | O(1)      | O(1)          |
 //!
 //! Os nós ficam em uma arena (`Vec`) e se ligam por índices, sem ponteiros nem
@@ -124,12 +125,13 @@ impl<K: Ord> IndexedSkipList<K> {
         lvl
     }
 
-    /// Desce do nível mais alto ao base. Em cada nível, guarda o último nó com
-    /// chave estritamente menor que `key` (`None` é a cabeça) e a posição dele.
-    /// A posição no nível 0 é a quantidade de chaves menores que `key`.
-    fn find_path(&self, key: &K) -> Path {
-        let mut update = [None; MAX_LEVEL];
-        let mut rank = [0; MAX_LEVEL];
+    /// Desce pelos níveis e retorna o predecessor de `key` e a contagem de
+    /// chaves menores. O visitante permite guardar o caminho só nas mutações.
+    fn search(
+        &self,
+        key: &K,
+        mut visit: impl FnMut(usize, Option<usize>, usize),
+    ) -> (Option<usize>, usize) {
         let mut curr: Option<usize> = None;
         let mut pos = 0;
 
@@ -144,22 +146,43 @@ impl<K: Ord> IndexedSkipList<K> {
                     _ => break,
                 }
             }
-            update[lvl] = curr;
-            rank[lvl] = pos;
+            visit(lvl, curr, pos);
         }
-        Path { update, rank }
+        (curr, pos)
+    }
+
+    /// Guarda o predecessor e a posição em cada nível para inserir ou remover.
+    fn find_path(&self, key: &K) -> Path {
+        let mut path = Path {
+            update: [None; MAX_LEVEL],
+            rank: [0; MAX_LEVEL],
+        };
+        self.search(key, |lvl, curr, pos| {
+            path.update[lvl] = curr;
+            path.rank[lvl] = pos;
+        });
+        path
     }
 
     pub fn contains(&self, key: &K) -> bool {
-        let path = self.find_path(key);
-        self.link_at(path.update[0], 0)
+        let (prev, _) = self.search(key, |_, _, _| {});
+        self.link_at(prev, 0)
             .next
             .is_some_and(|candidate| self.node(candidate).key == *key)
     }
 
     /// Quantidade de elementos estritamente menores que `key`.
     pub fn rank(&self, key: &K) -> usize {
-        self.find_path(key).rank[0]
+        self.search(key, |_, _, _| {}).1
+    }
+
+    /// Percorre as chaves em ordem crescente pelo nível 0, sem cloná-las.
+    /// O percurso completo custa O(n) em tempo e O(1) em espaço auxiliar.
+    pub fn iter(&self) -> impl Iterator<Item = &K> {
+        std::iter::successors(self.head_links[0].next, move |&idx| {
+            self.node(idx).links[0].next
+        })
+        .map(move |idx| &self.node(idx).key)
     }
 
     /// Retorna o k-ésimo menor elemento (índice começando em 0).
@@ -355,13 +378,24 @@ mod tests {
 
     /// Chaves do nível 0, em ordem.
     fn keys_in_order(sl: &IndexedSkipList<i32>) -> Vec<i32> {
-        let mut keys = Vec::with_capacity(sl.len());
-        let mut curr = sl.head_links[0].next;
-        while let Some(idx) = curr {
-            keys.push(sl.node(idx).key);
-            curr = sl.node(idx).links[0].next;
+        sl.iter().copied().collect()
+    }
+
+    #[test]
+    fn iter_follows_key_order_after_slot_reuse() {
+        let mut sl = IndexedSkipList::new();
+        assert_eq!(sl.iter().next(), None);
+        for key in [30, 10, 20] {
+            assert!(sl.insert(key));
         }
-        keys
+        assert!(!sl.insert(20));
+        assert!(sl.remove(&20));
+        assert!(sl.insert(40));
+        assert!(sl.iter().copied().eq([10, 30, 40]));
+        for key in [10, 30, 40] {
+            assert!(sl.remove(&key));
+        }
+        assert_eq!(sl.iter().next(), None);
     }
 
     /// Verifica a estrutura inteira: ordem, tamanho, nós alcançáveis,
@@ -425,6 +459,7 @@ mod tests {
     /// Confere `kth` e `rank` de todas as posições contra um vetor ordenado.
     fn check_queries(sl: &IndexedSkipList<i32>, sorted: &[i32]) {
         assert_eq!(sl.len(), sorted.len());
+        assert!(sl.iter().eq(sorted.iter()));
         for (i, key) in sorted.iter().enumerate() {
             assert_eq!(sl.kth(i), Some(key), "kth({i})");
             assert_eq!(sl.rank(key), i, "rank({key})");
