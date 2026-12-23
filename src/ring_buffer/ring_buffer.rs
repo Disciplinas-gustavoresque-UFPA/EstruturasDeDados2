@@ -87,3 +87,92 @@ impl<T> RingBuffer<T> {
         self.tamanho = 0;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_estado_inicial() {
+        let mut buf: RingBuffer<i32> = RingBuffer::new(3);
+        assert_eq!(buf.capacity(), 3);
+        assert_eq!(buf.len(), 0);
+        assert!(buf.is_empty());
+        assert!(!buf.is_full());
+        assert_eq!(buf.peek(), None);
+        assert_eq!(buf.pop(), None);
+    }
+
+    #[test]
+    fn test_push_pop_fifo_e_peek() {
+        let mut buf = RingBuffer::new(3);
+        assert_eq!(buf.push(10), Ok(()));
+        assert_eq!(buf.push(20), Ok(()));
+        assert_eq!(buf.len(), 2);
+        assert_eq!(buf.peek(), Some(&10));
+
+        assert_eq!(buf.pop(), Some(10));
+        assert_eq!(buf.peek(), Some(&20));
+        assert_eq!(buf.pop(), Some(20));
+        assert!(buf.is_empty());
+        assert_eq!(buf.peek(), None);
+    }
+
+    #[test]
+    fn test_buffer_cheio() {
+        let mut buf = RingBuffer::new(2);
+        assert_eq!(buf.push(1), Ok(()));
+        assert_eq!(buf.push(2), Ok(()));
+        assert!(buf.is_full());
+
+        // Ao tentar inserir com o buffer cheio, retorna Err(valor).
+        assert_eq!(buf.push(3), Err(3));
+        assert_eq!(buf.len(), 2);
+        assert_eq!(buf.peek(), Some(&1));
+    }
+
+    #[test]
+    fn test_wrap_around_circular() {
+        let mut buf = RingBuffer::new(3);
+        assert_eq!(buf.push(1), Ok(()));
+        assert_eq!(buf.push(2), Ok(()));
+        assert_eq!(buf.push(3), Ok(()));
+
+        // Remove os dois primeiros para liberar espaco no inicio do array.
+        assert_eq!(buf.pop(), Some(1));
+        assert_eq!(buf.pop(), Some(2));
+
+        // Novas insercoes devem dar a volta (wrap-around) sem perder a ordem FIFO.
+        assert_eq!(buf.push(4), Ok(()));
+        assert_eq!(buf.push(5), Ok(()));
+        assert!(buf.is_full());
+
+        assert_eq!(buf.pop(), Some(3));
+        assert_eq!(buf.pop(), Some(4));
+        assert_eq!(buf.pop(), Some(5));
+        assert!(buf.is_empty());
+    }
+
+    #[test]
+    fn test_clear() {
+        let mut buf = RingBuffer::new(3);
+        let _ = buf.push(10);
+        let _ = buf.push(20);
+
+        buf.clear();
+        assert!(buf.is_empty());
+        assert_eq!(buf.len(), 0);
+        assert_eq!(buf.capacity(), 3);
+        assert_eq!(buf.pop(), None);
+
+        // Deve continuar funcionando normalmente apos o clear.
+        assert_eq!(buf.push(99), Ok(()));
+        assert_eq!(buf.pop(), Some(99));
+    }
+
+    #[test]
+    #[should_panic(expected = "A capacidade deve ser maior que zero")]
+    fn test_capacidade_zero_panic() {
+        let _buf: RingBuffer<i32> = RingBuffer::new(0);
+    }
+}
