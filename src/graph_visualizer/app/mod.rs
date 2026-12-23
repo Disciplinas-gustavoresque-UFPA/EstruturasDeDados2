@@ -6,6 +6,7 @@ pub mod canvas;
 pub mod inspector;
 pub mod new_graph;
 pub mod player_bar;
+pub mod typography;
 
 use eframe::egui::{self, Color32, Sense};
 
@@ -17,6 +18,7 @@ use crate::graph_visualizer::app::canvas::{
 use crate::graph_visualizer::app::inspector::draw_inspector_panel;
 use crate::graph_visualizer::app::new_graph::NewGraphDialog;
 use crate::graph_visualizer::app::player_bar::draw_player_bar;
+use crate::graph_visualizer::app::typography::configure_typography;
 use crate::graph_visualizer::engine::{
     AlgorithmCatalog, InspectorState, RunParams, TracePlayer, apply_steps_up_to,
     check_compatibility,
@@ -41,6 +43,7 @@ pub fn run_interactive_app() -> Result<(), String> {
         "Graph Visualizer - Estruturas de Dados 2",
         options,
         Box::new(|cc| {
+            configure_typography(&cc.egui_ctx);
             configure_visuals(&cc.egui_ctx);
             Ok(Box::new(InteractiveGraphApp::new()))
         }),

@@ -5,6 +5,7 @@ use eframe::egui::{self, Align2, Color32, CornerRadius, FontId, RichText, Sense,
 
 use crate::graph_core::NodeId;
 use crate::graph_trace::{ParamSpec, TargetReq};
+use crate::graph_visualizer::app::typography::{mono_small, section_header_text, subheader_text};
 use crate::graph_visualizer::engine::{
     AlgorithmCatalog, Compatibility, ParamValue, RunParams, check_compatibility,
 };
@@ -38,10 +39,13 @@ pub fn draw_algo_panel(
             egui::ScrollArea::vertical().show(ui, |ui| {
                 collapsible_section(ui, "section_current_graph", "Grafo atual", true, |ui| {
                     ui.label(kind.summary());
-                    ui.small(format!(
-                        "|V| = {}  |E| = {}  Densidade = {:.2}",
-                        props.node_count, props.edge_count, props.density
-                    ));
+                    ui.label(
+                        mono_small(format!(
+                            "|V| = {}  |E| = {}  Densidade = {:.2}",
+                            props.node_count, props.edge_count, props.density
+                        ))
+                        .color(Color32::from_rgb(148, 163, 184)),
+                    );
                     ui.small(format!(
                         "Conexo: {}  |  Aciclico: {}  |  Negativos: {}",
                         yes_no(props.is_weakly_connected),
@@ -101,9 +105,7 @@ pub fn draw_algo_panel(
                                 };
                                 let author_resp = ui.add(
                                     egui::Label::new(
-                                        RichText::new(entry.info.author)
-                                            .small()
-                                            .color(author_color),
+                                        mono_small(entry.info.author).color(author_color),
                                     )
                                     .sense(Sense::hover()),
                                 );
@@ -155,7 +157,7 @@ pub fn draw_algo_panel(
                         }
 
                         ui.add_space(6.0);
-                        ui.strong("Parametros");
+                        ui.label(subheader_text("Parametros"));
 
                         if info.requirements.needs_source {
                             let prev = params.source;
@@ -273,12 +275,7 @@ fn collapsible_section(
                         .strong()
                         .color(Color32::from_rgb(148, 163, 184)),
                 );
-                ui.label(
-                    RichText::new(title)
-                        .size(15.0)
-                        .strong()
-                        .color(Color32::from_rgb(241, 245, 249)),
-                );
+                ui.label(section_header_text(title));
             });
         });
 

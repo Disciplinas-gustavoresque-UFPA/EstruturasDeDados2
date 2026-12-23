@@ -4,6 +4,7 @@
 use eframe::egui::{self, Color32};
 
 use crate::graph_core::NodeId;
+use crate::graph_visualizer::app::typography::{mono_small, mono_text, subheader_text};
 use crate::graph_visualizer::engine::{
     InspectorState, TracePlayer, format_compact_number, group_trace_steps,
 };
@@ -48,12 +49,12 @@ pub fn draw_inspector_panel(
                     ui.strong(&inspector.step_label);
                 }
                 if let Some((name, idx)) = &inspector.phase {
-                    ui.label(format!("Fase: {name} #{idx}"));
+                    ui.label(mono_text(format!("Fase: {name} #{idx}")));
                 }
 
                 if !inspector.frontier.is_empty() {
                     ui.separator();
-                    ui.strong("Fronteira (fila / heap)");
+                    ui.label(subheader_text("Fronteira (fila / heap)"));
                     let items: Vec<String> = inspector
                         .frontier
                         .iter()
@@ -64,18 +65,18 @@ pub fn draw_inspector_panel(
                                 .cloned()
                                 .unwrap_or_else(|| node.index().to_string());
                             match prio {
-                                Some(p) => format!("{label} ({p:.1})"),
+                                Some(p) => format!("{label}({})", format_compact_number(p)),
                                 None => label,
                             }
                         })
                         .collect();
-                    ui.label(items.join(" -> "));
+                    ui.label(mono_small(items.join(" -> ")));
                 }
 
                 let has_values = inspector.node_values.iter().any(|m| !m.is_empty());
                 if has_values {
                     ui.separator();
-                    ui.strong("Valores por vertice");
+                    ui.label(subheader_text("Valores por vertice"));
                     egui::Grid::new("node_values_grid")
                         .striped(true)
                         .show(ui, |ui| {
@@ -95,8 +96,8 @@ pub fn draw_inspector_panel(
                                     .iter()
                                     .map(|(k, &v)| format!("{k}={}", format_compact_number(v)))
                                     .collect();
-                                ui.label(name);
-                                ui.label(vals.join(", "));
+                                ui.label(mono_small(name));
+                                ui.label(mono_small(vals.join(", ")));
                                 ui.end_row();
                             }
                         });
@@ -104,7 +105,7 @@ pub fn draw_inspector_panel(
 
                 if !inspector.matrix_cells.is_empty() && compiled.graph.node_count() <= 12 {
                     ui.separator();
-                    ui.strong("Matriz de distancias");
+                    ui.label(subheader_text("Matriz de distancias"));
                     let n = compiled.graph.node_count();
                     egui::Grid::new("fw_matrix_grid")
                         .striped(true)
@@ -116,7 +117,7 @@ pub fn draw_inspector_panel(
                                     .node_weight(NodeId::new(j))
                                     .cloned()
                                     .unwrap_or_else(|| j.to_string());
-                                ui.strong(name);
+                                ui.label(mono_small(name).strong());
                             }
                             ui.end_row();
                             for i in 0..n {
@@ -125,13 +126,13 @@ pub fn draw_inspector_panel(
                                     .node_weight(NodeId::new(i))
                                     .cloned()
                                     .unwrap_or_else(|| i.to_string());
-                                ui.strong(row_name);
+                                ui.label(mono_small(row_name).strong());
                                 for j in 0..n {
                                     let cell = inspector.matrix_cells.get(&(i, j)).map_or_else(
                                         || String::from("inf"),
                                         |&v| format_compact_number(v),
                                     );
-                                    ui.label(cell);
+                                    ui.label(mono_small(cell));
                                 }
                                 ui.end_row();
                             }
@@ -140,7 +141,7 @@ pub fn draw_inspector_panel(
 
                 if !inspector.notes.is_empty() {
                     ui.separator();
-                    ui.strong("Observacoes");
+                    ui.label(subheader_text("Observacoes"));
                     for note in &inspector.notes {
                         ui.small(note);
                     }
@@ -149,7 +150,7 @@ pub fn draw_inspector_panel(
                 ui.separator();
                 let steps = player.steps();
                 let groups = group_trace_steps(steps);
-                ui.strong(format!("Passos ({})", groups.len()));
+                ui.label(subheader_text(format!("Passos ({})", groups.len())));
                 let cur = player.current_step().unwrap_or(0);
 
                 for (group_num, group) in groups.iter().enumerate() {

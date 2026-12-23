@@ -2,6 +2,7 @@
 
 use eframe::egui;
 
+use crate::graph_visualizer::app::typography::mono_text;
 use crate::graph_visualizer::engine::{PlaybackSpeed, TracePlayer};
 
 /// Desenha a barra do player e retorna `true` se o passo atual mudou ou foi limpo.
@@ -58,14 +59,14 @@ pub fn draw_player_bar(ctx: &egui::Context, player: &mut TracePlayer) -> bool {
                         .add(
                             egui::Slider::new(&mut pos, 0..=max_idx)
                                 .show_value(false)
-                                .text(format!("Passo {}/{}", cur + 1, step_count)),
+                                .text(mono_text(format!("Passo {}/{}", cur + 1, step_count))),
                         )
                         .changed()
                 {
                     player.seek(pos);
                     changed = true;
                 } else if max_idx == 0 {
-                    ui.label("Passo 1/1");
+                    ui.label(mono_text("Passo 1/1"));
                 }
             } else {
                 ui.separator();

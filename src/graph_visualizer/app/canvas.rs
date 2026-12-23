@@ -1,8 +1,11 @@
 //! Canvas interativo compartilhado para renderizacao e edicao de grafos.
 
-use eframe::egui::{self, Align2, Color32, CornerRadius, FontId, Pos2, Rect, Stroke, Vec2};
+use eframe::egui::{self, Align2, Color32, CornerRadius, Pos2, Rect, Stroke, Vec2};
 
 use crate::graph_core::{EdgeId, NodeId};
+use crate::graph_visualizer::app::typography::{
+    canvas_badge_font, canvas_legend_font, canvas_node_font, canvas_weight_font,
+};
 use crate::graph_visualizer::engine::format_compact_number;
 use crate::graph_visualizer::model::CompiledGraph;
 use crate::graph_visualizer::style::{Color, GraphStyle, NodeStyle};
@@ -285,7 +288,7 @@ fn draw_legend_overlay(painter: &egui::Painter, rect: Rect) {
             Pos2::new(box_rect.left() + 28.0, y),
             Align2::LEFT_CENTER,
             label,
-            FontId::proportional(11.0),
+            canvas_legend_font(),
             to_egui_alpha(Color::WHITE, 0.88),
         );
     }
@@ -417,7 +420,7 @@ fn draw_edge(
                     label_pos,
                     Align2::CENTER_CENTER,
                     label,
-                    FontId::proportional((11.5 * zoom.sqrt()).clamp(9.0, 16.0)),
+                    canvas_weight_font(zoom),
                     to_egui_alpha(Color::WHITE, 0.92),
                 );
             }
@@ -473,7 +476,7 @@ fn draw_node(
                 center,
                 Align2::CENTER_CENTER,
                 default_label,
-                FontId::proportional((13.0 * zoom.sqrt()).clamp(9.0, 20.0)),
+                canvas_node_font(zoom),
                 to_egui(Color::WHITE),
             );
         }
@@ -494,7 +497,7 @@ fn draw_node(
                 badge_pos,
                 Align2::CENTER_CENTER,
                 badge,
-                FontId::proportional(10.5),
+                canvas_badge_font(),
                 to_egui(Color::GOLD),
             );
         }

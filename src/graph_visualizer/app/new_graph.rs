@@ -3,6 +3,7 @@
 use eframe::egui;
 
 use crate::graph_core::Direction;
+use crate::graph_visualizer::app::typography::subheader_text;
 use crate::graph_visualizer::model::{
     EditableGraph, GeneratorConfig, GraphKind, GraphPreset, Weighting, generate_graph,
 };
@@ -44,7 +45,7 @@ impl NewGraphDialog {
             .show(ctx, |ui| {
                 ui.set_min_width(380.0);
 
-                ui.strong("1. Ponderacao");
+                ui.label(subheader_text("1. Ponderacao"));
                 for &w in &[
                     Weighting::Unweighted,
                     Weighting::NonNegative,
@@ -59,7 +60,7 @@ impl NewGraphDialog {
                 }
 
                 ui.add_space(6.0);
-                ui.strong("2. Orientacao");
+                ui.label(subheader_text("2. Orientacao"));
                 let lock_directed = self.weighting == Weighting::FlowCapacity;
                 ui.add_enabled_ui(!lock_directed, |ui| {
                     ui.horizontal(|ui| {
@@ -72,7 +73,7 @@ impl NewGraphDialog {
                 }
 
                 ui.add_space(6.0);
-                ui.strong("3. Estrutura");
+                ui.label(subheader_text("3. Estrutura"));
                 ui.horizontal(|ui| {
                     let mut simple = true;
                     ui.checkbox(&mut simple, "Grafo simples");
@@ -86,7 +87,7 @@ impl NewGraphDialog {
                 });
 
                 ui.add_space(6.0);
-                ui.strong("4. Modelo inicial");
+                ui.label(subheader_text("4. Modelo inicial"));
                 let is_directed =
                     self.direction == Direction::Directed || self.weighting == Weighting::FlowCapacity;
                 if self.config.preset.requires_directed() && !is_directed {
