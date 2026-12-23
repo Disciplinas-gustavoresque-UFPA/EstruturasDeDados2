@@ -61,6 +61,15 @@ pub(crate) fn validate_non_negative_weight(edge: EdgeId, weight: f64) -> Result<
     }
 }
 
+/// Valida se um peso de aresta e finito (permitindo valores negativos).
+pub(crate) fn validate_finite_weight(edge: EdgeId, weight: f64) -> Result<f64, SearchError> {
+    if weight.is_finite() {
+        Ok(weight)
+    } else {
+        Err(SearchError::InvalidWeight { edge, weight })
+    }
+}
+
 /// Reconstroi o caminho de `start` ate `target` usando os vetores de predecessores.
 pub(crate) fn reconstruct_path(
     start: NodeId,
