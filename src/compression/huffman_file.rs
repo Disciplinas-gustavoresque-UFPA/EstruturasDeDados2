@@ -2,8 +2,8 @@
 // Aluno: Andrielson Lopes Estumano
 
 use std::fmt;
-use std::fs::File;
-use std::io::{self, BufReader, BufWriter, Read, Write};
+use std::fs;
+use std::io::{self, Read, Write};
 use std::path::Path;
 
 const MAGIC: &[u8; 4] = b"HUF1";
@@ -329,7 +329,7 @@ fn crc32(data: &[u8]) -> u32 {
     !crc
 }
 
-fn build_tree(freqs: &[u64; 256]) -> Node {
+fn build_tree(freqs: &[u64; 256]) -> Option<Node> {
     let mut heap = MinHeap::with_capacity(256);
     for (byte, &freq) in freqs.iter().enumerate() {
         if freq > 0 {
@@ -341,20 +341,19 @@ fn build_tree(freqs: &[u64; 256]) -> Node {
     }
 
     while heap.data.len() > 1 {
-        let left = heap.pop().expect("heap contém ao menos dois elementos");
-        let right = heap.pop().expect("heap contém ao menos dois elementos");
-        let freq = left.freq() + right.freq();
-        let min_symbol = left.min_symbol().min(right.min_symbol());
-        heap.push(Node::Internal {
-            freq,
-            min_symbol,
-            left: Box::new(left),
-            right: Box::new(right),
-        });
+        if let (Some(left), Some(right)) = (heap.pop(), heap.pop()) {
+            let freq = left.freq() + right.freq();
+            let min_symbol = left.min_symbol().min(right.min_symbol());
+            heap.push(Node::Internal {
+                freq,
+                min_symbol,
+                left: Box::new(left),
+                right: Box::new(right),
+            });
+        }
     }
 
     heap.pop()
-        .expect("entrada não vazia possui ao menos um símbolo")
 }
 
 fn build_codes(node: &Node, prefix: u128, depth: u8, table: &mut [BitCode; 256]) {
@@ -438,7 +437,9 @@ pub fn compress_bytes(input: &[u8]) -> Vec<u8> {
         freqs[usize::from(byte)] += 1;
     }
 
-    let root = build_tree(&freqs);
+    let Some(root) = build_tree(&freqs) else {
+        return out;
+    };
     let mut codes = [BitCode::default(); 256];
     build_codes(&root, 0, 0, &mut codes);
 
@@ -578,29 +579,38 @@ pub fn decompress_stream<R: Read, W: Write>(
 }
 
 /// Comprime um arquivo em disco para o caminho de destino no formato binário `HUF1`.
+/// Lê e comprime integralmente os dados antes de abrir o destino, preservando a origem
+/// mesmo quando ambos os caminhos apontam para o mesmo arquivo.
 pub fn compress_file(
     input_path: impl AsRef<Path>,
     output_path: impl AsRef<Path>,
 ) -> Result<CompressionStats, HuffmanError> {
-    let reader = BufReader::new(File::open(input_path)?);
-    let writer = BufWriter::new(File::create(output_path)?);
-    compress_stream(reader, writer)
+    let input = fs::read(input_path)?;
+    let compressed = compress_bytes(&input);
+    fs::write(output_path, &compressed)?;
+
+    Ok(CompressionStats {
+        original_bytes: input.len(),
+        compressed_bytes: compressed.len(),
+    })
 }
 
 /// Descomprime um arquivo `.huf` em disco restaurando o arquivo original no caminho de destino.
+/// Lê e valida integralmente a entrada antes de criar ou sobrescrever o destino, evitando
+/// truncamento em caso de arquivo corrompido ou quando origem e destino são o mesmo caminho.
 pub fn decompress_file(
     input_path: impl AsRef<Path>,
     output_path: impl AsRef<Path>,
 ) -> Result<usize, HuffmanError> {
-    let reader = BufReader::new(File::open(input_path)?);
-    let writer = BufWriter::new(File::create(output_path)?);
-    decompress_stream(reader, writer)
+    let compressed = fs::read(input_path)?;
+    let restored = decompress_bytes(&compressed)?;
+    fs::write(output_path, &restored)?;
+    Ok(restored.len())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
     use std::io::Cursor;
     use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -710,6 +720,61 @@ mod tests {
     }
 
     #[test]
+    fn test_in_place_file_compression_and_decompression() {
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!(
+            "ed2_huffman_inplace_{}_{}.dat",
+            std::process::id(),
+            stamp
+        ));
+
+        let payload = "compressao in-place sem perda de dados\n".repeat(80);
+        fs::write(&path, payload.as_bytes()).unwrap();
+
+        let stats = compress_file(&path, &path).unwrap();
+        assert_eq!(stats.original_bytes, payload.len());
+        assert!(stats.compressed_bytes > HEADER_LEN);
+        assert!(stats.compressed_bytes < stats.original_bytes);
+
+        let restored_len = decompress_file(&path, &path).unwrap();
+        assert_eq!(restored_len, payload.len());
+        assert_eq!(fs::read(&path).unwrap(), payload.as_bytes());
+
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn test_decompress_corrupted_file_preserves_existing_destination() {
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let base = std::env::temp_dir().join(format!(
+            "ed2_huffman_preserve_{}_{}",
+            std::process::id(),
+            stamp
+        ));
+        let bad_huf_path = base.with_extension("huf");
+        let existing_out_path = base.with_extension("out");
+
+        let sentinel = b"conteudo existente que nao pode ser apagado";
+        fs::write(&bad_huf_path, b"DADOS_CORROMPIDOS").unwrap();
+        fs::write(&existing_out_path, sentinel).unwrap();
+
+        assert!(matches!(
+            decompress_file(&bad_huf_path, &existing_out_path),
+            Err(HuffmanError::InvalidMagic)
+        ));
+        assert_eq!(fs::read(&existing_out_path).unwrap(), sentinel);
+
+        let _ = fs::remove_file(&bad_huf_path);
+        let _ = fs::remove_file(&existing_out_path);
+    }
+
+    #[test]
     fn test_stream_roundtrip() {
         let original = b"teste de fluxo com Cursor em memoria: aaaaaabbbbcccdde".to_vec();
         let mut encoded = Vec::new();
@@ -745,16 +810,16 @@ mod tests {
         ));
 
         // 3. Bit alterado no payload detectado por CRC32 ou padding
-        let mut flipped = valid.clone();
-        let mid = HEADER_LEN + (flipped.len() - HEADER_LEN) / 2;
-        flipped[mid] ^= 0x04;
-        assert!(decompress_bytes(&flipped).is_err());
+        let mut mutated = valid;
+        let mid = HEADER_LEN + (mutated.len() - HEADER_LEN) / 2;
+        mutated[mid] ^= 0x04;
+        assert!(decompress_bytes(&mutated).is_err());
+        mutated[mid] ^= 0x04;
 
         // 4. Bytes excedentes no fim
-        let mut extra = valid;
-        extra.push(0x00);
+        mutated.push(0x00);
         assert!(matches!(
-            decompress_bytes(&extra),
+            decompress_bytes(&mutated),
             Err(HuffmanError::CorruptedPayload(_))
         ));
 
