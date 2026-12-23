@@ -1,11 +1,10 @@
 use wasm_bindgen::prelude::*;
 
 pub mod alignment;
-pub mod graph_algorithms;
+pub mod compression;
+
 pub mod graph_core;
-pub mod hashing;
-pub mod machine_learning;
-pub mod metaheuristics;
+
 pub mod searching;
 pub mod sorting;
 pub mod utils;
