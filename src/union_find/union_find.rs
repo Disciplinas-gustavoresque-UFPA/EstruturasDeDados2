@@ -1,31 +1,31 @@
-pub struct UnionFind{ //declarar a struct da dsu
-    pai: Vec<usize>,  //vetor para guardar os índices dos nós pai de cada elemento
+pub struct UnionFind {
+    //declarar a struct da dsu
+    pai: Vec<usize>, //vetor para guardar os índices dos nós pai de cada elemento
     tamanho: Vec<usize>,
     num_conjuntos: usize,
 }
 
-impl UnionFind{
-
+impl UnionFind {
     //tentar deixar esse construtor melhor depois
-    pub fn new(n: usize) -> Self{ //n é o numero de elementos que vamos trabalhar
+    pub fn new(n: usize) -> Self {
+        //n é o numero de elementos que vamos trabalhar
 
         let mut pai = Vec::with_capacity(n);
 
         //incializar cada elemento como seu próprio pai
-        for i in 0..n{
-            pai.push(i); 
+        for i in 0..n {
+            pai.push(i);
         }
 
-        UnionFind{
-            pai, 
+        UnionFind {
+            pai,
             tamanho: vec![1; n],
             num_conjuntos: n,
         }
-
     }
 
-    pub fn find(&mut self, i: usize) -> usize{
-        if self.pai[i] != i{ 
+    pub fn find(&mut self, i: usize) -> usize {
+        if self.pai[i] != i {
             let raiz = self.find(self.pai[i]);
             self.pai[i] = raiz; // path compression
         }
@@ -46,14 +46,11 @@ impl UnionFind{
         // union by size: anexa a árvore menor na raiz da árvore maior
         // para manter a altura da estrutura a menor possível
         if self.tamanho[raiz_x] < self.tamanho[raiz_y] {
-
             self.pai[raiz_x] = raiz_y;
             self.tamanho[raiz_y] += self.tamanho[raiz_x]; // atualiza o tamanho do conjunto resultante
-
         } else {
-
             self.pai[raiz_y] = raiz_x;
-            self.tamanho[raiz_x] += self.tamanho[raiz_y]; 
+            self.tamanho[raiz_x] += self.tamanho[raiz_y];
         }
 
         // como dois conjuntos viraram um, diminui a contagem total
@@ -72,21 +69,19 @@ impl UnionFind{
         self.tamanho[raiz]
     }
 
-    // retorna a quantidade atual de conjuntos disjuntos 
+    // retorna a quantidade atual de conjuntos disjuntos
     pub fn count(&self) -> usize {
         self.num_conjuntos
     }
 
-    pub fn print_state(&self){
+    pub fn print_state(&self) {
         println!("estrutura:");
 
-        for i in 0..self.pai.len(){
+        for i in 0..self.pai.len() {
             println!("elemento {}: pai - {}", i, self.pai[i]);
         }
     }
 }
-
-
 
 #[cfg(test)]
 mod tests {
@@ -175,5 +170,3 @@ mod tests {
         assert_eq!(dsu.count(), 3);
     }
 }
-
-
