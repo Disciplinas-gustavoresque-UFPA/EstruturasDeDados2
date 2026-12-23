@@ -8,8 +8,10 @@ use crate::graph_core::{EdgeId, NodeId};
 /// layout). O consumidor decide a representacao visual.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub enum GraphEvent<'a> {
-    /// Marca o inicio de um novo passo logico na execucao.
+    /// Marca o inicio de um novo passo logico principal na execucao.
     StepBegin { label: &'a str },
+    /// Marca o inicio de um subpasso fino dentro do passo principal atual.
+    SubstepBegin { label: &'a str },
     /// Indica uma fase ou rodada nomeada (ex.: iteracao do ACO, rodada do Bellman-Ford, `k` do Floyd-Warshall).
     Phase { name: &'a str, index: usize },
     /// Um vertice foi descoberto pela primeira vez (entrou na fronteira).
@@ -72,6 +74,9 @@ impl GraphEvent<'_> {
             Self::StepBegin { label } => OwnedGraphEvent::StepBegin {
                 label: label.to_owned(),
             },
+            Self::SubstepBegin { label } => OwnedGraphEvent::SubstepBegin {
+                label: label.to_owned(),
+            },
             Self::Phase { name, index } => OwnedGraphEvent::Phase {
                 name: name.to_owned(),
                 index,
@@ -127,6 +132,9 @@ impl GraphEvent<'_> {
 #[derive(Clone, Debug, PartialEq)]
 pub enum OwnedGraphEvent {
     StepBegin {
+        label: String,
+    },
+    SubstepBegin {
         label: String,
     },
     Phase {

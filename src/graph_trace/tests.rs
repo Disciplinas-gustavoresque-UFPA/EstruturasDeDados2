@@ -72,6 +72,36 @@ fn recorder_groups_events_by_step_begin() {
 
     rec.clear();
     assert!(rec.is_empty());
+    assert_eq!(rec.group_count(), 0);
+}
+
+#[test]
+fn recorder_nests_substeps_inside_major_group() {
+    let mut g: Graph<&str, f64> = Graph::new_directed();
+    let a = g.add_node("A");
+    let b = g.add_node("B");
+    let e = g.add_edge(a, b, 1.0).unwrap();
+
+    let mut rec = TraceRecorder::new();
+    rec.emit(GraphEvent::StepBegin { label: "Expande A" });
+    rec.emit(GraphEvent::NodeVisited { node: a });
+    rec.emit(GraphEvent::SubstepBegin {
+        label: "Examina A->B",
+    });
+    rec.emit(GraphEvent::EdgeExamined { edge: e });
+    rec.emit(GraphEvent::SubstepBegin {
+        label: "Finaliza A",
+    });
+    rec.emit(GraphEvent::NodeFinalized { node: a });
+
+    assert_eq!(rec.group_count(), 1);
+    assert_eq!(rec.step_count(), 3);
+    assert!(!rec.steps()[0].is_substep);
+    assert!(rec.steps()[1].is_substep);
+    assert!(rec.steps()[2].is_substep);
+    assert_eq!(rec.steps()[0].parent_group, 0);
+    assert_eq!(rec.steps()[1].parent_group, 0);
+    assert_eq!(rec.steps()[2].parent_group, 0);
 }
 
 #[test]
