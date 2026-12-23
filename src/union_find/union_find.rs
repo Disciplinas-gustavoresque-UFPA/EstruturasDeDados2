@@ -10,12 +10,7 @@ impl UnionFind {
     pub fn new(n: usize) -> Self {
         //n é o numero de elementos que vamos trabalhar
 
-        let mut pai = Vec::with_capacity(n);
-
-        //incializar cada elemento como seu próprio pai
-        for i in 0..n {
-            pai.push(i);
-        }
+        let pai: Vec<usize> = (0..n).collect(); //jeito mais enxuto de declarar o vetor pai
 
         UnionFind {
             pai,
@@ -78,7 +73,10 @@ impl UnionFind {
         println!("estrutura:");
 
         for (i, pai) in self.pai.iter().enumerate() {
-            println!("elemento {}: pai - {}", i, pai);
+            println!(
+                "elemento {}: pai - {}, tamanho - {}",
+                i, pai, self.tamanho[i]
+            );
         }
     }
 }
