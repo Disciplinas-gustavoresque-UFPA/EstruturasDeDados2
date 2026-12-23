@@ -281,3 +281,123 @@ fn bfs_traced_matches_official_and_emits_steps() {
     assert!(!outcome.is_error);
     assert!(outcome.steps.len() > 2);
 }
+
+#[test]
+fn astar_traced_matches_official_and_emits_steps() {
+    use crate::graph_algorithms::{astar_search, astar_search_traced};
+    use crate::graph_trace::OwnedGraphEvent;
+
+    let kind = GraphKind::new(Direction::Undirected, Weighting::NonNegative);
+    let g = generate_graph(kind, &GeneratorConfig::default());
+    let compiled = CompiledGraph::compile(&g);
+    let start = NodeId::new(0);
+    let target = NodeId::new(7);
+    let heuristic = |a: NodeId, b: NodeId| -> f64 {
+        let pa = compiled.positions[a.index()];
+        let pb = compiled.positions[b.index()];
+        f64::from((pa[0] - pb[0]).hypot(pa[1] - pb[1]))
+    };
+
+    let official = astar_search(&compiled.graph, start, target, heuristic).unwrap();
+    let mut rec = TraceRecorder::new();
+    let traced = astar_search_traced(&compiled.graph, start, target, heuristic, &mut rec).unwrap();
+
+    assert_eq!(official.path(), traced.path());
+    assert_eq!(official.expanded_nodes(), traced.expanded_nodes());
+    assert_eq!(official.g_scores(), traced.g_scores());
+    assert!(rec.step_count() > 2);
+    assert!(
+        rec.all_events()
+            .any(|ev| matches!(ev, OwnedGraphEvent::PathFound { .. }))
+    );
+
+    let catalog = AlgorithmCatalog::builtin();
+    let entry = catalog.find("astar").unwrap();
+    let params = RunParams::from_info(entry.info, compiled.graph.node_count());
+    let outcome = (entry.runner)(&compiled.graph, &compiled.positions, &params);
+    assert!(!outcome.is_error);
+    assert!(outcome.steps.len() > 2);
+}
+
+#[test]
+fn aco_traced_matches_official_and_emits_iteration_steps() {
+    use crate::graph_algorithms::{AcoConfig, aco_search, aco_search_traced};
+    use crate::graph_trace::OwnedGraphEvent;
+
+    let kind = GraphKind::new(Direction::Undirected, Weighting::NonNegative);
+    let g = generate_graph(kind, &GeneratorConfig::default());
+    let compiled = CompiledGraph::compile(&g);
+    let start = NodeId::new(0);
+    let target = NodeId::new(7);
+    let cfg = AcoConfig {
+        num_ants: 10,
+        iterations: 12,
+        seed: Some(77),
+        ..AcoConfig::default()
+    };
+
+    let official = aco_search(&compiled.graph, start, target, &cfg).unwrap();
+    let mut rec = TraceRecorder::new();
+    let traced = aco_search_traced(&compiled.graph, start, target, &cfg, &mut rec).unwrap();
+
+    assert_eq!(official.best_path(), traced.best_path());
+    assert_eq!(official.pheromones(), traced.pheromones());
+    assert_eq!(official.best_cost_history(), traced.best_cost_history());
+    // 1 passo inicial + 12 iteracoes
+    assert_eq!(rec.step_count(), 13);
+    let phase_count = rec
+        .all_events()
+        .filter(|ev| matches!(ev, OwnedGraphEvent::Phase { name, .. } if name == "iteracao"))
+        .count();
+    assert_eq!(phase_count, 12);
+}
+
+#[test]
+fn bellman_ford_traced_matches_official_and_traces_negative_cycle() {
+    use crate::graph_algorithms::{
+        SearchError, bellman_ford_all, bellman_ford_all_traced, bellman_ford_path,
+        bellman_ford_path_traced,
+    };
+    use crate::graph_trace::OwnedGraphEvent;
+
+    // 1. Grafo orientado com peso negativo sem ciclo negativo
+    let kind = GraphKind::new(Direction::Directed, Weighting::Signed);
+    let mut g = EditableGraph::new(kind);
+    let a = g.add_node("A", [0.0, 0.0]);
+    let b = g.add_node("B", [0.3, 0.0]);
+    let c = g.add_node("C", [0.6, 0.0]);
+    g.add_edge(a, b, 4.0).unwrap();
+    g.add_edge(a, c, 5.0).unwrap();
+    g.add_edge(b, c, -2.0).unwrap();
+    let compiled = CompiledGraph::compile(&g);
+    let start = NodeId::new(0);
+    let target = NodeId::new(2);
+
+    let official = bellman_ford_all(&compiled.graph, start).unwrap();
+    let mut rec = TraceRecorder::new();
+    let traced = bellman_ford_all_traced(&compiled.graph, start, &mut rec).unwrap();
+    assert_eq!(official.distances(), traced.distances());
+    assert!(rec.step_count() > 2);
+
+    let path_off = bellman_ford_path(&compiled.graph, start, target).unwrap();
+    let mut path_rec = TraceRecorder::new();
+    let path_tr = bellman_ford_path_traced(&compiled.graph, start, target, &mut path_rec).unwrap();
+    assert_eq!(path_off, path_tr);
+    assert!(
+        path_rec
+            .all_events()
+            .any(|ev| matches!(ev, OwnedGraphEvent::PathFound { .. }))
+    );
+
+    // 2. Ciclo negativo alcancavel emite NegativeCycle
+    g.add_edge(c, a, -3.0).unwrap();
+    let compiled_neg = CompiledGraph::compile(&g);
+    let mut neg_rec = TraceRecorder::new();
+    let err = bellman_ford_all_traced(&compiled_neg.graph, start, &mut neg_rec).unwrap_err();
+    assert_eq!(err, SearchError::NegativeCycle);
+    assert!(
+        neg_rec
+            .all_events()
+            .any(|ev| matches!(ev, OwnedGraphEvent::NegativeCycle))
+    );
+}

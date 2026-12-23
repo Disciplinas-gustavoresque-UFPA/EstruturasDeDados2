@@ -5,14 +5,14 @@
 
 use crate::floyd_warshall::floyd_warshall;
 use crate::graph_algorithms::{
-    AcoConfig, BFS_INFO, aco_search, astar_search, bellman_ford_all, bellman_ford_path,
-    bfs_all_traced, bfs_path_traced, dijkstra_all, dijkstra_path, dinic, edmonds_karp, kruskal,
-    prim,
+    ACO_INFO, ASTAR_INFO, AcoConfig, BELLMAN_FORD_INFO, BFS_INFO, aco_search_traced,
+    astar_search_traced, bellman_ford_all_traced, bellman_ford_path_traced, bfs_all_traced,
+    bfs_path_traced, dijkstra_all, dijkstra_path, dinic, edmonds_karp, kruskal, prim,
 };
 use crate::graph_core::{Graph, NodeId};
 use crate::graph_trace::{
-    AlgorithmInfo, DirectionReq, GraphEvent, ParamSpec, Requirements, TargetReq, TraceRecorder,
-    TraceStep, Tracer, WeightReq,
+    AlgorithmInfo, DirectionReq, GraphEvent, Requirements, TargetReq, TraceRecorder, TraceStep,
+    Tracer, WeightReq,
 };
 use crate::graph_visualizer::engine::params::RunParams;
 
@@ -135,120 +135,6 @@ const DIJKSTRA_INFO: AlgorithmInfo = AlgorithmInfo {
         min_nodes: 1,
     },
     params: &[],
-};
-
-const BELLMAN_FORD_INFO: AlgorithmInfo = AlgorithmInfo {
-    id: "bellman_ford",
-    name: "Bellman-Ford",
-    description: "Menor caminho aceitando pesos negativos e detectando ciclos negativos.",
-    requirements: Requirements {
-        direction: DirectionReq::Any,
-        weights: WeightReq::Finite,
-        needs_source: true,
-        needs_target: TargetReq::Optional,
-        distinct_endpoints: false,
-        warn_undirected_negative: true,
-        min_nodes: 1,
-    },
-    params: &[],
-};
-
-const ASTAR_HEURISTICS: &[&str] = &["Euclidiana (tela)", "Manhattan (tela)", "Zero (Dijkstra)"];
-const ASTAR_PARAMS: &[ParamSpec] = &[
-    ParamSpec::Choice {
-        id: "heuristic",
-        label: "Heuristica",
-        options: ASTAR_HEURISTICS,
-        default: 0,
-    },
-    ParamSpec::Float {
-        id: "scale",
-        label: "Escala da heuristica",
-        min: 0.0,
-        max: 20.0,
-        default: 1.0,
-    },
-];
-
-const ASTAR_INFO: AlgorithmInfo = AlgorithmInfo {
-    id: "astar",
-    name: "A* (Busca Informada)",
-    description: "Busca heuristica entre origem e destino em grafos com pesos >= 0.",
-    requirements: Requirements {
-        direction: DirectionReq::Any,
-        weights: WeightReq::NonNegative,
-        needs_source: true,
-        needs_target: TargetReq::Required,
-        distinct_endpoints: false,
-        warn_undirected_negative: false,
-        min_nodes: 1,
-    },
-    params: ASTAR_PARAMS,
-};
-
-const ACO_PARAMS: &[ParamSpec] = &[
-    ParamSpec::Int {
-        id: "num_ants",
-        label: "Formigas",
-        min: 1,
-        max: 200,
-        default: 20,
-    },
-    ParamSpec::Int {
-        id: "iterations",
-        label: "Iteracoes",
-        min: 1,
-        max: 300,
-        default: 40,
-    },
-    ParamSpec::Float {
-        id: "alpha",
-        label: "Alpha (feromonio)",
-        min: 0.0,
-        max: 5.0,
-        default: 1.0,
-    },
-    ParamSpec::Float {
-        id: "beta",
-        label: "Beta (heuristica)",
-        min: 0.0,
-        max: 5.0,
-        default: 2.0,
-    },
-    ParamSpec::Float {
-        id: "evaporation_rate",
-        label: "Evaporacao",
-        min: 0.05,
-        max: 0.95,
-        default: 0.5,
-    },
-    ParamSpec::Float {
-        id: "q",
-        label: "Deposito Q",
-        min: 1.0,
-        max: 500.0,
-        default: 100.0,
-    },
-    ParamSpec::Seed {
-        id: "seed",
-        label: "Semente",
-    },
-];
-
-const ACO_INFO: AlgorithmInfo = AlgorithmInfo {
-    id: "aco",
-    name: "ACO (Colonia de Formigas)",
-    description: "Metaheuristica probabilistica baseada em trilhas de feromonio.",
-    requirements: Requirements {
-        direction: DirectionReq::Any,
-        weights: WeightReq::NonNegative,
-        needs_source: true,
-        needs_target: TargetReq::Required,
-        distinct_endpoints: false,
-        warn_undirected_negative: false,
-        min_nodes: 2,
-    },
-    params: ACO_PARAMS,
 };
 
 const PRIM_INFO: AlgorithmInfo = AlgorithmInfo {
@@ -463,74 +349,35 @@ fn run_bellman_ford(
     let mut rec = TraceRecorder::new();
 
     if let Some(target) = params.target {
-        match bellman_ford_path(graph, start, target) {
-            Ok(Some(path)) => {
-                rec.emit(GraphEvent::StepBegin {
-                    label: "Caminho minimo (Bellman-Ford)",
-                });
-                rec.emit(GraphEvent::PathFound {
-                    nodes: &path.nodes,
-                    edges: &path.edges,
-                    cost: path.total_cost,
-                });
-                AlgorithmOutcome {
-                    summary: format!("Menor custo: {:.2}.", path.total_cost),
-                    steps: rec.into_steps(),
-                    is_error: false,
-                }
-            }
-            Ok(None) => AlgorithmOutcome {
-                summary: String::from("Destino inalcancavel."),
-                steps: Vec::new(),
+        match bellman_ford_path_traced(graph, start, target, &mut rec) {
+            Ok(Some(path)) => AlgorithmOutcome {
+                summary: format!("Menor custo: {:.2}.", path.total_cost),
+                steps: rec.into_steps(),
                 is_error: false,
             },
-            Err(err) => {
-                rec.emit(GraphEvent::StepBegin {
-                    label: "Erro Bellman-Ford",
-                });
-                rec.emit(GraphEvent::NegativeCycle);
-                AlgorithmOutcome {
-                    summary: err.to_string(),
-                    steps: rec.into_steps(),
-                    is_error: true,
-                }
-            }
+            Ok(None) => AlgorithmOutcome {
+                summary: String::from("Destino inalcancavel."),
+                steps: rec.into_steps(),
+                is_error: false,
+            },
+            Err(err) => AlgorithmOutcome {
+                summary: err.to_string(),
+                steps: rec.into_steps(),
+                is_error: true,
+            },
         }
     } else {
-        match bellman_ford_all(graph, start) {
-            Ok(res) => {
-                rec.emit(GraphEvent::StepBegin {
-                    label: "Distancias (Bellman-Ford)",
-                });
-                for node in graph.nodes() {
-                    if let Some(d) = res.distance(node)
-                        && d.is_finite()
-                    {
-                        rec.emit(GraphEvent::NodeFinalized { node });
-                        rec.emit(GraphEvent::NodeValue {
-                            node,
-                            key: "d",
-                            value: d,
-                        });
-                    }
-                }
-                AlgorithmOutcome {
-                    summary: String::from("Bellman-Ford concluido sem ciclos negativos."),
-                    steps: rec.into_steps(),
-                    is_error: false,
-                }
-            }
-            Err(err) => {
-                rec.emit(GraphEvent::StepBegin {
-                    label: "Ciclo negativo",
-                });
-                rec.emit(GraphEvent::NegativeCycle);
-                AlgorithmOutcome {
-                    summary: err.to_string(),
-                    steps: rec.into_steps(),
-                    is_error: true,
-                }
-            }
+        match bellman_ford_all_traced(graph, start, &mut rec) {
+            Ok(_) => AlgorithmOutcome {
+                summary: String::from("Bellman-Ford concluido sem ciclos negativos."),
+                steps: rec.into_steps(),
+                is_error: false,
+            },
+            Err(err) => AlgorithmOutcome {
+                summary: err.to_string(),
+                steps: rec.into_steps(),
+                is_error: true,
+            },
         }
     }
 }
@@ -564,46 +411,24 @@ fn run_astar(
     };
 
     let mut rec = TraceRecorder::new();
-    match astar_search(graph, start, target, heuristic) {
+    match astar_search_traced(graph, start, target, heuristic, &mut rec) {
         Ok(res) => {
-            rec.emit(GraphEvent::StepBegin {
-                label: "Resultado A*",
-            });
-            for (idx, &g) in res.g_scores().iter().enumerate() {
-                if g.is_finite() {
-                    let node = NodeId::new(idx);
-                    rec.emit(GraphEvent::NodeDiscovered { node });
-                    rec.emit(GraphEvent::NodeValue {
-                        node,
-                        key: "g",
-                        value: g,
-                    });
-                }
-            }
-            if let Some(path) = res.path() {
-                rec.emit(GraphEvent::PathFound {
-                    nodes: &path.nodes,
-                    edges: &path.edges,
-                    cost: path.total_cost,
-                });
-                AlgorithmOutcome {
-                    summary: format!(
-                        "Custo: {:.2} | nos expandidos: {}.",
-                        path.total_cost,
-                        res.expanded_nodes()
-                    ),
-                    steps: rec.into_steps(),
-                    is_error: false,
-                }
+            let summary = if let Some(path) = res.path() {
+                format!(
+                    "Custo: {:.2} | nos expandidos: {}.",
+                    path.total_cost,
+                    res.expanded_nodes()
+                )
             } else {
-                AlgorithmOutcome {
-                    summary: format!(
-                        "Destino inalcancavel (expandidos: {}).",
-                        res.expanded_nodes()
-                    ),
-                    steps: rec.into_steps(),
-                    is_error: false,
-                }
+                format!(
+                    "Destino inalcancavel (expandidos: {}).",
+                    res.expanded_nodes()
+                )
+            };
+            AlgorithmOutcome {
+                summary,
+                steps: rec.into_steps(),
+                is_error: false,
             }
         }
         Err(err) => AlgorithmOutcome::error(err.to_string()),
@@ -631,36 +456,21 @@ fn run_aco(
     };
 
     let mut rec = TraceRecorder::new();
-    match aco_search(graph, start, target, &config) {
+    match aco_search_traced(graph, start, target, &config, &mut rec) {
         Ok(res) => {
-            rec.emit(GraphEvent::StepBegin {
-                label: "Mapa de feromonios e melhor rota (ACO)",
-            });
-            rec.emit(GraphEvent::EdgeValues {
-                key: "feromonio",
-                values: res.pheromones(),
-            });
-            if let Some(path) = res.best_path() {
-                rec.emit(GraphEvent::PathFound {
-                    nodes: &path.nodes,
-                    edges: &path.edges,
-                    cost: path.total_cost,
-                });
-                AlgorithmOutcome {
-                    summary: format!(
-                        "Melhor custo: {:.2} em {} iteracoes.",
-                        path.total_cost,
-                        res.iterations_run()
-                    ),
-                    steps: rec.into_steps(),
-                    is_error: false,
-                }
+            let summary = if let Some(path) = res.best_path() {
+                format!(
+                    "Melhor custo: {:.2} em {} iteracoes.",
+                    path.total_cost,
+                    res.iterations_run()
+                )
             } else {
-                AlgorithmOutcome {
-                    summary: String::from("Nenhuma formiga alcancou o destino."),
-                    steps: rec.into_steps(),
-                    is_error: false,
-                }
+                String::from("Nenhuma formiga alcancou o destino.")
+            };
+            AlgorithmOutcome {
+                summary,
+                steps: rec.into_steps(),
+                is_error: false,
             }
         }
         Err(err) => AlgorithmOutcome::error(err.to_string()),
