@@ -13,5 +13,6 @@ pub mod statistics;
 pub mod trees;
 pub mod trie;
 pub mod union_find;
+pub mod ring_buffer;
 
 fn main() {}
