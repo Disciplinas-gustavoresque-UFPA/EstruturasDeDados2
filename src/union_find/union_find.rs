@@ -77,8 +77,8 @@ impl UnionFind {
     pub fn print_state(&self) {
         println!("estrutura:");
 
-        for i in 0..self.pai.len() {
-            println!("elemento {}: pai - {}", i, self.pai[i]);
+        for (i, pai) in self.pai.iter().enumerate() {
+            println!("elemento {}: pai - {}", i, pai);
         }
     }
 }
