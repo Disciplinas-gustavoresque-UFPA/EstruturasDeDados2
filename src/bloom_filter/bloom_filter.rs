@@ -1,3 +1,5 @@
+use std::f64::consts::LN_2;
+
 pub struct BloomFilter {
 	bits: Vec<u64>,
 	num_bits: usize,
@@ -22,6 +24,34 @@ impl BloomFilter {
 			num_hashes,
 			hash_proxy,
 		}
+	}
+
+	/// Creates a Bloom Filter with optimal size and hashes for the given `expected_items` and target `false_positive_rate`.
+	pub fn with_capacity(
+		expected_items: usize,
+		false_positive_rate: f64,
+		hash_proxy: fn(u32, &str) -> u64,
+	) -> Self {
+		assert!(expected_items > 0, "expected_items must be greater than 0");
+		assert!(
+			false_positive_rate > 0.0 && false_positive_rate < 1.0,
+			"false_positive_rate must be between 0.0 and 1.0 (exclusive)"
+		);
+		let n = expected_items as f64;
+		let ln_p = false_positive_rate.ln();
+		// Optimal number of bits: m = -(n * ln(p)) / (ln(2)^2)
+		let num_bits = (-(n * ln_p) / (LN_2 * LN_2)).ceil().max(1.0) as usize;
+		// Optimal number of hash functions: k = (m / n) * ln(2)
+		let num_hashes = ((num_bits as f64 / n) * LN_2).round().max(1.0) as u32;
+		Self::new(num_bits, num_hashes, hash_proxy)
+	}
+
+	pub fn num_bits(&self) -> usize {
+		self.num_bits
+	}
+
+	pub fn num_hashes(&self) -> u32 {
+		self.num_hashes
 	}
 
 	/// Inserts an item by setting the bit for each hash index in `0..num_hashes`.
@@ -124,6 +154,16 @@ mod tests {
 	}
 
 	#[test]
+	fn with_capacity_calculates_optimal_parameters() {
+		let bf = BloomFilter::with_capacity(10_000, 0.01, test_hash_proxy);
+		// m = ceil(-(10000 * ln(0.01)) / (ln(2)^2)) = 95851
+		// k = round((95851 / 10000) * ln(2)) = 7
+		assert_eq!(bf.num_bits(), 95_851);
+		assert_eq!(bf.num_hashes(), 7);
+		assert_eq!(bf.bits.len(), 95_851usize.div_ceil(64));
+	}
+
+	#[test]
 	#[should_panic(expected = "num_bits must be greater than 0")]
 	fn new_panics_on_zero_bits() {
 		BloomFilter::new(0, 3, test_hash_proxy);
@@ -133,6 +173,30 @@ mod tests {
 	#[should_panic(expected = "num_hashes must be greater than 0")]
 	fn new_panics_on_zero_hashes() {
 		BloomFilter::new(64, 0, test_hash_proxy);
+	}
+
+	#[test]
+	#[should_panic(expected = "expected_items must be greater than 0")]
+	fn with_capacity_panics_on_zero_items() {
+		BloomFilter::with_capacity(0, 0.01, test_hash_proxy);
+	}
+
+	#[test]
+	#[should_panic(expected = "false_positive_rate must be between 0.0 and 1.0")]
+	fn with_capacity_panics_on_zero_false_positive_rate() {
+		BloomFilter::with_capacity(100, 0.0, test_hash_proxy);
+	}
+
+	#[test]
+	#[should_panic(expected = "false_positive_rate must be between 0.0 and 1.0")]
+	fn with_capacity_panics_on_one_false_positive_rate() {
+		BloomFilter::with_capacity(100, 1.0, test_hash_proxy);
+	}
+
+	#[test]
+	#[should_panic(expected = "false_positive_rate must be between 0.0 and 1.0")]
+	fn with_capacity_panics_on_nan_false_positive_rate() {
+		BloomFilter::with_capacity(100, f64::NAN, test_hash_proxy);
 	}
 }
 
