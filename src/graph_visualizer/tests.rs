@@ -1,0 +1,235 @@
+use crate::graph_core::{Direction, NodeId};
+use crate::graph_trace::{GraphEvent, TraceRecorder, Tracer};
+use crate::graph_visualizer::{
+    AlgorithmCatalog, Compatibility, CompiledGraph, EditError, EditableGraph, GeneratorConfig,
+    GraphKind, GraphPreset, GraphProperties, GraphStyle, PlaybackSpeed, PlayerState, RunParams,
+    TracePlayer, Weighting, apply_steps_up_to, check_compatibility, generate_graph,
+};
+
+#[test]
+fn flow_capacity_forces_directed() {
+    let kind = GraphKind::new(Direction::Undirected, Weighting::FlowCapacity);
+    assert!(kind.is_directed());
+}
+
+#[test]
+fn editable_graph_validates_simple_graph_and_weights() {
+    let kind = GraphKind::new(Direction::Undirected, Weighting::NonNegative);
+    let mut g = EditableGraph::new(kind);
+    let a = g.add_node_auto([0.0, 0.0]);
+    let b = g.add_node_auto([0.5, 0.0]);
+
+    assert_eq!(g.add_edge(a, a, 1.0), Err(EditError::SelfLoopNotAllowed));
+    assert!(matches!(
+        g.add_edge(a, b, -2.0),
+        Err(EditError::InvalidWeight(_))
+    ));
+    let e = g.add_edge(a, b, 3.5).unwrap();
+    // Em nao orientado, b -> a e duplicata de a -> b
+    assert_eq!(g.add_edge(b, a, 1.0), Err(EditError::DuplicateEdge));
+    assert_eq!(g.edge_count(), 1);
+
+    g.set_edge_weight(e, 5.0).unwrap();
+    assert_eq!(g.edge(e).unwrap().weight, 5.0);
+
+    // Remocao de vertice remove arestas incidentes
+    g.remove_node(a).unwrap();
+    assert_eq!(g.node_count(), 1);
+    assert_eq!(g.edge_count(), 0);
+}
+
+#[test]
+fn compile_preserves_mapping_after_node_removal() {
+    let kind = GraphKind::new(Direction::Directed, Weighting::Signed);
+    let mut g = EditableGraph::new(kind);
+    let a = g.add_node("A", [0.0, 0.0]);
+    let b = g.add_node("B", [0.2, 0.0]);
+    let c = g.add_node("C", [0.4, 0.0]);
+    g.add_edge(a, b, 1.0).unwrap();
+    let e_bc = g.add_edge(b, c, -4.0).unwrap();
+    g.remove_node(a).unwrap();
+
+    let compiled = CompiledGraph::compile(&g);
+    assert_eq!(compiled.graph.node_count(), 2);
+    assert_eq!(compiled.graph.edge_count(), 1);
+    let b_id = compiled.node_id(b).unwrap();
+    let c_id = compiled.node_id(c).unwrap();
+    let e_id = compiled.edge_id(e_bc).unwrap();
+    assert_eq!(compiled.node_key(b_id), Some(b));
+    assert_eq!(compiled.node_key(c_id), Some(c));
+    assert_eq!(compiled.edge_key(e_id), Some(e_bc));
+    assert_eq!(compiled.graph.edge_weight(e_id), Some(&-4.0));
+}
+
+#[test]
+fn generators_and_properties_work_for_all_presets() {
+    let directed = GraphKind::new(Direction::Directed, Weighting::NonNegative);
+    let cfg = GeneratorConfig {
+        n: 5,
+        m: 3,
+        ..GeneratorConfig::default()
+    };
+
+    for &preset in GraphPreset::ALL {
+        let mut preset_cfg = cfg.clone();
+        preset_cfg.preset = preset;
+        let g = generate_graph(directed, &preset_cfg);
+        let props = GraphProperties::analyze(&g);
+        assert_eq!(props.node_count, g.node_count());
+        assert_eq!(props.edge_count, g.edge_count());
+        if preset == GraphPreset::RandomDag {
+            assert!(props.is_acyclic);
+        }
+    }
+}
+
+#[test]
+fn compatibility_matrix_enforces_algorithm_limits() {
+    let catalog = AlgorithmCatalog::builtin();
+
+    // 1. Nao orientado com peso negativo
+    let signed_undirected = GraphKind::new(Direction::Undirected, Weighting::Signed);
+    let mut g_neg = EditableGraph::new(signed_undirected);
+    let a = g_neg.add_node_auto([0.0, 0.0]);
+    let b = g_neg.add_node_auto([0.5, 0.0]);
+    g_neg.add_edge(a, b, -3.0).unwrap();
+    let props_neg = GraphProperties::analyze(&g_neg);
+
+    let dijkstra = catalog.find("dijkstra").unwrap();
+    assert!(matches!(
+        check_compatibility(&dijkstra.info.requirements, &signed_undirected, &props_neg),
+        Compatibility::Incompatible(_)
+    ));
+
+    let bf = catalog.find("bellman_ford").unwrap();
+    assert!(matches!(
+        check_compatibility(&bf.info.requirements, &signed_undirected, &props_neg),
+        Compatibility::Warning(_)
+    ));
+
+    let prim = catalog.find("prim").unwrap();
+    assert_eq!(
+        check_compatibility(&prim.info.requirements, &signed_undirected, &props_neg),
+        Compatibility::Compatible
+    );
+
+    let dinic = catalog.find("dinic").unwrap();
+    assert!(matches!(
+        check_compatibility(&dinic.info.requirements, &signed_undirected, &props_neg),
+        Compatibility::Incompatible(_)
+    ));
+
+    // 2. Rede de fluxo (orientada)
+    let flow_kind = GraphKind::new(Direction::Directed, Weighting::FlowCapacity);
+    let mut g_flow = EditableGraph::new(flow_kind);
+    let s = g_flow.add_node_auto([0.0, 0.0]);
+    let t = g_flow.add_node_auto([0.5, 0.0]);
+    g_flow.add_edge(s, t, 10.0).unwrap();
+    let props_flow = GraphProperties::analyze(&g_flow);
+
+    assert_eq!(
+        check_compatibility(&dinic.info.requirements, &flow_kind, &props_flow),
+        Compatibility::Compatible
+    );
+    assert!(matches!(
+        check_compatibility(&prim.info.requirements, &flow_kind, &props_flow),
+        Compatibility::Incompatible(_)
+    ));
+}
+
+#[test]
+fn player_transitions_and_three_speeds() {
+    let mut rec = TraceRecorder::new();
+    for i in 0..4 {
+        rec.emit(GraphEvent::StepBegin {
+            label: if i == 0 { "s0" } else { "step" },
+        });
+        rec.emit(GraphEvent::Note("ok"));
+    }
+
+    let mut player = TracePlayer::new();
+    assert_eq!(player.state(), PlayerState::Empty);
+
+    player.load(rec.into_steps());
+    assert_eq!(player.state(), PlayerState::Ready);
+    assert_eq!(player.current_step(), Some(0));
+
+    assert!(player.step_forward());
+    assert_eq!(player.current_step(), Some(1));
+    assert_eq!(player.state(), PlayerState::Paused);
+
+    assert!(player.step_backward());
+    assert_eq!(player.current_step(), Some(0));
+
+    // Velocidade lenta: 1 passo/s
+    player.set_speed(PlaybackSpeed::Slow);
+    player.play();
+    assert!(!player.tick(0.5));
+    assert!(player.tick(0.6));
+    assert_eq!(player.current_step(), Some(1));
+
+    // Velocidade rapida: 10 passos/s -> 0.5s termina o traco
+    player.set_speed(PlaybackSpeed::Fast);
+    assert!(player.tick(0.5));
+    assert_eq!(player.current_step(), Some(3));
+    assert_eq!(player.state(), PlayerState::Finished);
+
+    player.reset();
+    assert_eq!(player.state(), PlayerState::Ready);
+    assert_eq!(player.current_step(), Some(0));
+}
+
+#[test]
+fn generic_mapper_applies_events_to_style_and_inspector() {
+    let kind = GraphKind::new(Direction::Directed, Weighting::NonNegative);
+    let mut g = EditableGraph::new(kind);
+    let a = g.add_node("A", [0.0, 0.0]);
+    let b = g.add_node("B", [0.5, 0.0]);
+    g.add_edge(a, b, 2.0).unwrap();
+    let compiled = CompiledGraph::compile(&g);
+
+    let mut rec = TraceRecorder::new();
+    rec.emit(GraphEvent::StepBegin { label: "Expande A" });
+    rec.emit(GraphEvent::FrontierPush {
+        node: NodeId::new(0),
+        priority: Some(0.0),
+    });
+    rec.emit(GraphEvent::NodeVisited {
+        node: NodeId::new(0),
+    });
+    rec.emit(GraphEvent::NodeValue {
+        node: NodeId::new(0),
+        key: "d",
+        value: 0.0,
+    });
+    rec.emit(GraphEvent::StepBegin { label: "Fecha B" });
+    rec.emit(GraphEvent::FrontierPop {
+        node: NodeId::new(0),
+    });
+    rec.emit(GraphEvent::NodeFinalized {
+        node: NodeId::new(1),
+    });
+
+    let mut style = GraphStyle::for_graph(&compiled.graph);
+    let inspector = apply_steps_up_to(&compiled.graph, rec.steps(), 1, &mut style);
+    assert_eq!(inspector.step_label, "Fecha B");
+    assert!(inspector.frontier.is_empty());
+    assert_eq!(inspector.node_values[0].get("d"), Some(&0.0));
+}
+
+#[test]
+fn catalog_runners_execute_without_panic() {
+    let catalog = AlgorithmCatalog::builtin();
+    let kind = GraphKind::new(Direction::Undirected, Weighting::NonNegative);
+    let g = generate_graph(kind, &GeneratorConfig::default());
+    let compiled = CompiledGraph::compile(&g);
+    let props = GraphProperties::analyze(&g);
+
+    for entry in catalog.entries() {
+        if check_compatibility(&entry.info.requirements, &kind, &props).is_runnable() {
+            let params = RunParams::from_info(entry.info, compiled.graph.node_count());
+            let outcome = (entry.runner)(&compiled.graph, &compiled.positions, &params);
+            assert!(!outcome.is_error, "erro inesperado em {}", entry.info.id);
+        }
+    }
+}
