@@ -59,11 +59,7 @@ pub fn draw_inspector_panel(
                         .frontier
                         .iter()
                         .map(|&(node, prio)| {
-                            let label = compiled
-                                .graph
-                                .node_weight(node)
-                                .cloned()
-                                .unwrap_or_else(|| node.index().to_string());
+                            let label = compiled.node_label(node);
                             match prio {
                                 Some(p) => format!("{label}({})", format_compact_number(p)),
                                 None => label,
@@ -87,11 +83,7 @@ pub fn draw_inspector_panel(
                                 if map.is_empty() {
                                     continue;
                                 }
-                                let name = compiled
-                                    .graph
-                                    .node_weight(NodeId::new(idx))
-                                    .cloned()
-                                    .unwrap_or_else(|| idx.to_string());
+                                let name = compiled.node_label(NodeId::new(idx));
                                 let vals: Vec<String> = map
                                     .iter()
                                     .map(|(k, &v)| format!("{k}={}", format_compact_number(v)))
@@ -112,21 +104,11 @@ pub fn draw_inspector_panel(
                         .show(ui, |ui| {
                             ui.label("");
                             for j in 0..n {
-                                let name = compiled
-                                    .graph
-                                    .node_weight(NodeId::new(j))
-                                    .cloned()
-                                    .unwrap_or_else(|| j.to_string());
-                                ui.label(mono_small(name).strong());
+                                ui.label(mono_small(compiled.node_label(NodeId::new(j))).strong());
                             }
                             ui.end_row();
                             for i in 0..n {
-                                let row_name = compiled
-                                    .graph
-                                    .node_weight(NodeId::new(i))
-                                    .cloned()
-                                    .unwrap_or_else(|| i.to_string());
-                                ui.label(mono_small(row_name).strong());
+                                ui.label(mono_small(compiled.node_label(NodeId::new(i))).strong());
                                 for j in 0..n {
                                     let cell = inspector.matrix_cells.get(&(i, j)).map_or_else(
                                         || String::from("inf"),

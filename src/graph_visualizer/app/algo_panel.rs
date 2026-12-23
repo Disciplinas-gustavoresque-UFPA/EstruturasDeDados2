@@ -391,14 +391,7 @@ fn node_selector(
     value: &mut Option<NodeId>,
     allow_none: bool,
 ) {
-    let selected_text = match *value {
-        Some(id) => compiled
-            .graph
-            .node_weight(id)
-            .cloned()
-            .unwrap_or_else(|| format!("#{}", id.index())),
-        None => String::from("(Todos)"),
-    };
+    let selected_text = value.map_or_else(|| String::from("(Todos)"), |id| compiled.node_label(id));
 
     ui.horizontal(|ui| {
         ui.label(label);
@@ -411,12 +404,7 @@ fn node_selector(
                         ui.selectable_value(value, None, "(Todos)");
                     }
                     for node in compiled.graph.nodes() {
-                        let name = compiled
-                            .graph
-                            .node_weight(node)
-                            .cloned()
-                            .unwrap_or_else(|| format!("#{}", node.index()));
-                        ui.selectable_value(value, Some(node), name);
+                        ui.selectable_value(value, Some(node), compiled.node_label(node));
                     }
                 });
         });

@@ -143,8 +143,7 @@ impl InteractiveGraphApp {
         let params = catalog
             .entries()
             .first()
-            .map(|e| RunParams::from_info(e.info, compiled.graph.node_count()))
-            .unwrap_or_default();
+            .map_or_default(|e| RunParams::from_info(e.info, compiled.graph.node_count()));
 
         Self {
             editable,
@@ -260,6 +259,27 @@ impl InteractiveGraphApp {
         });
     }
 
+    fn apply_layout(&mut self, layout: &Layout) {
+        let pos = compute_positions(&self.compiled.graph, layout);
+        self.editable.apply_positions(&pos);
+        self.rebuild_compiled(false);
+    }
+
+    fn open_edit_at(&mut self, rect: egui::Rect, pos: egui::Pos2) {
+        if let Some(node_id) = hit_test_node(&self.compiled, &self.style, &self.camera, rect, pos) {
+            if let Some(key) = self.compiled.node_key(node_id)
+                && let Some(node) = self.editable.node(key)
+            {
+                self.edit_target = Some(EditTarget::Node(key, node.label.clone()));
+            }
+        } else if let Some(edge_id) = hit_test_edge(&self.compiled, &self.camera, rect, pos)
+            && let Some(key) = self.compiled.edge_key(edge_id)
+            && let Some(edge) = self.editable.edge(key)
+        {
+            self.edit_target = Some(EditTarget::Edge(key, edge.weight.to_string()));
+        }
+    }
+
     fn run_selected_algorithm(&mut self) {
         let Some(entry) = self.catalog.entries().get(self.selected_algo) else {
             return;
@@ -296,24 +316,15 @@ impl InteractiveGraphApp {
                 ui.separator();
                 ui.menu_button("Layout", |ui| {
                     if ui.button("Forca (Fruchterman-Reingold)").clicked() {
-                        let pos = compute_positions(
-                            &self.compiled.graph,
-                            &Layout::ForceDirected { iterations: 180 },
-                        );
-                        self.editable.apply_positions(&pos);
-                        self.rebuild_compiled(false);
+                        self.apply_layout(&Layout::ForceDirected { iterations: 180 });
                         ui.close_menu();
                     }
                     if ui.button("Circular").clicked() {
-                        let pos = compute_positions(&self.compiled.graph, &Layout::Circular);
-                        self.editable.apply_positions(&pos);
-                        self.rebuild_compiled(false);
+                        self.apply_layout(&Layout::Circular);
                         ui.close_menu();
                     }
                     if ui.button("Grade").clicked() {
-                        let pos = compute_positions(&self.compiled.graph, &Layout::Grid);
-                        self.editable.apply_positions(&pos);
-                        self.rebuild_compiled(false);
+                        self.apply_layout(&Layout::Grid);
                         ui.close_menu();
                     }
                 });
@@ -385,20 +396,7 @@ impl InteractiveGraphApp {
             && response.double_clicked()
             && let Some(pos) = response.interact_pointer_pos()
         {
-            if let Some(node_id) =
-                hit_test_node(&self.compiled, &self.style, &self.camera, rect, pos)
-            {
-                if let Some(key) = self.compiled.node_key(node_id)
-                    && let Some(node) = self.editable.node(key)
-                {
-                    self.edit_target = Some(EditTarget::Node(key, node.label.clone()));
-                }
-            } else if let Some(edge_id) = hit_test_edge(&self.compiled, &self.camera, rect, pos)
-                && let Some(key) = self.compiled.edge_key(edge_id)
-                && let Some(edge) = self.editable.edge(key)
-            {
-                self.edit_target = Some(EditTarget::Edge(key, edge.weight.to_string()));
-            }
+            self.open_edit_at(rect, pos);
         }
 
         // Cliques das ferramentas de edicao
@@ -451,21 +449,7 @@ impl InteractiveGraphApp {
                     }
                 }
                 EditorTool::Edit => {
-                    if let Some(node_id) =
-                        hit_test_node(&self.compiled, &self.style, &self.camera, rect, pos)
-                    {
-                        if let Some(key) = self.compiled.node_key(node_id)
-                            && let Some(node) = self.editable.node(key)
-                        {
-                            self.edit_target = Some(EditTarget::Node(key, node.label.clone()));
-                        }
-                    } else if let Some(edge_id) =
-                        hit_test_edge(&self.compiled, &self.camera, rect, pos)
-                        && let Some(key) = self.compiled.edge_key(edge_id)
-                        && let Some(edge) = self.editable.edge(key)
-                    {
-                        self.edit_target = Some(EditTarget::Edge(key, edge.weight.to_string()));
-                    }
+                    self.open_edit_at(rect, pos);
                 }
             }
         }

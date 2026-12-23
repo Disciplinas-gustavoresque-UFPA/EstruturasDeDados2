@@ -5,6 +5,9 @@ use eframe::egui::{
 };
 
 use crate::graph_core::{EdgeId, Graph};
+use crate::graph_visualizer::app::canvas::{
+    draw_dashed_polyline, eval_quad, to_egui, to_egui_alpha,
+};
 use crate::graph_visualizer::layout::{Layout, compute_positions};
 use crate::graph_visualizer::style::{Color, GraphStyle, NodeStyle};
 
@@ -485,62 +488,5 @@ impl<N: Display, E: Display> eframe::App for GraphViewerApp<N, E> {
         if self.has_active_animations() {
             ctx.request_repaint();
         }
-    }
-}
-
-#[inline]
-fn to_egui(c: Color) -> Color32 {
-    Color32::from_rgba_unmultiplied(c.r, c.g, c.b, c.a)
-}
-
-#[inline]
-fn to_egui_alpha(c: Color, opacity: f32) -> Color32 {
-    let a = (f32::from(c.a) * opacity.clamp(0.0, 1.0)).round() as u8;
-    Color32::from_rgba_unmultiplied(c.r, c.g, c.b, a)
-}
-
-fn eval_quad(p0: Pos2, ctrl: Pos2, p2: Pos2, t: f32) -> Pos2 {
-    let inv = 1.0 - t;
-    Pos2::new(
-        inv * inv * p0.x + 2.0 * inv * t * ctrl.x + t * t * p2.x,
-        inv * inv * p0.y + 2.0 * inv * t * ctrl.y + t * t * p2.y,
-    )
-}
-
-fn draw_dashed_polyline(
-    painter: &egui::Painter,
-    points: &[Pos2],
-    stroke: Stroke,
-    dash_len: f32,
-    gap_len: f32,
-) {
-    let cycle = dash_len + gap_len;
-    let mut dist_acc = 0.0_f32;
-
-    for seg in points.windows(2) {
-        let a = seg[0];
-        let b = seg[1];
-        let diff = b - a;
-        let seg_len = diff.length();
-        if seg_len < 0.01 {
-            continue;
-        }
-        let dir = diff / seg_len;
-        let mut cursor = 0.0_f32;
-
-        while cursor < seg_len {
-            let phase = (dist_acc + cursor) % cycle;
-            if phase < dash_len {
-                let take = (dash_len - phase).min(seg_len - cursor);
-                let start = a + dir * cursor;
-                let end = a + dir * (cursor + take);
-                painter.line_segment([start, end], stroke);
-                cursor += take;
-            } else {
-                let skip = (cycle - phase).min(seg_len - cursor);
-                cursor += skip;
-            }
-        }
-        dist_acc += seg_len;
     }
 }

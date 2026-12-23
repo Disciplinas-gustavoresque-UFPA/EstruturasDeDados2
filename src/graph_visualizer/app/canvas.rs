@@ -204,10 +204,7 @@ pub fn draw_compiled_graph(
         };
         let center = camera.world_to_screen(world, rect);
         let node_style = style.node_style(node_id).cloned().unwrap_or_default();
-        let default_label = compiled
-            .graph
-            .node_weight(node_id)
-            .map_or_else(|| node_id.index().to_string(), Clone::clone);
+        let default_label = compiled.node_label(node_id);
         let is_hovered = opts.hovered_node == Some(node_id);
         draw_node(
             painter,
@@ -515,7 +512,7 @@ pub fn to_egui_alpha(c: Color, opacity: f32) -> Color32 {
     Color32::from_rgba_unmultiplied(c.r, c.g, c.b, a)
 }
 
-fn eval_quad(p0: Pos2, ctrl: Pos2, p2: Pos2, t: f32) -> Pos2 {
+pub(crate) fn eval_quad(p0: Pos2, ctrl: Pos2, p2: Pos2, t: f32) -> Pos2 {
     let inv = 1.0 - t;
     Pos2::new(
         inv * inv * p0.x + 2.0 * inv * t * ctrl.x + t * t * p2.x,
@@ -554,7 +551,7 @@ fn dist_to_segment(a: Pos2, b: Pos2, p: Pos2) -> f32 {
     (a + ab * t).distance(p)
 }
 
-fn draw_dashed_polyline(
+pub(crate) fn draw_dashed_polyline(
     painter: &egui::Painter,
     points: &[Pos2],
     stroke: Stroke,

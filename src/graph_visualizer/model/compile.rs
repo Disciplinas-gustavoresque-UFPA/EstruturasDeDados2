@@ -79,4 +79,13 @@ impl CompiledGraph {
     pub fn edge_key(&self, id: EdgeId) -> Option<EdgeKey> {
         self.edge_keys.get(id.index()).copied()
     }
+
+    /// Retorna o rotulo legivel do vertice ou seu indice caso nao exista.
+    #[must_use]
+    pub fn node_label(&self, id: NodeId) -> String {
+        self.graph
+            .node_weight(id)
+            .cloned()
+            .unwrap_or_else(|| id.index().to_string())
+    }
 }
