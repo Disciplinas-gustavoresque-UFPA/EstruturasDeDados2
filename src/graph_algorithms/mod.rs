@@ -1,10 +1,11 @@
 //! Biblioteca de algoritmos de busca sobre `graph_core`.
 //!
 //! Fornece tipos comuns de resultado e erro (`SearchPath`, `SearchError`)
-//! e implementacoes dos algoritmos de BFS (Busca em Largura), Dijkstra e
+//! e implementacoes dos algoritmos de Bellman-Ford, BFS (Busca em Largura), Dijkstra e
 //! Ant Colony Optimization (ACO), alem de arvore geradora minima (Prim e Kruskal) e fluxo maximo (Edmonds-Karp e Dinic).
 
 pub mod aco;
+pub mod bellman_ford;
 pub mod bfs;
 pub mod dijkstra;
 pub mod error;
@@ -16,6 +17,10 @@ pub mod result;
 mod tests;
 
 pub use aco::{AcoConfig, AcoResult, aco_path, aco_path_with, aco_search, aco_search_with};
+pub use bellman_ford::{
+    BellmanFordResult, bellman_ford_all, bellman_ford_all_with, bellman_ford_path,
+    bellman_ford_path_with,
+};
 pub use bfs::{BfsResult, bfs_all, bfs_path};
 pub use dijkstra::{
     DijkstraResult, dijkstra_all, dijkstra_all_with, dijkstra_path, dijkstra_path_with,
