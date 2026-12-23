@@ -11,6 +11,7 @@ pub mod max_heap;
 pub mod min_heap;
 pub mod min_max_heap;
 pub mod monotonic_queue;
+pub mod pairing_heap;
 pub mod patricia_trie;
 pub mod persistent_stack;
 pub mod ternary_tree;
