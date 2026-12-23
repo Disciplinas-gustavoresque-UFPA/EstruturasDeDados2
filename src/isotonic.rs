@@ -8,7 +8,7 @@ pub fn fit(values: &[i32]) -> Vec<f64> {
         let (mut sum, mut count) = (i128::from(value), 1usize);
         // Uma inversão entre médias obriga os dois blocos a compartilhar o ajuste.
         while let Some(&(s, n)) = blocks.last() {
-            if s as f64 / n as f64 <= sum as f64 / count as f64 {
+            if ordered(s, n, sum, count) {
                 break;
             }
             blocks.pop();
@@ -24,9 +24,30 @@ pub fn fit(values: &[i32]) -> Vec<f64> {
     fitted
 }
 
+// Separa a parte inteira para limitar os produtos aos restos e às
+// contagens. Mesmo com entradas negativas, os restos são não negativos.
+fn ordered(a: i128, n: usize, b: i128, m: usize) -> bool {
+    let (n, m) = (n as i128, m as i128);
+    match a.div_euclid(n).cmp(&b.div_euclid(m)) {
+        std::cmp::Ordering::Equal => a.rem_euclid(n) * m <= b.rem_euclid(m) * n,
+        order => order.is_lt(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn distinguishes_means_that_round_to_the_same_float() {
+        for base in [1i128 << 30, -(1i128 << 30)] {
+            let a = base * 4096 + 1;
+            let b = base * 4097 + 1;
+            assert_eq!(a as f64 / 4096., b as f64 / 4097.);
+            assert!(!ordered(a, 4096, b, 4097));
+            assert!(ordered(b, 4097, a, 4096));
+        }
+    }
+
     #[test]
     fn preserves_order() {
         assert!(fit(&[]).is_empty());
