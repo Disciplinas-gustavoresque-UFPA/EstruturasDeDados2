@@ -4,8 +4,78 @@ use rand::{Rng, SeedableRng};
 use crate::graph_algorithms::error::SearchError;
 use crate::graph_algorithms::result::{SearchPath, validate_non_negative_weight};
 use crate::graph_core::{EdgeId, Graph, NodeId};
+use crate::graph_trace::{
+    AlgorithmInfo, DirectionReq, GraphEvent, NoTrace, ParamSpec, Requirements, TargetReq, Tracer,
+    WeightReq,
+};
 
 const MIN_COST_EPSILON: f64 = 1e-9;
+
+const ACO_PARAMS: &[ParamSpec] = &[
+    ParamSpec::Int {
+        id: "num_ants",
+        label: "Formigas",
+        min: 1,
+        max: 200,
+        default: 20,
+    },
+    ParamSpec::Int {
+        id: "iterations",
+        label: "Iteracoes",
+        min: 1,
+        max: 300,
+        default: 40,
+    },
+    ParamSpec::Float {
+        id: "alpha",
+        label: "Alpha (feromonio)",
+        min: 0.0,
+        max: 5.0,
+        default: 1.0,
+    },
+    ParamSpec::Float {
+        id: "beta",
+        label: "Beta (heuristica)",
+        min: 0.0,
+        max: 5.0,
+        default: 2.0,
+    },
+    ParamSpec::Float {
+        id: "evaporation_rate",
+        label: "Evaporacao",
+        min: 0.05,
+        max: 0.95,
+        default: 0.5,
+    },
+    ParamSpec::Float {
+        id: "q",
+        label: "Deposito Q",
+        min: 1.0,
+        max: 500.0,
+        default: 100.0,
+    },
+    ParamSpec::Seed {
+        id: "seed",
+        label: "Semente",
+    },
+];
+
+/// Metadados declarativos do algoritmo ACO para integracao com consumidores de `graph_trace`.
+pub const ACO_INFO: AlgorithmInfo = AlgorithmInfo {
+    id: "aco",
+    name: "ACO (Colonia de Formigas)",
+    description: "Metaheuristica probabilistica baseada em trilhas de feromonio.",
+    requirements: Requirements {
+        direction: DirectionReq::Any,
+        weights: WeightReq::NonNegative,
+        needs_source: true,
+        needs_target: TargetReq::Required,
+        distinct_endpoints: false,
+        warn_undirected_negative: false,
+        min_nodes: 2,
+    },
+    params: ACO_PARAMS,
+};
 
 /// Parametros de configuracao do algoritmo Ant Colony Optimization (ACO).
 #[derive(Debug, Clone, PartialEq)]
@@ -170,6 +240,36 @@ pub fn aco_search_with<N, E, F>(
 where
     F: Fn(&E) -> f64,
 {
+    aco_search_with_traced(graph, start, target, config, weight_fn, &mut NoTrace)
+}
+
+/// Variante instrumentada de [`aco_search`] que emite eventos [`GraphEvent`] a cada iteracao.
+pub fn aco_search_traced<N, T>(
+    graph: &Graph<N, f64>,
+    start: NodeId,
+    target: NodeId,
+    config: &AcoConfig,
+    tracer: &mut T,
+) -> Result<AcoResult, SearchError>
+where
+    T: for<'a> Tracer<GraphEvent<'a>>,
+{
+    aco_search_with_traced(graph, start, target, config, |w| *w, tracer)
+}
+
+/// Variante instrumentada de [`aco_search_with`] que emite eventos [`GraphEvent`] a cada iteracao.
+pub fn aco_search_with_traced<N, E, F, T>(
+    graph: &Graph<N, E>,
+    start: NodeId,
+    target: NodeId,
+    config: &AcoConfig,
+    weight_fn: F,
+    tracer: &mut T,
+) -> Result<AcoResult, SearchError>
+where
+    F: Fn(&E) -> f64,
+    T: for<'a> Tracer<GraphEvent<'a>>,
+{
     config.validate()?;
 
     if !graph.contains_node(start) {
@@ -189,11 +289,34 @@ where
     let mut pheromones = vec![config.initial_pheromone; edge_count];
 
     if start == target {
+        let path = SearchPath::new(vec![start], Vec::new(), 0.0);
+        if tracer.enabled() {
+            tracer.emit(GraphEvent::StepBegin {
+                label: "Origem igual ao destino",
+            });
+            tracer.emit(GraphEvent::PathFound {
+                nodes: &path.nodes,
+                edges: &path.edges,
+                cost: path.total_cost,
+            });
+        }
         return Ok(AcoResult {
-            best_path: Some(SearchPath::new(vec![start], Vec::new(), 0.0)),
+            best_path: Some(path),
             pheromones,
             iterations_run: 0,
             best_cost_history: Vec::new(),
+        });
+    }
+
+    if tracer.enabled() {
+        tracer.emit(GraphEvent::StepBegin {
+            label: "Inicializa feromonios (ACO)",
+        });
+        tracer.emit(GraphEvent::NodeDiscovered { node: start });
+        tracer.emit(GraphEvent::NodeDiscovered { node: target });
+        tracer.emit(GraphEvent::EdgeValues {
+            key: "feromonio",
+            values: &pheromones,
         });
     }
 
@@ -206,7 +329,7 @@ where
     let mut best_cost_history = Vec::with_capacity(config.iterations);
     let mut deposits = vec![0.0_f64; edge_count];
 
-    for _ in 0..config.iterations {
+    for iter in 0..config.iterations {
         deposits.fill(0.0);
 
         for _ in 0..config.num_ants {
@@ -242,6 +365,31 @@ where
         }
 
         best_cost_history.push(best_path.as_ref().map(|p| p.total_cost));
+
+        if tracer.enabled() {
+            tracer.emit(GraphEvent::StepBegin {
+                label: "Iteracao ACO concluida",
+            });
+            tracer.emit(GraphEvent::Phase {
+                name: "iteracao",
+                index: iter + 1,
+            });
+            tracer.emit(GraphEvent::EdgeValues {
+                key: "feromonio",
+                values: &pheromones,
+            });
+            if let Some(ref best) = best_path {
+                tracer.emit(GraphEvent::PathFound {
+                    nodes: &best.nodes,
+                    edges: &best.edges,
+                    cost: best.total_cost,
+                });
+            } else {
+                tracer.emit(GraphEvent::Note(
+                    "Nenhuma formiga alcancou o destino ate esta iteracao.",
+                ));
+            }
+        }
     }
 
     Ok(AcoResult {
