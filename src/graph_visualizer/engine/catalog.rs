@@ -573,7 +573,13 @@ fn run_flow(
         cap_graph.add_node(label);
     }
     for edge in graph.edges() {
-        let cap = (*edge.weight()).round().max(0.0) as u64;
+        let raw = *edge.weight();
+        if !raw.is_finite() || raw < 0.0 || raw.fract() != 0.0 || raw > (u64::MAX as f64) {
+            return AlgorithmOutcome::error(
+                "Todas as capacidades da rede de fluxo devem ser inteiras e >= 0.",
+            );
+        }
+        let cap = raw.trunc() as u64;
         let _ = cap_graph.add_edge(edge.source(), edge.target(), cap);
     }
 
@@ -629,6 +635,11 @@ fn run_floyd_warshall(
     _positions: &[[f32; 2]],
     params: &RunParams,
 ) -> AlgorithmOutcome {
+    if graph.node_count() > 80 {
+        return AlgorithmOutcome::error(
+            "Floyd-Warshall no visualizador e limitado a 80 vertices (matriz n x n).",
+        );
+    }
     let mut rec = TraceRecorder::new();
     match floyd_warshall(graph) {
         Ok(paths) => {

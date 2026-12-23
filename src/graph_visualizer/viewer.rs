@@ -441,8 +441,13 @@ impl<N: Display, E: Display> eframe::App for GraphViewerApp<N, E> {
                 for edge in self.graph.edges() {
                     let u = edge.source();
                     let v = edge.target();
-                    let p0 = self.world_to_screen(self.positions[u.index()], rect);
-                    let p1 = self.world_to_screen(self.positions[v.index()], rect);
+                    let (Some(&wu), Some(&wv)) =
+                        (self.positions.get(u.index()), self.positions.get(v.index()))
+                    else {
+                        continue;
+                    };
+                    let p0 = self.world_to_screen(wu, rect);
+                    let p1 = self.world_to_screen(wv, rect);
                     let target_radius = (self.style.node_style(v).map_or(20.0, |s| s.radius)
                         * self.zoom.sqrt())
                     .clamp(8.0, 48.0);
@@ -464,7 +469,10 @@ impl<N: Display, E: Display> eframe::App for GraphViewerApp<N, E> {
                 }
 
                 for node_id in self.graph.nodes() {
-                    let center = self.world_to_screen(self.positions[node_id.index()], rect);
+                    let Some(&world) = self.positions.get(node_id.index()) else {
+                        continue;
+                    };
+                    let center = self.world_to_screen(world, rect);
                     let style = self.style.node_style(node_id).cloned().unwrap_or_default();
                     let default_label = self
                         .graph

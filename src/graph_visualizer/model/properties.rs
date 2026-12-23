@@ -118,7 +118,7 @@ fn check_dag<N, E>(graph: &Graph<N, E>) -> bool {
 
     while let Some(u) = queue.pop_front() {
         popped += 1;
-        for edge in graph.edges_from(graph.nodes().nth(u).unwrap()) {
+        for edge in graph.edges_from(crate::graph_core::NodeId::new(u)) {
             let v = edge.target().index();
             in_deg[v] -= 1;
             if in_deg[v] == 0 {

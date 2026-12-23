@@ -1,9 +1,12 @@
 //! Painel lateral direito: inspetor generico de passos, fronteira, valores
 //! dos vertices e matriz de distancias.
 
-use eframe::egui;
+use eframe::egui::{self, Color32};
 
-use crate::graph_visualizer::engine::{InspectorState, TracePlayer, group_trace_steps};
+use crate::graph_core::NodeId;
+use crate::graph_visualizer::engine::{
+    InspectorState, TracePlayer, format_compact_number, group_trace_steps,
+};
 use crate::graph_visualizer::model::CompiledGraph;
 
 /// Desenha o inspetor e retorna `Some(step_idx)` se o usuario clicou em um passo.
@@ -25,6 +28,21 @@ pub fn draw_inspector_panel(
         .show(ctx, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
                 ui.heading("Inspetor");
+
+                if inspector.has_negative_cycle {
+                    egui::Frame::NONE
+                        .fill(Color32::from_rgba_unmultiplied(239, 68, 68, 35))
+                        .stroke(egui::Stroke::new(1.0_f32, Color32::from_rgb(239, 68, 68)))
+                        .corner_radius(6)
+                        .inner_margin(6.0)
+                        .show(ui, |ui| {
+                            ui.colored_label(
+                                Color32::from_rgb(252, 165, 165),
+                                "Ciclo negativo alcancavel detectado!",
+                            );
+                        });
+                    ui.add_space(4.0);
+                }
 
                 if !inspector.step_label.is_empty() {
                     ui.strong(&inspector.step_label);
@@ -70,11 +88,13 @@ pub fn draw_inspector_panel(
                                 }
                                 let name = compiled
                                     .graph
-                                    .node_weight(compiled.graph.nodes().nth(idx).unwrap())
+                                    .node_weight(NodeId::new(idx))
                                     .cloned()
                                     .unwrap_or_else(|| idx.to_string());
-                                let vals: Vec<String> =
-                                    map.iter().map(|(k, v)| format!("{k}={v:.2}")).collect();
+                                let vals: Vec<String> = map
+                                    .iter()
+                                    .map(|(k, &v)| format!("{k}={}", format_compact_number(v)))
+                                    .collect();
                                 ui.label(name);
                                 ui.label(vals.join(", "));
                                 ui.end_row();
@@ -93,7 +113,7 @@ pub fn draw_inspector_panel(
                             for j in 0..n {
                                 let name = compiled
                                     .graph
-                                    .node_weight(compiled.graph.nodes().nth(j).unwrap())
+                                    .node_weight(NodeId::new(j))
                                     .cloned()
                                     .unwrap_or_else(|| j.to_string());
                                 ui.strong(name);
@@ -102,15 +122,15 @@ pub fn draw_inspector_panel(
                             for i in 0..n {
                                 let row_name = compiled
                                     .graph
-                                    .node_weight(compiled.graph.nodes().nth(i).unwrap())
+                                    .node_weight(NodeId::new(i))
                                     .cloned()
                                     .unwrap_or_else(|| i.to_string());
                                 ui.strong(row_name);
                                 for j in 0..n {
-                                    let cell = inspector
-                                        .matrix_cells
-                                        .get(&(i, j))
-                                        .map_or_else(|| String::from("inf"), |v| format!("{v:.1}"));
+                                    let cell = inspector.matrix_cells.get(&(i, j)).map_or_else(
+                                        || String::from("inf"),
+                                        |&v| format_compact_number(v),
+                                    );
                                     ui.label(cell);
                                 }
                                 ui.end_row();

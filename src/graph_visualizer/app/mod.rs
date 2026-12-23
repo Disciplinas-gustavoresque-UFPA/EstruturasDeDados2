@@ -19,6 +19,7 @@ use crate::graph_visualizer::app::new_graph::NewGraphDialog;
 use crate::graph_visualizer::app::player_bar::draw_player_bar;
 use crate::graph_visualizer::engine::{
     AlgorithmCatalog, InspectorState, RunParams, TracePlayer, apply_steps_up_to,
+    check_compatibility,
 };
 use crate::graph_visualizer::layout::{Layout, compute_positions};
 use crate::graph_visualizer::model::{
@@ -39,9 +40,23 @@ pub fn run_interactive_app() -> Result<(), String> {
     eframe::run_native(
         "Graph Visualizer - Estruturas de Dados 2",
         options,
-        Box::new(|_cc| Ok(Box::new(InteractiveGraphApp::new()))),
+        Box::new(|cc| {
+            configure_visuals(&cc.egui_ctx);
+            Ok(Box::new(InteractiveGraphApp::new()))
+        }),
     )
     .map_err(|err| err.to_string())
+}
+
+fn configure_visuals(ctx: &egui::Context) {
+    let mut visuals = egui::Visuals::dark();
+    visuals.panel_fill = Color32::from_rgb(17, 24, 39);
+    visuals.window_fill = Color32::from_rgb(20, 29, 47);
+    visuals.extreme_bg_color = Color32::from_rgb(15, 23, 42);
+    visuals.widgets.noninteractive.bg_stroke =
+        egui::Stroke::new(1.0_f32, Color32::from_rgb(51, 65, 85));
+    visuals.selection.bg_fill = Color32::from_rgb(30, 64, 175);
+    ctx.set_visuals(visuals);
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -69,6 +84,16 @@ impl EditorTool {
             Self::AddEdge => "+ Aresta",
             Self::Delete => "Remover",
             Self::Edit => "Editar",
+        }
+    }
+
+    const fn hint(self) -> &'static str {
+        match self {
+            Self::Move => "Arraste vertices/fundo; duplo clique edita",
+            Self::AddNode => "Clique no fundo para criar vertice",
+            Self::AddEdge => "Clique na origem e depois no destino",
+            Self::Delete => "Clique em um vertice ou aresta para remover",
+            Self::Edit => "Clique em um vertice ou aresta para editar",
         }
     }
 }
@@ -181,6 +206,52 @@ impl InteractiveGraphApp {
         self.edit_feedback = None;
         self.camera.reset();
         self.rebuild_compiled(true);
+
+        // Se o algoritmo selecionado nao for compativel com o novo tipo, seleciona o primeiro compativel
+        let kind = self.editable.kind();
+        let current_ok = self
+            .catalog
+            .entries()
+            .get(self.selected_algo)
+            .is_some_and(|e| {
+                check_compatibility(&e.info.requirements, &kind, &self.props).is_runnable()
+            });
+        if !current_ok
+            && let Some((idx, entry)) = self.catalog.entries().iter().enumerate().find(|(_, e)| {
+                check_compatibility(&e.info.requirements, &kind, &self.props).is_runnable()
+            })
+        {
+            self.selected_algo = idx;
+            self.params = RunParams::from_info(entry.info, self.compiled.graph.node_count());
+        }
+    }
+
+    fn handle_shortcuts(&mut self, ctx: &egui::Context) {
+        if ctx.wants_keyboard_input() || self.new_dialog.open || self.edit_target.is_some() {
+            if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+                self.new_dialog.open = false;
+                self.edit_target = None;
+            }
+            return;
+        }
+
+        ctx.input(|i| {
+            if i.key_pressed(egui::Key::Escape) {
+                self.edge_start = None;
+                self.tool = EditorTool::Move;
+            }
+            if self.player.is_active() {
+                if i.key_pressed(egui::Key::Space) {
+                    self.player.toggle_play();
+                }
+                if i.key_pressed(egui::Key::ArrowRight) && self.player.step_forward() {
+                    self.sync_visual_to_step();
+                }
+                if i.key_pressed(egui::Key::ArrowLeft) && self.player.step_backward() {
+                    self.sync_visual_to_step();
+                }
+            }
+        });
     }
 
     fn run_selected_algorithm(&mut self) {
@@ -258,6 +329,9 @@ impl InteractiveGraphApp {
                 if let Some(msg) = &self.edit_feedback {
                     ui.separator();
                     ui.colored_label(Color32::from_rgb(245, 158, 11), msg);
+                } else {
+                    ui.separator();
+                    ui.weak(self.tool.hint());
                 }
             });
         });
@@ -284,8 +358,10 @@ impl InteractiveGraphApp {
                     if let Some(node) = self.editable.node_mut(key) {
                         node.pos = world;
                     }
-                    if let Some(id) = self.compiled.node_id(key) {
-                        self.compiled.positions[id.index()] = world;
+                    if let Some(id) = self.compiled.node_id(key)
+                        && let Some(slot) = self.compiled.positions.get_mut(id.index())
+                    {
+                        *slot = world;
                     }
                 }
             } else if self.tool == EditorTool::Move {
@@ -295,6 +371,28 @@ impl InteractiveGraphApp {
 
         if response.drag_stopped() {
             self.dragged_node = None;
+        }
+
+        // Duplo clique no modo Mover abre edicao rapidamente (quando nao esta rodando)
+        if !self.player.is_active()
+            && self.tool == EditorTool::Move
+            && response.double_clicked()
+            && let Some(pos) = response.interact_pointer_pos()
+        {
+            if let Some(node_id) =
+                hit_test_node(&self.compiled, &self.style, &self.camera, rect, pos)
+            {
+                if let Some(key) = self.compiled.node_key(node_id)
+                    && let Some(node) = self.editable.node(key)
+                {
+                    self.edit_target = Some(EditTarget::Node(key, node.label.clone()));
+                }
+            } else if let Some(edge_id) = hit_test_edge(&self.compiled, &self.camera, rect, pos)
+                && let Some(key) = self.compiled.edge_key(edge_id)
+                && let Some(edge) = self.editable.edge(key)
+            {
+                self.edit_target = Some(EditTarget::Edge(key, edge.weight.to_string()));
+            }
         }
 
         // Cliques das ferramentas de edicao
@@ -366,6 +464,10 @@ impl InteractiveGraphApp {
             }
         }
 
+        let hovered_node = response
+            .hover_pos()
+            .and_then(|p| hit_test_node(&self.compiled, &self.style, &self.camera, rect, p));
+
         let preview = self
             .edge_start
             .and_then(|from| response.hover_pos().map(|p| (from, p)));
@@ -380,6 +482,8 @@ impl InteractiveGraphApp {
             CanvasRenderOptions {
                 show_node_labels: self.show_node_labels,
                 show_edge_labels: self.show_edge_labels,
+                show_legend: self.player.is_active(),
+                hovered_node,
                 elapsed: self.elapsed,
             },
             preview,
@@ -400,9 +504,12 @@ impl InteractiveGraphApp {
                 .show(ctx, |ui| match target {
                     EditTarget::Node(key, text) => {
                         ui.label("Rotulo do vertice:");
-                        ui.text_edit_singleline(text);
+                        let resp = ui.text_edit_singleline(text);
+                        resp.request_focus();
+                        let submit =
+                            resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                         ui.horizontal(|ui| {
-                            if ui.button("Salvar").clicked() {
+                            if ui.button("Salvar").clicked() || submit {
                                 apply_node = Some((*key, text.clone()));
                                 close = true;
                             }
@@ -413,9 +520,12 @@ impl InteractiveGraphApp {
                     }
                     EditTarget::Edge(key, text) => {
                         ui.label("Peso / capacidade da aresta:");
-                        ui.text_edit_singleline(text);
+                        let resp = ui.text_edit_singleline(text);
+                        resp.request_focus();
+                        let submit =
+                            resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                         ui.horizontal(|ui| {
-                            if ui.button("Salvar").clicked() {
+                            if ui.button("Salvar").clicked() || submit {
                                 match text.trim().parse::<f64>() {
                                     Ok(val) => {
                                         apply_edge = Some((*key, val));
@@ -478,6 +588,7 @@ impl eframe::App for InteractiveGraphApp {
         if self.player.tick(dt) {
             self.sync_visual_to_step();
         }
+        self.handle_shortcuts(ctx);
 
         self.draw_top_bar(ctx);
 

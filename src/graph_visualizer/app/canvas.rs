@@ -3,6 +3,7 @@
 use eframe::egui::{self, Align2, Color32, CornerRadius, FontId, Pos2, Rect, Stroke, Vec2};
 
 use crate::graph_core::{EdgeId, NodeId};
+use crate::graph_visualizer::engine::format_compact_number;
 use crate::graph_visualizer::model::CompiledGraph;
 use crate::graph_visualizer::style::{Color, GraphStyle, NodeStyle};
 
@@ -76,6 +77,8 @@ impl CameraState {
 pub struct CanvasRenderOptions {
     pub show_node_labels: bool,
     pub show_edge_labels: bool,
+    pub show_legend: bool,
+    pub hovered_node: Option<NodeId>,
     pub elapsed: f32,
 }
 
@@ -90,7 +93,10 @@ pub fn hit_test_node(
 ) -> Option<NodeId> {
     let mut best: Option<(NodeId, f32)> = None;
     for node_id in compiled.graph.nodes() {
-        let center = camera.world_to_screen(compiled.positions[node_id.index()], rect);
+        let Some(&world) = compiled.positions.get(node_id.index()) else {
+            continue;
+        };
+        let center = camera.world_to_screen(world, rect);
         let radius = (style.node_style(node_id).map_or(20.0, |s| s.radius) * camera.zoom.sqrt())
             .clamp(10.0, 48.0);
         let dist = center.distance(pos);
@@ -113,8 +119,14 @@ pub fn hit_test_edge(
     for edge in compiled.graph.edges() {
         let u = edge.source();
         let v = edge.target();
-        let p0 = camera.world_to_screen(compiled.positions[u.index()], rect);
-        let p1 = camera.world_to_screen(compiled.positions[v.index()], rect);
+        let (Some(&wu), Some(&wv)) = (
+            compiled.positions.get(u.index()),
+            compiled.positions.get(v.index()),
+        ) else {
+            continue;
+        };
+        let p0 = camera.world_to_screen(wu, rect);
+        let p1 = camera.world_to_screen(wv, rect);
         let has_reverse = compiled.graph.is_directed() && compiled.graph.has_edge(v, u);
         let curve_offset = if has_reverse { 26.0 * camera.zoom } else { 0.0 };
         let dist = dist_to_edge(p0, p1, curve_offset, pos);
@@ -125,7 +137,7 @@ pub fn hit_test_edge(
     best.map(|(id, _)| id)
 }
 
-/// Desenha todas as arestas e vertices de `compiled` sobre `painter`.
+/// Desenha grade sutil de referencia, arestas, vertices e legenda opcional sobre `painter`.
 pub fn draw_compiled_graph(
     painter: &egui::Painter,
     rect: Rect,
@@ -135,16 +147,24 @@ pub fn draw_compiled_graph(
     opts: CanvasRenderOptions,
     preview_edge: Option<(NodeId, Pos2)>,
 ) {
+    draw_background_grid(painter, rect, camera);
+
     for edge in compiled.graph.edges() {
         let u = edge.source();
         let v = edge.target();
-        let p0 = camera.world_to_screen(compiled.positions[u.index()], rect);
-        let p1 = camera.world_to_screen(compiled.positions[v.index()], rect);
+        let (Some(&wu), Some(&wv)) = (
+            compiled.positions.get(u.index()),
+            compiled.positions.get(v.index()),
+        ) else {
+            continue;
+        };
+        let p0 = camera.world_to_screen(wu, rect);
+        let p1 = camera.world_to_screen(wv, rect);
         let target_radius =
             (style.node_style(v).map_or(20.0, |s| s.radius) * camera.zoom.sqrt()).clamp(8.0, 48.0);
         let has_reverse = compiled.graph.is_directed() && compiled.graph.has_edge(v, u);
         let curve_offset = if has_reverse { 26.0 * camera.zoom } else { 0.0 };
-        let default_label = format_weight(*edge.weight());
+        let default_label = format_compact_number(*edge.weight());
 
         draw_edge(
             painter,
@@ -162,25 +182,110 @@ pub fn draw_compiled_graph(
         );
     }
 
-    if let Some((from, cursor)) = preview_edge {
-        let p0 = camera.world_to_screen(compiled.positions[from.index()], rect);
+    if let Some((from, cursor)) = preview_edge
+        && let Some(&wf) = compiled.positions.get(from.index())
+    {
+        let p0 = camera.world_to_screen(wf, rect);
         painter.line_segment([p0, cursor], Stroke::new(2.5_f32, to_egui(Color::CYAN)));
+        painter.circle_stroke(
+            p0,
+            24.0 * camera.zoom.sqrt(),
+            Stroke::new(2.0_f32, to_egui(Color::CYAN)),
+        );
     }
 
     for node_id in compiled.graph.nodes() {
-        let center = camera.world_to_screen(compiled.positions[node_id.index()], rect);
+        let Some(&world) = compiled.positions.get(node_id.index()) else {
+            continue;
+        };
+        let center = camera.world_to_screen(world, rect);
         let node_style = style.node_style(node_id).cloned().unwrap_or_default();
         let default_label = compiled
             .graph
             .node_weight(node_id)
             .map_or_else(|| node_id.index().to_string(), Clone::clone);
+        let is_hovered = opts.hovered_node == Some(node_id);
         draw_node(
             painter,
             center,
             &node_style,
             &default_label,
             camera.zoom,
+            is_hovered,
             opts,
+        );
+    }
+
+    if opts.show_legend {
+        draw_legend_overlay(painter, rect);
+    }
+}
+
+fn draw_background_grid(painter: &egui::Painter, rect: Rect, camera: &CameraState) {
+    let spacing = (36.0 * camera.zoom).clamp(18.0, 96.0);
+    let dot_color = Color32::from_rgba_unmultiplied(148, 163, 184, 28);
+    let origin_x = rect.center().x + camera.offset.x;
+    let origin_y = rect.center().y + camera.offset.y;
+
+    let start_x = rect.left() + ((origin_x - rect.left()).rem_euclid(spacing));
+    let start_y = rect.top() + ((origin_y - rect.top()).rem_euclid(spacing));
+
+    let mut x = start_x;
+    while x <= rect.right() {
+        let mut y = start_y;
+        while y <= rect.bottom() {
+            painter.circle_filled(Pos2::new(x, y), 1.3_f32, dot_color);
+            y += spacing;
+        }
+        x += spacing;
+    }
+}
+
+fn draw_legend_overlay(painter: &egui::Painter, rect: Rect) {
+    let items: &[(Color, &str)] = &[
+        (Color::AMBER, "Descoberto / Relaxado"),
+        (Color::CYAN, "Visitando / Examinando"),
+        (Color::EMERALD, "Finalizado / Aceito"),
+        (Color::GOLD, "Caminho encontrado"),
+        (Color::RED, "Rejeitado / Corte / Ciclo"),
+    ];
+    let row_h = 18.0_f32;
+    let pad = 10.0_f32;
+    let box_w = 188.0_f32;
+    let box_h = pad * 2.0 + items.len() as f32 * row_h;
+    let box_rect = Rect::from_min_size(
+        Pos2::new(rect.left() + 12.0, rect.bottom() - box_h - 12.0),
+        Vec2::new(box_w, box_h),
+    );
+    if !rect.contains_rect(box_rect) {
+        return;
+    }
+
+    painter.rect_filled(
+        box_rect,
+        CornerRadius::same(8),
+        Color32::from_rgba_unmultiplied(15, 23, 42, 215),
+    );
+    painter.rect_stroke(
+        box_rect,
+        CornerRadius::same(8),
+        Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(71, 85, 105, 160)),
+        egui::StrokeKind::Inside,
+    );
+
+    for (i, &(color, label)) in items.iter().enumerate() {
+        let y = box_rect.top() + pad + (i as f32 + 0.5) * row_h;
+        painter.circle_filled(
+            Pos2::new(box_rect.left() + 16.0, y),
+            4.5_f32,
+            to_egui(color),
+        );
+        painter.text(
+            Pos2::new(box_rect.left() + 28.0, y),
+            Align2::LEFT_CENTER,
+            label,
+            FontId::proportional(11.0),
+            to_egui_alpha(Color::WHITE, 0.88),
         );
     }
 }
@@ -297,9 +402,18 @@ fn draw_node(
     style: &NodeStyle,
     default_label: &str,
     zoom: f32,
+    is_hovered: bool,
     opts: CanvasRenderOptions,
 ) {
     let radius = (style.radius * zoom.sqrt()).clamp(8.0, 48.0);
+
+    if is_hovered {
+        painter.circle_stroke(
+            center,
+            radius + 4.5_f32,
+            Stroke::new(2.0_f32, to_egui_alpha(Color::CYAN, 0.75)),
+        );
+    }
 
     if style.pulse {
         let wave = (opts.elapsed * 3.2).sin() * 0.5 + 0.5;
@@ -440,13 +554,5 @@ fn draw_dashed_polyline(
             }
         }
         dist_acc += seg_len;
-    }
-}
-
-fn format_weight(w: f64) -> String {
-    if (w - w.round()).abs() < 1e-6 {
-        format!("{:.0}", w.round())
-    } else {
-        format!("{w:.2}")
     }
 }
