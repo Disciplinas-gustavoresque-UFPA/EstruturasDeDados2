@@ -12,6 +12,8 @@ pub enum SearchError {
     InvalidWeight { edge: EdgeId, weight: f64 },
     /// Parametro de configuracao invalido fornecido ao algoritmo.
     InvalidParameter(&'static str),
+    /// Ciclo de peso total negativo alcancavel a partir do vertice de origem.
+    NegativeCycle,
 }
 
 impl fmt::Display for SearchError {
@@ -22,6 +24,9 @@ impl fmt::Display for SearchError {
                 write!(f, "peso invalido na aresta {edge}: {weight}")
             }
             Self::InvalidParameter(msg) => write!(f, "parametro invalido: {msg}"),
+            Self::NegativeCycle => {
+                write!(f, "ciclo negativo alcancavel detectado no grafo")
+            }
         }
     }
 }

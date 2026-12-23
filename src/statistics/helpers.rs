@@ -145,10 +145,33 @@ pub(super) fn select_with_next(data: &[f64], k: usize) -> (f64, f64) {
     // Passo 1: copiar a lista, embrulhando cada valor.
     let mut wrapped = wrapped_copy(data);
 
+    // Passos 2 e 3, na cópia.
+    select_with_next_in(&mut wrapped, k)
+}
+
+/// Faz o mesmo que [`select_with_next`] para **duas** posições, `k1` e `k2`,
+/// copiando a lista uma vez só.
+///
+/// Funciona porque o `quickselect` só troca valores de lugar: depois da
+/// primeira busca, a cópia continua tendo exatamente os mesmos valores, e a
+/// segunda busca pode ser feita nela.
+///
+/// # Complexidade
+///
+/// - Tempo: O(n). Uma cópia (O(n)) + duas buscas de O(n) cada.
+/// - Espaço: O(n), uma cópia só.
+pub(super) fn select_two_with_next(data: &[f64], k1: usize, k2: usize) -> ((f64, f64), (f64, f64)) {
+    let mut wrapped = wrapped_copy(data);
+    let first = select_with_next_in(&mut wrapped, k1);
+    let second = select_with_next_in(&mut wrapped, k2);
+    (first, second)
+}
+
+/// Os passos 2 e 3 de [`select_with_next`], numa cópia já embrulhada.
+/// A cópia muda de ordem (o `quickselect` troca valores de lugar).
+fn select_with_next_in(wrapped: &mut [Sortable], k: usize) -> (f64, f64) {
     // Passo 2: o valor da posição k, como se a lista estivesse ordenada.
-    let at_k = quickselect(&mut wrapped, k)
-        .expect("k é uma posição da lista")
-        .0;
+    let at_k = quickselect(wrapped, k).expect("k é uma posição da lista").0;
 
     // Passo 3: o vizinho da direita é o menor valor depois da posição k.
     let next = match min(&wrapped[k + 1..]) {
