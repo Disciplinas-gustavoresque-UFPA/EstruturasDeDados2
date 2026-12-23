@@ -127,7 +127,13 @@ pub fn draw_algo_panel(
                     let compat = check_compatibility(&info.requirements, kind, props);
 
                     collapsible_section(ui, "section_selected_algo", info.name, true, |ui| {
-                        ui.small(format!("Autor: {}", info.author));
+                        ui.horizontal(|ui| {
+                            ui.small("Autor:");
+                            ui.hyperlink_to(
+                                mono_small(format!("@{}", info.author)),
+                                format!("https://github.com/{}", info.author),
+                            );
+                        });
                         ui.small(info.description);
 
                         match &compat {
