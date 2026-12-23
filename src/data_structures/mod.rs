@@ -19,5 +19,7 @@ pub mod sqrt_decomposition;
 pub mod ternary_tree;
 pub mod unrolled_linked_list;
 
+mod indexed_skip_list;
 mod skip_list;
+pub use indexed_skip_list::IndexedSkipList;
 pub use skip_list::SkipList;
