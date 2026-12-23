@@ -11,8 +11,8 @@
 //!
 //! O balanceamento segue os parâmetros de Hirai–Yamamoto `(delta, gamma) = (3, 2)`
 //! sobre o peso dos nós (`size + 1`), o que mantém a altura em O(log n).
-//! Assim, a recursão de `insert`/`remove` tem profundidade O(log n) e o `Drop`
-//! automático é iterativo: nenhuma ordem de entrada estoura a pilha.
+//! Assim, `insert` e `remove` têm profundidade de recursão O(log n).
+//! A implementação de `Drop` libera os nós de forma iterativa.
 
 use std::fmt::{Debug, Write};
 
@@ -255,11 +255,17 @@ impl<K: Ord> OrderStatWeightBst<K> {
             std::cmp::Ordering::Less => {
                 let left = curr.left.take();
                 curr.left = Self::remove_node(left, key, removed);
+                if !*removed {
+                    return Some(curr);
+                }
                 return Some(Self::rebalance(curr));
             }
             std::cmp::Ordering::Greater => {
                 let right = curr.right.take();
                 curr.right = Self::remove_node(right, key, removed);
+                if !*removed {
+                    return Some(curr);
+                }
                 return Some(Self::rebalance(curr));
             }
             std::cmp::Ordering::Equal => {}
