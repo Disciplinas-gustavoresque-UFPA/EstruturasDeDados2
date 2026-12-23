@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Insertion Sort: o pinguim e os blocos de gelo</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, sans-serif; background: #eaf5fb; color: #13303f; }
+  main { max-width: 900px; margin: 0 auto; padding: 24px 16px 40px; }
+  h1 { margin: 0 0 4px; font-size: 1.6rem; }
+  p.sub { margin: 0 0 16px; color: #47697a; }
+  #gelo { position: relative; height: clamp(340px, 60vw, 480px); border-radius: 16px; overflow: hidden; background: linear-gradient(#7fc4ea, #dff2fb); touch-action: pan-y; cursor: grab; }
+  #gelo canvas { display: block; }
+  #fala { min-height: 3em; margin: 14px 0 8px; font-size: 1.05rem; }
+  .controles { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button { font: inherit; padding: 8px 14px; border: 0; border-radius: 8px; background: #14607f; color: #fff; cursor: pointer; }
+  button:disabled { opacity: .4; cursor: default; }
+  button:focus-visible, input:focus-visible { outline: 3px solid #ff9f1c; outline-offset: 2px; }
+  .numeros { margin: 12px 0; color: #47697a; }
+  pre { background: #10212b; color: #d8e8f0; padding: 14px; border-radius: 12px; overflow-x: auto; font-size: .9rem; }
+  pre div { padding: 0 6px; white-space: pre; }
+  pre div.ativa { background: #2f5468; border-radius: 4px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>O pinguim e os blocos de gelo</h1>
+  <p class="sub">O pinguim arruma as colunas com o Insertion Sort. Quem decide cada passo é o código em Rust do repositório da turma, rodando aqui no navegador.</p>
+  <div id="gelo" role="img" aria-label="Pinguim arrumando colunas de blocos de gelo. Arraste para girar e toque no pinguim para ouvir."></div>
+  <p id="fala" aria-live="polite">Carregando…</p>
+  <div class="controles">
+    <button id="som">Som: ligado</button>
+    <button id="voltar">◀ Voltar</button>
+    <button id="passo">Passo ▶</button>
+    <button id="tocar">Tocar sozinho</button>
+    <button id="embaralhar">Embaralhar</button>
+    <button id="pior">Pior caso</button>
+    <button id="melhor">Melhor caso</button>
+    <label>Velocidade <input id="vel" type="range" min="1" max="5" value="2"></label>
+  </div>
+  <p class="numeros" id="numeros"></p>
+  <pre id="codigo" aria-label="Código do insertion_sort"></pre>
+</main>
+<script>
+  // Se o three.js não carregar (sem internet), avisa em vez de ficar em "Carregando…".
+  setTimeout(() => { if (!window.cena3d) document.getElementById("fala").textContent = "Não foi possível carregar o 3D. A página precisa de internet para baixar o three.js."; }, 10000);
+</script>
+<script type="module">
+import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js";
+
+// ---------- Cena 3D ----------
+{
+  // ---------- Som (gerado na hora, sem arquivos) ----------
+  let audio = null, ligado = true;
+  const acordar = () => { audio ??= new AudioContext(); audio.resume(); };
+  addEventListener("pointerdown", acordar, true);
+  addEventListener("keydown", acordar, true);
+
+  function tom({ tipo = "sine", de, ate, dur, vol = .15, atraso = 0, filtro = 0 }) {
+    if (!ligado || !audio) return;
+    const t = audio.currentTime + atraso, osc = audio.createOscillator(), g = audio.createGain();
+    osc.type = tipo;
+    osc.frequency.setValueAtTime(de, t);
+    osc.frequency.exponentialRampToValueAtTime(ate, t + dur);
+    g.gain.setValueAtTime(.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + Math.min(.03, dur / 4));
+    g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    let saida = osc;
+    if (filtro) { const f = audio.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = filtro; saida = osc.connect(f); }
+    saida.connect(g).connect(audio.destination);
+    osc.start(t); osc.stop(t + dur + .02);
+  }
+
+  const som = {
+    grasnado(atraso = 0, agudo = 1) {
+      if (!ligado || !audio) return;
+      const t = audio.currentTime + atraso, base = 330 * agudo;
+      const osc = audio.createOscillator(), tremor = audio.createOscillator(), forca = audio.createGain();
+      const f = audio.createBiquadFilter(), g = audio.createGain();
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(base, t);
+      osc.frequency.linearRampToValueAtTime(base * 1.35, t + .06);
+      osc.frequency.exponentialRampToValueAtTime(base * .75, t + .2);
+      tremor.frequency.value = 38; forca.gain.value = base * .12;
+      tremor.connect(forca).connect(osc.frequency);
+      f.type = "bandpass"; f.frequency.value = base * 3; f.Q.value = 2.5;
+      g.gain.setValueAtTime(.0001, t);
+      g.gain.exponentialRampToValueAtTime(.2, t + .02);
+      g.gain.exponentialRampToValueAtTime(.0001, t + .22);
+      osc.connect(f).connect(g).connect(audio.destination);
+      osc.start(t); tremor.start(t); osc.stop(t + .24); tremor.stop(t + .24);
+    },
+    bloco() { tom({ tipo: "triangle", de: 240, ate: 90, dur: .12, vol: .25 }); },
+    arrasto() { tom({ tipo: "sawtooth", de: 140, ate: 90, dur: .28, vol: .06, filtro: 500 }); },
+    festa() {
+      [523, 659, 784, 1047].forEach((f, i) => tom({ tipo: "triangle", de: f, ate: f, dur: .18, vol: .12, atraso: i * .11 }));
+      for (let i = 0; i < 4; i++) som.grasnado(.5 + i * .22, 1.1 + i * .08);
+    },
+    suspiro() { tom({ tipo: "sawtooth", de: 300, ate: 110, dur: 1.2, vol: .08, filtro: 900 }); },
+    ronco() { tom({ tipo: "sawtooth", de: 70, ate: 55, dur: .9, vol: .07, filtro: 300 }); },
+  };
+
+  // ---------- Texturas de pixel, desenhadas na hora ----------
+  function textura(cores, borda) {
+    const c = document.createElement("canvas"); c.width = c.height = 16;
+    const g = c.getContext("2d");
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      g.fillStyle = cores[Math.floor(Math.random() * cores.length)];
+      g.fillRect(x, y, 1, 1);
+    }
+    if (borda) { g.strokeStyle = borda; g.lineWidth = 1; g.strokeRect(.5, .5, 15, 15); }
+    const t = new THREE.CanvasTexture(c);
+    t.magFilter = t.minFilter = THREE.NearestFilter;
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  }
+  const pixel = (cores, borda) => new THREE.MeshLambertMaterial({ map: textura(cores, borda) });
+  const preto = pixel(["#1d2a33", "#222f39", "#18232b", "#27353f"]);
+  const branco = pixel(["#ffffff", "#f3f6f8", "#e9eef1"]);
+  const laranja = pixel(["#ff9f1c", "#f5911a", "#ffad3a"]);
+  const olho = pixel(["#0b0b0b"]);
+  const neve = textura(["#ffffff", "#f1f7fb", "#e6f0f6", "#f8fcff"]);
+  neve.wrapS = neve.wrapT = THREE.RepeatWrapping; neve.repeat.set(34, 20);
+  const texGelo = textura(["#bfe8f7", "#a9dcf0", "#d8f3fb", "#92cfe8", "#eefbff"], "#7fbfdc");
+
+  // ---------- Cena ----------
+  const palco = document.getElementById("gelo");
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  palco.appendChild(renderer.domElement);
+  const cena = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(35, 2, .1, 200);
+  cena.add(new THREE.HemisphereLight(0xffffff, 0x7fa8c0, 1.6));
+  const sol = new THREE.DirectionalLight(0xfff2dd, 1.8);
+  sol.position.set(5, 12, 8); sol.castShadow = true;
+  Object.assign(sol.shadow.camera, { left: -10, right: 10, top: 10, bottom: -6 });
+  sol.shadow.mapSize.set(1024, 1024);
+  cena.add(sol);
+
+  const chao = new THREE.Mesh(new THREE.BoxGeometry(34, .5, 20), new THREE.MeshLambertMaterial({ map: neve }));
+  chao.position.set(0, -.25, 3); chao.receiveShadow = true;
+  cena.add(chao);
+
+  const LADO = .8, VAO = 1.25, cubo = new THREE.BoxGeometry(1, 1, 1);
+  const xDe = pos => (pos - 3.5) * VAO;
+
+  function caixa(pai, [w, h, d], mat, [x, y, z]) {
+    const m = new THREE.Mesh(cubo, mat);
+    m.scale.set(w, h, d); m.position.set(x, y, z);
+    m.castShadow = m.receiveShadow = true;
+    pai.add(m); return m;
+  }
+
+  function placa(texto, largura = .55) {
+    const c = document.createElement("canvas"); c.width = c.height = 64;
+    const g = c.getContext("2d");
+    g.fillStyle = "#13303f"; g.fillRect(4, 4, 56, 56);
+    g.fillStyle = "#fff"; g.font = "bold 40px monospace"; g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText(texto, 32, 35);
+    const t = new THREE.CanvasTexture(c); t.magFilter = THREE.NearestFilter;
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true }));
+    s.scale.set(largura, largura, 1);
+    return s;
+  }
+
+  // ---------- Colunas de gelo ----------
+  let colunas = [];
+  function coluna(altura) {
+    const grupo = new THREE.Group();
+    const mat = new THREE.MeshLambertMaterial({ map: texGelo, transparent: true, opacity: .93 });
+    for (let i = 0; i < altura; i++) caixa(grupo, [LADO, LADO, LADO], mat, [0, LADO / 2 + i * LADO, 0]);
+    const rotulo = placa(String(altura)); rotulo.position.y = altura * LADO + .45; grupo.add(rotulo);
+    grupo.userData = { mat, altura, alvo: new THREE.Vector3() };
+    return grupo;
+  }
+
+  // ---------- O pinguim, feito de blocos ----------
+  const pinguim = new THREE.Group(), corpo = new THREE.Group();
+  pinguim.add(corpo);
+  for (const x of [-.17, .17]) caixa(pinguim, [.24, .08, .34], laranja, [x, .04, .08]);
+  caixa(corpo, [.8, .9, .6], preto, [0, .55, 0]);
+  caixa(corpo, [.6, .75, .04], branco, [0, .52, .31]);
+  caixa(corpo, [.68, .6, .6], preto, [0, 1.3, 0]);
+  caixa(corpo, [.52, .34, .04], branco, [0, 1.25, .31]);
+  for (const x of [-.13, .13]) caixa(corpo, [.1, .12, .03], olho, [x, 1.33, .33]);
+  caixa(corpo, [.22, .1, .2], laranja, [0, 1.17, .39]);
+  const asas = [-1, 1].map(lado => {
+    const ombro = new THREE.Group(); ombro.position.set(lado * .43, .95, 0);
+    caixa(ombro, [.1, .62, .42], preto, [lado * .03, -.3, 0]);
+    corpo.add(ombro); return ombro;
+  });
+  pinguim.scale.setScalar(1.15);
+  cena.add(pinguim);
+
+  const sonos = ["z", "z", "Z"].map((l, i) => { const s = placa(l, .35); s.visible = false; s.userData.fase = i / 3; cena.add(s); return s; });
+
+  // ---------- Confete ----------
+  const confetes = [], cores = [0xff4d6d, 0xffd166, 0x06d6a0, 0x118ab2, 0x9b5de5, 0xff9f1c];
+  const papel = new THREE.BoxGeometry(.09, .14, .02);
+  function soltarConfete(qtd) {
+    for (let i = 0; i < qtd && confetes.length < 400; i++) {
+      const m = new THREE.Mesh(papel, new THREE.MeshLambertMaterial({ color: cores[i % cores.length] }));
+      m.position.set(pinguim.position.x + (Math.random() - .5) * .6, 2.4, pinguim.position.z + (Math.random() - .5) * .6);
+      m.userData = {
+        v: new THREE.Vector3((Math.random() - .5) * 6, 5 + Math.random() * 4, (Math.random() - .5) * 4),
+        giro: new THREE.Vector3(Math.random() * 9, Math.random() * 9, Math.random() * 9), vida: 3 + Math.random() * 1.5,
+      };
+      cena.add(m); confetes.push(m);
+    }
+  }
+  function limparConfete() { confetes.splice(0).forEach(m => cena.remove(m)); }
+
+  // ---------- Estado e comandos da página ----------
+  const PE = 1.75; // distância da fila até onde o pinguim anda
+  const p = { alvo: new THREE.Vector3(), olhar: 0, pulo: 0, feliz: false, cansado: false, deitado: 0, desde: 0, proximoEfeito: 0 };
+  let anterior = null, agora = 0;
+
+  window.cena3d = {
+    criar(alturas) {
+      colunas.forEach(c => cena.remove(c));
+      colunas = alturas.map((h, i) => { const c = coluna(h); c.position.set(xDe(i), 0, 0); c.userData.alvo.copy(c.position); cena.add(c); return c; });
+      pinguim.position.set(xDe(-1), 0, PE); p.alvo.copy(pinguim.position);
+      p.feliz = p.cansado = false; p.deitado = 0; anterior = null; limparConfete();
+    },
+    mostrar(q) {
+      q.ordem.forEach((id, pos) => colunas[id].userData.alvo.set(xDe(pos), 0, q.saiu === id ? PE : 0));
+      colunas.forEach((c, id) => {
+        const e = c.userData.mat.emissive;
+        if (q.pronto) e.setHex(q.cansado ? 0x000000 : 0x0d3b22);
+        else if (q.olhado === id) e.setHex(0x5a3200);
+        else if (q.saiu === id) e.setHex(0x0a2f45);
+        else e.setHex(0x000000);
+      });
+      // O pinguim empurra a coluna que saiu, sempre pelo lado direito.
+      if (q.saiu !== undefined) { p.alvo.set(xDe(q.ordem.indexOf(q.saiu)) + .95, 0, PE); p.olhar = -Math.PI / 2; }
+      else if (q.pronto) { p.alvo.set(0, 0, PE + .6); p.olhar = 0; }
+      else if (!anterior || anterior.pronto) { p.alvo.set(xDe(-1), 0, PE); p.olhar = 0; }
+      else p.olhar = 0; // encaixou a coluna: vira para a plateia
+      p.feliz = !!q.pronto && !q.cansado;
+      p.cansado = !!q.cansado;
+      if (anterior !== q) {
+        if (!q.pronto) limparConfete();
+        if (p.feliz) { som.festa(); soltarConfete(160); p.desde = agora; p.proximoEfeito = agora + 1.2; }
+        else if (p.cansado) { som.suspiro(); p.desde = agora; p.proximoEfeito = agora + 2.6; }
+        else if (q.linha === "let num") som.grasnado();
+        else if (q.linha === "elements[j] = elements[j - 1]") som.arrasto();
+        else if (q.linha === "elements[j] = num") som.bloco();
+      }
+      anterior = q;
+    },
+    alternarSom() { ligado = !ligado; return ligado; },
+  };
+
+  // Arrastar gira a câmera; um toque sem arrastar faz o pinguim grasnar.
+  let giro = 0, inicio = null;
+  const raio = new THREE.Raycaster();
+  palco.addEventListener("pointerdown", e => { inicio = { x: e.clientX, giro, moveu: false }; palco.setPointerCapture(e.pointerId); });
+  palco.addEventListener("pointermove", e => {
+    if (!inicio) return;
+    if (Math.abs(e.clientX - inicio.x) > 6) inicio.moveu = true;
+    giro = Math.max(-.9, Math.min(.9, inicio.giro - (e.clientX - inicio.x) * .006));
+  });
+  palco.addEventListener("pointerup", e => {
+    if (inicio && !inicio.moveu) {
+      const r = palco.getBoundingClientRect();
+      raio.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1), camera);
+      if (raio.intersectObject(pinguim, true).length) {
+        if (p.cansado) som.ronco(); else { som.grasnado(0, 1.15); p.pulo = 1; }
+      }
+    }
+    inicio = null;
+  });
+  palco.addEventListener("pointercancel", () => inicio = null);
+
+  function ajustar() {
+    const w = palco.clientWidth, h = palco.clientHeight;
+    renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
+  }
+  new ResizeObserver(ajustar).observe(palco);
+  ajustar();
+
+  const angulo = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
+  let ultimo = 0;
+
+  // O próprio laço de animação entrega o tempo, então não precisa de relógio.
+  renderer.setAnimationLoop(ms => {
+    const t = ms / 1000, dt = Math.min(t - ultimo || 0, .05);
+    ultimo = agora = t;
+    const suave = k => 1 - Math.exp(-k * dt);
+
+    const dist = Math.max(15, 21 / camera.aspect);
+    camera.position.set(Math.sin(giro) * dist, dist * .36 + 2, Math.cos(giro) * dist + .8);
+    camera.lookAt(0, 2.6, .8);
+
+    for (const c of colunas) c.position.lerp(c.userData.alvo, suave(6));
+
+    // Andar
+    const antes = pinguim.position.clone();
+    pinguim.position.x += (p.alvo.x - pinguim.position.x) * suave(5);
+    pinguim.position.z += (p.alvo.z - pinguim.position.z) * suave(5);
+    const passo = antes.distanceTo(pinguim.position) / Math.max(dt, 1e-3);
+    const andando = Math.min(1, passo / 1.5);
+    const rumo = andando > .2 ? Math.atan2(pinguim.position.x - antes.x, pinguim.position.z - antes.z) : p.olhar;
+    pinguim.rotation.y = angulo(pinguim.rotation.y, rumo, suave(8));
+
+    // Feliz: pula sem parar e solta mais confete de tempos em tempos
+    p.pulo = Math.max(0, p.pulo - dt * 2);
+    let altura = Math.sin(p.pulo * Math.PI) * .5;
+    if (p.feliz) {
+      altura = Math.abs(Math.sin((t - p.desde) * 6)) * .75;
+      if (t > p.proximoEfeito && t - p.desde < 8) { soltarConfete(45); som.grasnado(0, 1.2); p.proximoEfeito = t + 1.4; }
+    }
+    pinguim.position.y = altura;
+
+    // Cansado: deita de barriga para cima e ronca
+    p.deitado += ((p.cansado ? 1 : 0) - p.deitado) * suave(3);
+    corpo.position.y = p.deitado * .4;
+    if (p.cansado && t > p.proximoEfeito) { som.ronco(); p.proximoEfeito = t + 3; }
+    sonos.forEach(s => {
+      s.visible = p.cansado && p.deitado > .8;
+      const f = ((t * .35 + s.userData.fase) % 1);
+      s.position.set(pinguim.position.x - 1.5 + f * .5, .9 + f * 1.6, pinguim.position.z);
+      s.material.opacity = 1 - f;
+    });
+
+    // Gingado e asas
+    corpo.rotation.z = p.deitado * Math.PI / 2 + (1 - p.deitado) * (Math.sin(t * 14) * .16 * andando + Math.sin(t * 2) * .03);
+    const bate = p.deitado > .5 ? .1 : .12 + Math.abs(Math.sin(t * 18)) * (p.feliz || p.pulo > 0 ? 1.2 : .5 * andando);
+    asas[0].rotation.z = -bate; asas[1].rotation.z = bate;
+
+    // Confete caindo
+    for (let i = confetes.length - 1; i >= 0; i--) {
+      const m = confetes[i], u = m.userData;
+      u.vida -= dt; u.v.y -= 9 * dt; u.v.multiplyScalar(1 - 1.4 * dt);
+      m.position.addScaledVector(u.v, dt);
+      m.rotation.x += u.giro.x * dt; m.rotation.y += u.giro.y * dt; m.rotation.z += u.giro.z * dt;
+      if (m.position.y < .02) { m.position.y = .02; u.v.set(0, 0, 0); u.giro.set(0, 0, 0); }
+      if (u.vida < 0) { cena.remove(m); confetes.splice(i, 1); }
+    }
+
+    renderer.render(cena, camera);
+  });
+}
+
+// ---------- Passos do algoritmo e controles ----------
+const WASM = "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gABBAEHYl8CAADYC4JfAgABBAEHol8CAADYC9JfAgABBAEHgl8CAADYC6JfAgABBAEHwl8CAADYC/JfAgABBAEHol8CAADYC8JfAgABBAEH4l8CAADYChJjAgABBAEHwl8CAADYC+JfAgABBAEH4l8CAADYCgJjAgABBAEGAmMCAADYCjJjAgABBAEGAmMCAADYCiJjAgABBAEGImMCAADYClJjAgABBAEGImMCAADYCkJjAgABBAEGQmMCAADYCnJjAgABBAEGQmMCAADYCmJjAgABBAEGYmMCAADYCpJjAgABBAEGYmMCAADYCoJjAgABBAEGgmMCAADYCrJjAgABBAEGgmMCAADYCqJjAgABBAEGomMCAADYCtJjAgABBAEGomMCAADYCsJjAgABBAEGwmMCAADYCvJjAgABBAEGwmMCAADYCuJjAgABBAEG4mMCAADYCxJjAgABBAEHAmMCAADYCzJjAgABBAEG4mMCAADYCwJjAgABBAEHImMCAADYC1JjAgABBAEHAmMCAADYCyJjAgABBAEHQmMCAADYC3JjAgABBAEHImMCAADYC0JjAgABBAEHYmMCAADYC5JjAgABBAEHQmMCAADYC2JjAgABBAEHgmMCAADYC7JjAgABBAEHYmMCAADYC4JjAgABBAEHomMCAADYC9JjAgABBAEHgmMCAADYC6JjAgABBAEHwmMCAADYC/JjAgABBAEHomMCAADYC8JjAgABBAEH4mMCAADYChJnAgABBAEHwmMCAADYC+JjAgABBAEGAmcCAADYCjJnAgABBAEH4mMCAADYCgJnAgABBAEGImcCAADYClJnAgABBAEGAmcCAADYCiJnAgABBAEGQmcCAADYCnJnAgABBAEGImcCAADYCkJnAgABBAEGYmcCAADYCpJnAgABBAEGQmcCAADYCmJnAgABBAEGgmcCAADYCrJnAgABBAEGYmcCAADYCoJnAgABBAEGomcCAADYCtJnAgABBAEGgmcCAADYCqJnAgABBAEGwmcCAADYCvJnAgABBAEGomcCAADYCsJnAgABBACAGQQ9qQXhxIgBBeGoiAjYC1JnAgABBAEGwmcCAADYCuJnAgABBACAGIABrIAlBWGoiAGpBCGoiCDYCzJnAgAAgAiAIQQFyNgIEIAYgAGpBKDYCBEEAQYCAgAE2AuCZwIAADAgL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A3FFDQAgAEUNACABQQAgAPwLAAsgAQsNACABIAAQr4CAgAAACy8BAX8jgICAgABBEGsiAiSAgICAACACIAE2AgwgAiAANgIIIAJBCGoQm4CAgAAAC84CAQR/QQAhAgJAIAFBCHYiA0UNAEEfIQIgAUGAgIAITw0AIAFBJiADZyICa3ZBAXEgAkEBdHJBPnMhAgsgAEIANwIQIAAgAjYCHCACQQJ0QaiWwIAAaiEDAkBBACgCxJnAgABBASACdCIEcQ0AIAMgADYCACAAIAM2AhggACAANgIMIAAgADYCCEEAQQAoAsSZwIAAIARyNgLEmcCAAA8LAkACQAJAIAMoAgAiBCgCBEF4cSABRw0AIAQhAgwBCyABQQBBGSACQQF2ayACQR9GG3QhAwNAIAQgA0EddkEEcWoiBSgCECICRQ0CIANBAXQhAyACIQQgAigCBEF4cSABRw0ACwsgAigCCCIDIAA2AgwgAiAANgIIIABBADYCGCAAIAI2AgwgACADNgIIDwsgBUEQaiAANgIAIAAgBDYCGCAAIAA2AgwgACAANgIIC14BAn9BACEBQQBBACgCpJbAgAAiAkEBajYCpJbAgAACQCACQQBIDQBBASEBQQAtAJCWwIAADQBBACAAOgCQlsCAAEEAQQAoAoyWwIAAQQFqNgKMlsCAAEECIQELIAELPAEBfyOAgICAAEEQayIBJICAgIAAIAFBg4CAgACtQiCGIAFBD2qthDcDAEG3gMCAACABIAAQxoCAgAAAC0QBAX8jgICAgABBEGsiAiSAgICAACACQQhqIAFB/IXAgABBCxDLgICAACACQQhqEMqAgIAAIQEgAkEQaiSAgICAACABCx4AIABBACkCuITAgAA3AgggAEEAKQKwhMCAADcCAAseACAAQQApAqiEwIAANwIIIABBACkCoITAgAA3AgALRAACQCAAKAIAQX9GDQAgASAAKAIEIAAoAggQ0ICAgAAPCyABKAIAIAEoAgQgACgCDCgCACIAKAIAIAAoAgQQyICAgAALFAAgAEHshcCAADYCBCAAIAE2AgALDAAgACABKQIANwMAC1QBAn8gASgCBCECIAEoAgAhAxCVgICAAAJAQQhBBBCRgICAACIBDQBBBEEIEMOAgIAAAAsgASACNgIEIAEgAzYCACAAQeyFwIAANgIEIAAgATYCAAsUACAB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";
+const CODIGO = ["pub fn insertion_sort<T: Ord + Copy>(elements: &mut [T]) {", "    let len = elements.len();", "    for i in 1..len {", "        let mut j = i;", "        let num = elements[i];", "", "        while j > 0 && num < elements[j - 1] {", "            elements[j] = elements[j - 1];", "            j -= 1;", "        }", "", "        elements[j] = num;", "    }", "}"];
+const $ = id => document.getElementById(id);
+let motor, alturas = [], quadros = [], atual = 0, relogio = null;
+
+// Transforma o que o Rust anotou em uma lista de cenas.
+function montarQuadros(comparacoes, final) {
+  const fila = alturas.map((_, i) => i);
+  let comp = 0, mov = 0, k = 0;
+  const cenas = [];
+  const cena = (linha, fala, extra = {}) =>
+    cenas.push({ ordem: [...fila], linha, fala, comp, mov, ...extra });
+  const jaOrdenada = alturas.every((h, i) => i === 0 || alturas[i - 1] <= h);
+  cena("", jaOrdenada
+    ? "As colunas já estão em ordem. O pinguim só vai conferir uma por uma."
+    : "As colunas de gelo estão bagunçadas. O pinguim vai arrumar da menor para a maior.");
+  for (let i = 1; i < fila.length; i++) {
+    const num = fila[i];
+    let j = i;
+    cena("let num", `O pinguim puxa a coluna de ${alturas[num]} para fora da fila.`, { saiu: num });
+    while (j > 0) {
+      const [quem, outro, menor] = comparacoes[k++];
+      if (quem !== num || outro !== fila[j - 1]) throw new Error("registro fora de ordem");
+      comp++;
+      cena("while", `${alturas[num]} é menor que ${alturas[outro]}? ${menor ? "Sim." : "Não, então ela fica aqui."}`,
+        { saiu: num, olhado: outro });
+      if (!menor) break;
+      // Troca de lugar na tela: o maior anda uma casa e abre espaço.
+      [fila[j - 1], fila[j]] = [fila[j], fila[j - 1]];
+      j--; mov++;
+      cena("elements[j] = elements[j - 1]", `A coluna de ${alturas[outro]} desliza para a direita.`, { saiu: num, olhado: outro });
+    }
+    cena("elements[j] = num", `O pinguim encaixa a coluna de ${alturas[num]} no lugar dela.`);
+  }
+  if (fila.join() !== final.join()) throw new Error("a animação não bate com o resultado do Rust");
+  const n = fila.length, cansado = n > 1 && comp === n * (n - 1) / 2;
+  cena("", cansado
+    ? `Tudo arrumado, mas foi o pior caso: ${comp} comparações. O pinguim deitou de cansado.`
+    : `Tudo arrumado com ${comp} comparações. O pinguim está feliz!`, { pronto: true, cansado });
+  return cenas;
+}
+
+function ordenarNoRust() {
+  const base = motor.entrada() / 4;
+  new Uint32Array(motor.memory.buffer).set(alturas, base);
+  const p = motor.ordenar(alturas.length) / 4;
+  const m = new Uint32Array(motor.memory.buffer);
+  const total = m[p];
+  const comparacoes = [];
+  for (let c = 0; c < total; c++) comparacoes.push([...m.slice(p + 1 + 3 * c, p + 4 + 3 * c)]);
+  const final = [...m.slice(p + 1 + 3 * total, p + 1 + 3 * total + alturas.length)];
+  return montarQuadros(comparacoes, final);
+}
+
+function posicionar() {
+  const q = quadros[atual];
+  cena3d.mostrar(q, alturas);
+  $("fala").textContent = q.fala;
+  $("numeros").textContent = `Passo ${atual + 1} de ${quadros.length} · Comparações: ${q.comp} · Movimentos: ${q.mov}`;
+  document.querySelectorAll("#codigo div").forEach(d =>
+    d.classList.toggle("ativa", q.linha !== "" && d.textContent.includes(q.linha)));
+  $("voltar").disabled = atual === 0;
+  $("passo").disabled = atual === quadros.length - 1;
+}
+
+function parar() { clearInterval(relogio); relogio = null; $("tocar").textContent = "Tocar sozinho"; }
+function tocar() {
+  if (relogio) return parar();
+  if (atual === quadros.length - 1) atual = 0;
+  $("tocar").textContent = "Pausar";
+  relogio = setInterval(() => {
+    if (atual < quadros.length - 1) { atual++; posicionar(); } else parar();
+  }, 1500 / $("vel").value);
+  posicionar();
+}
+
+function novaFila(lista) {
+  parar();
+  alturas = lista;
+  cena3d.criar(alturas);
+  quadros = ordenarNoRust();
+  atual = 0;
+  posicionar();
+}
+
+const sorteio = () => {
+  const a = [1, 2, 3, 4, 5, 6, 7, 8];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+};
+
+$("passo").onclick = () => { parar(); atual = Math.min(atual + 1, quadros.length - 1); posicionar(); };
+$("voltar").onclick = () => { parar(); atual = Math.max(atual - 1, 0); posicionar(); };
+$("tocar").onclick = tocar;
+$("vel").oninput = () => { if (relogio) { parar(); tocar(); } };
+$("embaralhar").onclick = () => novaFila(sorteio());
+$("pior").onclick = () => novaFila([8, 7, 6, 5, 4, 3, 2, 1]);
+$("melhor").onclick = () => novaFila([1, 2, 3, 4, 5, 6, 7, 8]);
+$("som").onclick = () => { $("som").textContent = "Som: " + (cena3d.alternarSom() ? "ligado" : "desligado"); };
+
+CODIGO.forEach(linha => {
+  const d = document.createElement("div");
+  d.textContent = linha;
+  $("codigo").appendChild(d);
+});
+
+WebAssembly.instantiate(Uint8Array.from(atob(WASM), c => c.charCodeAt(0)))
+  .then(r => { motor = r.instance.exports; novaFila(sorteio()); })
+  .catch(e => { $("fala").textContent = "Não foi possível carregar o código em Rust: " + e.message; });
+</script>
+</body>
+</html>
