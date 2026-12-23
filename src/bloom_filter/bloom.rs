@@ -70,18 +70,57 @@ fn seeded_hash(hash_id: u32, item: &str) -> u64 {
 	hasher.finish()
 }
 
-/// Just a quick test :)
-fn main() {
-	let mut bf = BloomFilter::new(1024, 3, seeded_hash);
-	let strings = [
-		"seruna",
-		"falling blossom emotion"
-	];
-	for string in &strings {
-		println!("[{}]: {}", string, bf.contains(string));
-		println!("Inserting [{}]", string);
-		bf.insert(string);
-		println!("[{}]: {}", string, bf.contains(string));
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use std::collections::hash_map::DefaultHasher;
+	use std::hash::{Hash, Hasher};
+
+	/// Deterministic hash multiplexer for tests.
+	fn test_hash_proxy(hash_id: u32, item: &str) -> u64 {
+		let mut hasher = DefaultHasher::new();
+		hash_id.hash(&mut hasher);
+		item.hash(&mut hasher);
+		hasher.finish()
+	}
+
+	#[test]
+	fn empty_filter_contains_nothing() {
+		let bf = BloomFilter::new(128, 3, test_hash_proxy);
+		assert!(!bf.contains(""));
+		assert!(!bf.contains("foo"));
+		assert!(!bf.contains("bar"));
+	}
+
+	#[test]
+	fn insert() {
+		let mut bf = BloomFilter::new(1024, 4, test_hash_proxy);
+		let items = [
+			"",
+			"foo",
+			"bar",
+			"ronaldo",
+			"rs".repeat(200).leak()
+		];
+		for &item in &items { bf.insert(item); }
+		for &item in &items {
+			assert!(bf.contains(item), "expected filter to contain {item:?}");
+		}
+		// Further inserts of the same thing shouldn't change the bitmap state.
+		let snapshot = bf.bits.clone();
+		bf.insert("foo");
+		assert_eq!(bf.bits, snapshot);
+	}
+
+	#[test]
+	fn clear() {
+		let mut bf = BloomFilter::new(512, 3, test_hash_proxy);
+		let items = ["foo", "bar"];
+		for &item in &items { bf.insert(item); }
+		for &item in &items { assert!(bf.contains(item)); }
+		bf.clear();
+		assert!(bf.bits.iter().all(|&word| word == 0));
+		for &item in &items { assert!(!bf.contains(item)); }
 	}
 }
 
