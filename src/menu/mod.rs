@@ -1,6 +1,8 @@
 //! Menu de terminal. Só lê a entrada e chama a biblioteca.
 
 pub mod avl;
+pub mod patricia;
+pub mod segment;
 
 use std::io::{self, Write};
 use std::str::FromStr;
@@ -23,4 +25,17 @@ pub fn read<T: FromStr>(message: &str) -> Option<T> {
         println!("Entrada inválida.");
     }
     value
+}
+
+/// Lê inteiros separados por espaço.
+pub fn read_list() -> Option<Vec<i32>> {
+    let line = prompt("Inteiros separados por espaço: ")?;
+    let list: Result<Vec<i32>, _> = line.split_whitespace().map(str::parse).collect();
+    match list {
+        Ok(list) if !list.is_empty() => Some(list),
+        _ => {
+            println!("Entrada inválida.");
+            None
+        }
+    }
 }
