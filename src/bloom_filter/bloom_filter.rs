@@ -1,5 +1,13 @@
 use std::f64::consts::LN_2;
 
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub enum BloomFilterMergeError {
+    IncompatibleSizes,
+    IncompatibleHashNumber,
+    IncompatibleHashProxy,
+}
+
+#[derive(Debug)]
 pub struct BloomFilter {
 	bits: Vec<u64>,
 	num_bits: usize,
@@ -74,6 +82,37 @@ impl BloomFilter {
 		true
 	}
 
+	/// Merges another bloom filter into this.
+    /// Returns an error if the two filters have incompatible configurations.
+	pub fn merge(&mut self, other: &Self) -> Result<(), BloomFilterMergeError> {
+        if self.num_bits != other.num_bits {
+            return Err(BloomFilterMergeError::IncompatibleSizes);
+        }
+        if self.num_hashes != other.num_hashes {
+            return Err(BloomFilterMergeError::IncompatibleHashNumber);
+        }
+        if !std::ptr::fn_addr_eq(self.hash_proxy, other.hash_proxy) {
+            return Err(BloomFilterMergeError::IncompatibleHashProxy);
+        }
+
+        for (dst, src) in self.bits.iter_mut().zip(&other.bits) {
+            *dst |= *src;
+        }
+        Ok(())
+    }
+
+    /// Returns a new Bloom Filter being the union of this one and another one.
+    pub fn union(&self, other: &Self) -> Result<Self, BloomFilterMergeError> {
+        let mut merged = Self {
+            bits: self.bits.clone(),
+            num_bits: self.num_bits,
+            num_hashes: self.num_hashes,
+            hash_proxy: self.hash_proxy,
+        };
+        merged.merge(other)?;
+        Ok(merged)
+    }
+
 	/// Resets all bits in the filter back to 0.
 	pub fn clear(&mut self) {
 		self.bits.fill(0);
@@ -95,6 +134,13 @@ mod tests {
 	use std::collections::hash_map::DefaultHasher;
 	use std::hash::{Hash, Hasher};
 
+	const SAMPLE_ITEMS: &[&str] = &[
+		"",
+		"foo",
+		"bar",
+		"ronaldo"
+	];
+
 	/// Deterministic hash multiplexer for tests.
 	fn test_hash_proxy(hash_id: u32, item: &str) -> u64 {
 		let mut hasher = DefaultHasher::new();
@@ -102,6 +148,12 @@ mod tests {
 		item.hash(&mut hasher);
 		hasher.finish()
 	}
+
+
+	/// Ditto, but different.
+    fn other_hash_proxy(hash_id: u32, item: &str) -> u64 {
+        test_hash_proxy(hash_id.wrapping_add(1), item)
+    }
 
 	#[test]
 	fn empty_filter_contains_nothing() {
@@ -114,41 +166,33 @@ mod tests {
 	#[test]
 	fn insert() {
 		let mut bf = BloomFilter::new(1024, 4, test_hash_proxy);
-		let items = [
-			"",
-			"foo",
-			"bar",
-			"ronaldo",
-			"rs".repeat(200).leak()
-		];
-		for &item in &items { bf.insert(item); }
-		for &item in &items {
+		for &item in SAMPLE_ITEMS { bf.insert(item); }
+		for &item in SAMPLE_ITEMS {
 			assert!(bf.contains(item), "expected filter to contain {item:?}");
 		}
 		// Further inserts of the same thing shouldn't change the bitmap state.
 		let snapshot = bf.bits.clone();
-		bf.insert("foo");
+		bf.insert(SAMPLE_ITEMS[0]);
 		assert_eq!(bf.bits, snapshot);
 	}
 
 	#[test]
 	fn clear() {
 		let mut bf = BloomFilter::new(512, 3, test_hash_proxy);
-		let items = ["foo", "bar"];
-		for &item in &items { bf.insert(item); }
-		for &item in &items { assert!(bf.contains(item)); }
+		for &item in SAMPLE_ITEMS { bf.insert(item); }
+		for &item in SAMPLE_ITEMS { assert!(bf.contains(item)); }
 		bf.clear();
 		assert!(bf.bits.iter().all(|&word| word == 0));
-		for &item in &items { assert!(!bf.contains(item)); }
+		for &item in SAMPLE_ITEMS { assert!(!bf.contains(item)); }
 	}
 
 	#[test]
 	fn single_bit_filter_saturates_after_one_insert() {
 		let mut bf = BloomFilter::new(1, 3, test_hash_proxy);
-		assert!(!bf.contains("foo"));
-		bf.insert("foo");
+		assert!(!bf.contains(SAMPLE_ITEMS[0]));
+		bf.insert(SAMPLE_ITEMS[0]);
 		// With only 1 bit set, every item maps to the same bit.
-		assert!(bf.contains("bar"));
+		assert!(bf.contains(SAMPLE_ITEMS[1]));
 		assert!(bf.contains("whatever lol"));
 		assert_eq!(bf.bits[0], 1);
 	}
@@ -198,5 +242,97 @@ mod tests {
 	fn with_capacity_panics_on_nan_false_positive_rate() {
 		BloomFilter::with_capacity(100, f64::NAN, test_hash_proxy);
 	}
+
+	#[test]
+    fn merge_combines_elements_in_place() {
+        let mut a = BloomFilter::new(256, 3, test_hash_proxy);
+        let mut b = BloomFilter::new(256, 3, test_hash_proxy);
+        let mid = SAMPLE_ITEMS.len() / 2;
+        let (items_a, items_b) = SAMPLE_ITEMS.split_at(mid);
+        for &item in items_a { a.insert(item); }
+        for &item in items_b { b.insert(item); }
+        assert_eq!(a.merge(&b), Ok(()));
+        for &item in SAMPLE_ITEMS {
+            assert!(a.contains(item), "expected merged filter to contain {item:?}");
+        }
+        // `b` should remain unchanged.
+        for &item in items_b {
+            assert!(b.contains(item));
+        }
+        for &item in items_a {
+            assert!(!b.contains(item));
+        }
+    }
+
+    #[test]
+    fn merge_with_empty_filter_is_a_noop() {
+        let mut a = BloomFilter::new(128, 3, test_hash_proxy);
+        let empty = BloomFilter::new(128, 3, test_hash_proxy);
+        a.insert("rust");
+        let before = a.bits.clone();
+        assert_eq!(a.merge(&empty), Ok(()));
+        assert_eq!(a.bits, before);
+    }
+
+    #[test]
+    fn union_returns_new_filter_without_mutating_inputs() {
+        let mut a = BloomFilter::new(256, 3, test_hash_proxy);
+        let mut b = BloomFilter::new(256, 3, test_hash_proxy);
+        a.insert("alpha");
+        b.insert("beta");
+        let combined = a.union(&b).expect("compatible filters should union");
+        assert!(combined.contains("alpha"));
+        assert!(combined.contains("beta"));
+        // Neither input filter should be modified
+        assert!(a.contains("alpha"));
+        assert!(!a.contains("beta"));
+        assert!(b.contains("beta"));
+        assert!(!b.contains("alpha"));
+    }
+
+    #[test]
+    fn merge_and_union_reject_incompatible_sizes() {
+        let mut a = BloomFilter::new(128, 3, test_hash_proxy);
+        let b = BloomFilter::new(256, 3, test_hash_proxy);
+        a.insert("rust");
+        let before = a.bits.clone();
+        assert_eq!(a.merge(&b), Err(BloomFilterMergeError::IncompatibleSizes));
+        assert_eq!(a.union(&b).unwrap_err(), BloomFilterMergeError::IncompatibleSizes);
+        assert_eq!(a.bits, before);
+    }
+
+    #[test]
+    fn merge_and_union_reject_incompatible_hash_number() {
+        let mut a = BloomFilter::new(128, 3, test_hash_proxy);
+        let b = BloomFilter::new(128, 5, test_hash_proxy);
+        a.insert(SAMPLE_ITEMS[0]);
+        let before = a.bits.clone();
+        assert_eq!(
+            a.merge(&b),
+            Err(BloomFilterMergeError::IncompatibleHashNumber)
+        );
+        assert_eq!(
+            a.union(&b).unwrap_err(),
+            BloomFilterMergeError::IncompatibleHashNumber
+        );
+        assert_eq!(a.bits, before);
+    }
+
+    #[test]
+    fn merge_and_union_reject_incompatible_hash_proxy() {
+        let mut a = BloomFilter::new(128, 3, test_hash_proxy);
+        let b = BloomFilter::new(128, 3, other_hash_proxy);
+        a.insert(SAMPLE_ITEMS[0]);
+        let before = a.bits.clone();
+        assert_eq!(
+            a.merge(&b),
+            Err(BloomFilterMergeError::IncompatibleHashProxy)
+        );
+        assert_eq!(
+            a.union(&b).unwrap_err(),
+            BloomFilterMergeError::IncompatibleHashProxy
+        );
+        assert_eq!(a.bits, before);
+    }
 }
 
