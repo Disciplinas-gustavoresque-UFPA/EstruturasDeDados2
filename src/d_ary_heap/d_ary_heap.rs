@@ -98,6 +98,23 @@ impl<T: Ord> DaryHeap<T> {
             }
         }
     }
+
+    // constroi uma min-heap d-aria a partir de um vettor existente
+    pub fn heapify(d: usize, dados: Vec<T>) -> Self {
+        assert!(d >= 2, "O fator de ramificacao d deve ser pelo menos 2");
+
+        let mut heap = DaryHeap { dados, d };
+
+        if heap.dados.len() > 1 {
+            // comeca no pai do ultimo elemento e desce ate a raiz (id 0)
+            let ultimo_pai = heap.pai(heap.dados.len() - 1);
+            for idx in (0..=ultimo_pai).rev() {
+                heap.sift_down(idx);
+            }
+        }
+
+        heap
+    }
 }
 
 #[cfg(test)]
@@ -182,5 +199,19 @@ mod tests {
     #[should_panic]
     fn test_fator_d_invalido() {
         let _heap: DaryHeap<i32> = DaryHeap::new(1);
+    }
+
+    #[test]
+    fn test_heapify() {
+        let vazio: DaryHeap<i32> = DaryHeap::heapify(3, vec![]);
+        assert!(vazio.is_empty());
+
+        let mut heap = DaryHeap::heapify(3, vec![15, 3, 9, 1, 20, 7, 4, 12]);
+        let mut resultado = Vec::new();
+        while let Some(min) = heap.pop() {
+            resultado.push(min);
+        }
+
+        assert_eq!(resultado, vec![1, 3, 4, 7, 9, 12, 15, 20]);
     }
 }
