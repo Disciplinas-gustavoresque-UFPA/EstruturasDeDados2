@@ -23,7 +23,7 @@ pub use bellman_ford::{
     BellmanFordResult, bellman_ford_all, bellman_ford_all_with, bellman_ford_path,
     bellman_ford_path_with,
 };
-pub use bfs::{BfsResult, bfs_all, bfs_path};
+pub use bfs::{BFS_INFO, BfsResult, bfs_all, bfs_all_traced, bfs_path, bfs_path_traced};
 pub use dijkstra::{
     DijkstraResult, dijkstra_all, dijkstra_all_with, dijkstra_path, dijkstra_path_with,
 };
