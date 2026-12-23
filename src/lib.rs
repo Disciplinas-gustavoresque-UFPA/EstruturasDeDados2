@@ -9,6 +9,7 @@ pub mod graph_trace;
 pub mod graph_visualizer;
 pub mod machine_learning;
 pub mod metaheuristics;
+pub mod probabilistic;
 pub mod searching;
 pub mod sorting;
 pub mod utils;
