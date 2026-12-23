@@ -3,7 +3,8 @@
 
 use super::random::{SplitMix64, uniform_index};
 use super::{BootstrapConfig, BootstrapError, BootstrapResult, ConfidenceInterval};
-use crate::statistics::{mean, quantile, std_dev};
+use crate::statistics::quantile::quantile_pair;
+use crate::statistics::{mean, std_dev};
 
 /// Faz o **bootstrap** de uma estatística: estima o erro padrão, o viés e um
 /// intervalo de confiança dela, sorteando reamostras da própria amostra.
@@ -32,7 +33,17 @@ use crate::statistics::{mean, quantile, std_dev};
 /// ```
 ///
 /// O resumo reaproveita as funções do próprio módulo: [`mean`](mean()), [`std_dev`](std_dev()) e
-/// [`quantile`](quantile()).
+/// a regra do [`quantile`](crate::statistics::quantile()). Os dois limites do
+/// intervalo saem de uma única cópia das réplicas.
+///
+/// # Qual intervalo
+///
+/// O intervalo é o **percentil**, o mais simples: os limites são os próprios
+/// quantis das réplicas. Existem variantes mais elaboradas, como o **BCa**
+/// (que corrige o viés e a assimetria das réplicas) e o **bootstrap-t**, que
+/// costumam acertar melhor a confiança anunciada em amostras pequenas. Elas
+/// não estão nesta versão (veja "Limitações" no guia
+/// `docs/estatistica/bootstrap.md`).
 ///
 /// # Exemplo
 ///
@@ -144,15 +155,18 @@ pub fn bootstrap<F: Fn(&[f64]) -> Option<f64>>(
     // ----- O resumo das réplicas -----
 
     // As réplicas são todas finitas e são pelo menos 2, então `mean`,
-    // `std_dev` e `quantile` só devolveriam `None` ou um não finito se as
+    // `std_dev` e `quantile_pair` só devolveriam `None` ou um não finito se as
     // contas estourassem o `f64`. Nesse caso, o erro é `OutOfRange`.
     let out_of_range = || BootstrapError::OutOfRange;
     let average = finite(mean(&replicates)).ok_or_else(out_of_range)?;
     let standard_error = finite(std_dev(&replicates)).ok_or_else(out_of_range)?;
     let bias = finite(Some(average - estimate)).ok_or_else(out_of_range)?;
+    // Os dois limites saem de uma cópia só das réplicas (`quantile_pair`),
+    // sem mudar a ordem delas.
     let alpha = 1.0 - confidence;
-    let lower = finite(quantile(&replicates, alpha / 2.0)).ok_or_else(out_of_range)?;
-    let upper = finite(quantile(&replicates, 1.0 - alpha / 2.0)).ok_or_else(out_of_range)?;
+    let (lower, upper) = quantile_pair(&replicates, alpha / 2.0, 1.0 - alpha / 2.0)
+        .filter(|(lower, upper)| lower.is_finite() && upper.is_finite())
+        .ok_or_else(out_of_range)?;
 
     Ok(BootstrapResult {
         estimate,

@@ -70,7 +70,9 @@ O sorteio é **com reposição**: cada valor sorteado "volta para a urna" e pode
      intervalo     = [quantil α/2 das réplicas ; quantil 1 − α/2 das réplicas]
 ```
 
-O erro padrão é o desvio padrão de sempre, aplicado às réplicas (por isso divide por B − 1). Os quantis seguem a mesma regra da função `quantile` do módulo, explicada no `README.md` de `src/statistics/`.
+O erro padrão é o desvio padrão de sempre, aplicado às réplicas (por isso divide por B − 1). Os quantis seguem a mesma regra da função `quantile` do módulo, explicada no `README.md` de `src/statistics/`. Os dois limites saem de uma única cópia das réplicas.
+
+**Qual intervalo.** Este é o **intervalo percentil**, o mais simples: os limites são os próprios quantis das réplicas. Existem variantes mais elaboradas, como o **BCa** (que corrige o viés e a assimetria das réplicas) e o **bootstrap-t**, que costumam acertar melhor a confiança anunciada em amostras pequenas. Elas não estão nesta versão (veja "Limitações e próximos passos").
 
 **Os sorteios são feitos à mão**, sem pacote pronto (arquivo `random.rs`):
 
@@ -305,7 +307,7 @@ Com n valores, B reamostras e T(n) o custo da estatística numa lista de n valor
 | estatística nos dados (θ̂) | T(n) | o da estatística |
 | B reamostras de n posições sorteadas | O(B·n): cada sorteio custa O(1) em média, porque descartar a "sobra" é raríssimo | O(n): uma única reamostra, reaproveitada |
 | B chamadas da estatística | O(B·T(n)) | O(B) para guardar as réplicas |
-| resumo: média, desvio padrão e dois quantis das réplicas | O(B) | O(B) (cópia para os quantis) |
+| resumo: média, desvio padrão e dois quantis das réplicas | O(B) | O(B) (uma cópia só, para os dois quantis) |
 | **total** | **O(B·(n + T(n)))** | **O(n + B)** |
 
 Para a média, o desvio padrão e a mediana, T(n) = O(n) (a mediana usa o `quickselect` do projeto, que é O(n) até no pior caso). Então o bootstrap com essas estatísticas é **O(B·n)**.
@@ -379,7 +381,7 @@ Esta versão faz o bootstrap mais simples, de propósito. **Não** trata:
 | De onde | O quê | Como é usado |
 |---|---|---|
 | Estatística descritiva, `src/statistics/` (PR #53) | `mean`, `std_dev` (que usa `variance`) e `quantile` | o resumo das réplicas: θ̄*, o erro padrão e os limites do intervalo |
-| Busca, `src/searching/quickselect.rs` (PR #53) e `src/searching/min.rs` (emanumc, PR #5) | `quickselect` e `min` | usados pelo `quantile` para achar os limites sem ordenar as réplicas |
+| Busca, `src/searching/quickselect.rs` (PR #53) e `src/searching/min.rs` (emanumc, PR #5) | `quickselect` e `min` | usados para achar os dois limites numa única cópia das réplicas, sem ordená-las |
 | Ordenação, `src/sorting/insertion_sort.rs` (emanumc, PR #5) | `insertion_sort` | usado pelo `quickselect` para os grupos de 5 |
 
 Ideias aproveitadas, sem copiar código:
