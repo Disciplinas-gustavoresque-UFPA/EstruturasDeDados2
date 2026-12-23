@@ -247,3 +247,66 @@ impl TracePlayer {
         changed
     }
 }
+
+/// Agrupamento de um passo maior com seus subpassos finos.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StepGroup {
+    /// Indice do passo principal (cabecalho) no vetor `steps`.
+    pub header_index: usize,
+    /// Indices dos subpassos finos pertencentes a este passo maior.
+    pub substep_indices: Vec<usize>,
+}
+
+impl StepGroup {
+    /// Retorna `(k, n)` onde `n` e o total de passos finos e `k` e o passo fino atual (`0..=n`).
+    #[must_use]
+    pub fn fine_progress(&self, current_step: usize) -> (usize, usize) {
+        let n = self.substep_indices.len();
+        if n == 0 {
+            return (0, 0);
+        }
+        if current_step < self.substep_indices[0] {
+            (0, n)
+        } else if current_step >= self.substep_indices[n - 1] {
+            (n, n)
+        } else {
+            let k = self
+                .substep_indices
+                .iter()
+                .position(|&idx| idx == current_step)
+                .map_or(0, |pos| pos + 1);
+            (k, n)
+        }
+    }
+
+    /// Indica se `current_step` corresponde ao cabecalho ou a algum subpasso deste grupo.
+    #[must_use]
+    pub fn contains_step(&self, current_step: usize) -> bool {
+        current_step == self.header_index || self.substep_indices.contains(&current_step)
+    }
+}
+
+/// Agrupa uma sequencia linear de [`TraceStep`] em passos maiores com seus subpassos finos.
+#[must_use]
+pub fn group_trace_steps(steps: &[TraceStep]) -> Vec<StepGroup> {
+    let mut groups: Vec<(usize, StepGroup)> = Vec::new();
+    for (idx, step) in steps.iter().enumerate() {
+        if let Some((_, group)) = groups
+            .last_mut()
+            .filter(|(gid, _)| *gid == step.parent_group)
+        {
+            if step.is_substep {
+                group.substep_indices.push(idx);
+            }
+        } else {
+            groups.push((
+                step.parent_group,
+                StepGroup {
+                    header_index: idx,
+                    substep_indices: Vec::new(),
+                },
+            ));
+        }
+    }
+    groups.into_iter().map(|(_, g)| g).collect()
+}

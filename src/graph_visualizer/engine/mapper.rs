@@ -69,7 +69,7 @@ fn apply_event<N, E>(
     inspector: &mut InspectorState,
 ) {
     match event {
-        OwnedGraphEvent::StepBegin { label } => {
+        OwnedGraphEvent::StepBegin { label } | OwnedGraphEvent::SubstepBegin { label } => {
             inspector.step_label.clone_from(label);
         }
         OwnedGraphEvent::Phase { name, index } => {

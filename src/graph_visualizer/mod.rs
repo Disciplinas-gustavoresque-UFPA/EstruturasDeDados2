@@ -23,7 +23,8 @@ mod tests;
 
 pub use engine::{
     AlgorithmCatalog, AlgorithmEntry, AlgorithmOutcome, Compatibility, InspectorState, ParamValue,
-    PlaybackSpeed, PlayerState, RunParams, TracePlayer, apply_steps_up_to, check_compatibility,
+    PlaybackSpeed, PlayerState, RunParams, StepGroup, TracePlayer, apply_steps_up_to,
+    check_compatibility, group_trace_steps,
 };
 pub use layout::{Layout, compute_positions};
 pub use model::{

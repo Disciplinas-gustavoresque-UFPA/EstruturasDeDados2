@@ -3,7 +3,7 @@
 
 use eframe::egui;
 
-use crate::graph_visualizer::engine::{InspectorState, TracePlayer};
+use crate::graph_visualizer::engine::{InspectorState, TracePlayer, group_trace_steps};
 use crate::graph_visualizer::model::CompiledGraph;
 
 /// Desenha o inspetor e retorna `Some(step_idx)` se o usuario clicou em um passo.
@@ -127,14 +127,60 @@ pub fn draw_inspector_panel(
                 }
 
                 ui.separator();
-                ui.strong(format!("Passos ({})", player.step_count()));
+                let steps = player.steps();
+                let groups = group_trace_steps(steps);
+                ui.strong(format!("Passos ({})", groups.len()));
                 let cur = player.current_step().unwrap_or(0);
-                for (i, step) in player.steps().iter().enumerate() {
-                    if ui
-                        .selectable_label(i == cur, format!("{}. {}", i + 1, step.label))
-                        .clicked()
-                    {
-                        jump_to = Some(i);
+
+                for (group_num, group) in groups.iter().enumerate() {
+                    let header = &steps[group.header_index];
+                    if group.substep_indices.is_empty() {
+                        if ui
+                            .selectable_label(
+                                cur == group.header_index,
+                                format!("{}. {}", group_num + 1, header.label),
+                            )
+                            .clicked()
+                        {
+                            jump_to = Some(group.header_index);
+                        }
+                    } else {
+                        let (k, n) = group.fine_progress(cur);
+                        let active_group = group.contains_step(cur);
+                        let id = ui.make_persistent_id(("inspector_step_group", group_num));
+                        let state =
+                            egui::collapsing_header::CollapsingState::load_with_default_open(
+                                ui.ctx(),
+                                id,
+                                false,
+                            );
+                        let header_label = format!("{}. {} ({k}/{n})", group_num + 1, header.label);
+                        state
+                            .show_header(ui, |ui| {
+                                if ui.selectable_label(active_group, header_label).clicked() {
+                                    jump_to = Some(group.header_index);
+                                }
+                            })
+                            .body(|ui| {
+                                for (sub_pos, &sub_idx) in group.substep_indices.iter().enumerate()
+                                {
+                                    let sub = &steps[sub_idx];
+                                    if ui
+                                        .selectable_label(
+                                            cur == sub_idx,
+                                            format!(
+                                                "{}.{} {}",
+                                                group_num + 1,
+                                                sub_pos + 1,
+                                                sub.label
+                                            ),
+                                        )
+                                        .clicked()
+                                    {
+                                        jump_to = Some(sub_idx);
+                                    }
+                                }
+                            });
                     }
                 }
             });

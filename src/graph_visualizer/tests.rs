@@ -343,13 +343,39 @@ fn aco_traced_matches_official_and_emits_iteration_steps() {
     assert_eq!(official.best_path(), traced.best_path());
     assert_eq!(official.pheromones(), traced.pheromones());
     assert_eq!(official.best_cost_history(), traced.best_cost_history());
-    // 1 passo inicial + 12 iteracoes
-    assert_eq!(rec.step_count(), 13);
+    // 1 passo inicial + 12 iteracoes (cada iteracao contem subpassos finos)
+    assert_eq!(rec.group_count(), 13);
+    assert!(rec.step_count() > 13);
     let phase_count = rec
         .all_events()
         .filter(|ev| matches!(ev, OwnedGraphEvent::Phase { name, .. } if name == "iteracao"))
         .count();
     assert_eq!(phase_count, 12);
+}
+
+#[test]
+fn step_grouping_computes_fine_progress_k_of_n() {
+    use crate::graph_visualizer::group_trace_steps;
+
+    let mut rec = TraceRecorder::new();
+    rec.emit(GraphEvent::StepBegin { label: "Init" });
+    rec.emit(GraphEvent::StepBegin { label: "Expande" });
+    rec.emit(GraphEvent::SubstepBegin { label: "Aresta 1" });
+    rec.emit(GraphEvent::SubstepBegin { label: "Aresta 2" });
+    rec.emit(GraphEvent::SubstepBegin { label: "Finaliza" });
+    rec.emit(GraphEvent::StepBegin { label: "Fim" });
+
+    let groups = group_trace_steps(rec.steps());
+    assert_eq!(groups.len(), 3);
+    assert_eq!(groups[0].fine_progress(0), (0, 0));
+    assert_eq!(groups[1].header_index, 1);
+    assert_eq!(groups[1].substep_indices, vec![2, 3, 4]);
+    assert_eq!(groups[1].fine_progress(0), (0, 3));
+    assert_eq!(groups[1].fine_progress(1), (0, 3));
+    assert_eq!(groups[1].fine_progress(2), (1, 3));
+    assert_eq!(groups[1].fine_progress(3), (2, 3));
+    assert_eq!(groups[1].fine_progress(4), (3, 3));
+    assert_eq!(groups[1].fine_progress(5), (3, 3));
 }
 
 #[test]

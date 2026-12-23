@@ -11,4 +11,4 @@ pub use catalog::{AlgorithmCatalog, AlgorithmEntry, AlgorithmOutcome};
 pub use compat::{Compatibility, check_compatibility};
 pub use mapper::{InspectorState, apply_steps_up_to};
 pub use params::{ParamValue, RunParams};
-pub use player::{PlaybackSpeed, PlayerState, TracePlayer};
+pub use player::{PlaybackSpeed, PlayerState, StepGroup, TracePlayer, group_trace_steps};
