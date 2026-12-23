@@ -1,91 +1,79 @@
 use std::{cmp::max, collections::HashMap};
 
-#[derive(
-    PartialEq, 
-    Eq, 
-    PartialOrd, 
-    Ord
-)]
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
 pub struct BMBadCharRule;
 pub struct BMH;
 pub struct BMHS;
 
 /* NOTA: Essa função tem como objetivo, transformar os índices, antes
  * saídos de um vetor, projetados para as strings com índices variádicos
- * por causa do UTF-8. 
- * 
+ * por causa do UTF-8.
+ *
  * NOTA: Essa função possui complexidade O(n), mas
- * essa complexidade é "engolida" pela complexidade 
+ * essa complexidade é "engolida" pela complexidade
  * O(n * m) dos algoritmos.
  */
-pub fn to_str_idx(
-    mut res: Vec<usize>, 
-    txt: &Vec<char>
-) -> Vec<usize> {
-    if res.is_empty() || txt.is_empty() {return res}
+pub fn to_str_idx(mut res: Vec<usize>, txt: &[char]) -> Vec<usize> {
+    if res.is_empty() || txt.is_empty() {
+        return res;
+    }
     let mut acct = 0;
     let mut res_idx = 0;
-    for txt_idx in 0..txt.len() {
+    for (txt_idx, ch) in txt.iter().enumerate() {
         if txt_idx == res[res_idx] {
             res[res_idx] = acct;
             res_idx += 1;
         }
-        if res_idx >= res.len() {break;}
-        acct += txt[txt_idx].len_utf8();
-    } 
-    res  
+        if res_idx >= res.len() {
+            break;
+        }
+        acct += ch.len_utf8();
+    }
+    res
 }
 
 impl BMBadCharRule {
     fn table(pattern: &Vec<char>) -> HashMap<char, i64> {
         let mut table = HashMap::new();
-        
+
         for ch in pattern {
             table.insert(*ch, 0);
         }
 
-
-        for idx in 0..pattern.len()-1 {
-            let _ = table.insert(pattern[idx], idx as i64);
+        for (idx, ch) in pattern.iter().take(pattern.len() - 1).enumerate() {
+            let _ = table.insert(*ch, idx as i64);
         }
 
         table
     }
 
-    pub fn search(
-        txt: &str, 
-        pattern: &str
-    ) -> Vec<usize>{
+    pub fn search(txt: &str, pattern: &str) -> Vec<usize> {
         let mut res = vec![];
 
-        if 
-            txt.is_empty() ||
-            pattern.is_empty()
-        {return res;}
+        if txt.is_empty() || pattern.is_empty() {
+            return res;
+        }
 
         let txt: Vec<char> = txt.chars().collect();
-        let pattern: Vec<char> = pattern.chars().collect(); 
+        let pattern: Vec<char> = pattern.chars().collect();
 
         let table = Self::table(&pattern);
         let mut start = 0;
 
         while start + pattern.len() <= txt.len() {
-            let slice = 
-                &txt[start..start + pattern.len()];
+            let slice = &txt[start..start + pattern.len()];
 
             let mut match_pattern = true;
 
             for idx in (0..pattern.len()).rev() {
-                if 
-                    slice[idx] != pattern[idx]
-                {
+                if slice[idx] != pattern[idx] {
                     match_pattern = false;
 
-                    let jmp = 
-                        if let Some(jmp) = table.get(&slice[idx]) {
-                            idx as i64 - *jmp 
-                        }
-                        else {idx as i64 + 1};
+                    let jmp = if let Some(jmp) = table.get(&slice[idx]) {
+                        idx as i64 - *jmp
+                    } else {
+                        idx as i64 + 1
+                    };
 
                     start += max(1, jmp) as usize;
 
@@ -100,21 +88,22 @@ impl BMBadCharRule {
         }
         to_str_idx(res, &txt)
     }
-
 }
 
-impl BMH{
-    fn table(pattern: &Vec<char>) -> HashMap<char, usize>{
+impl BMH {
+    fn table(pattern: &Vec<char>) -> HashMap<char, usize> {
         let mut table = HashMap::new();
         let size = pattern.len();
 
         for char in pattern {
-            if table.contains_key(char) {continue;}
-            table.insert(*char, size); 
+            if table.contains_key(char) {
+                continue;
+            }
+            table.insert(*char, size);
         }
 
-        for idx in 0..pattern.len()-1 {
-            let Some(content) = table.get_mut(&pattern[idx]) else{
+        for (idx, ch) in pattern.iter().take(pattern.len() - 1).enumerate() {
+            let Some(content) = table.get_mut(ch) else {
                 unreachable!()
             };
 
@@ -124,16 +113,12 @@ impl BMH{
         table
     }
 
-    pub fn search(
-        txt: &str, 
-        pattern: &str
-    ) -> Vec<usize>{
+    pub fn search(txt: &str, pattern: &str) -> Vec<usize> {
         let mut res = vec![];
 
-        if 
-            txt.is_empty() ||
-            pattern.is_empty()
-        {return res;}
+        if txt.is_empty() || pattern.is_empty() {
+            return res;
+        }
 
         let txt: Vec<char> = txt.chars().collect();
         let pattern: Vec<char> = pattern.chars().collect();
@@ -141,26 +126,20 @@ impl BMH{
         let table = Self::table(&pattern);
         let mut start = 0;
 
-        while 
-            start + pattern.len() <= txt.len() 
-        {
+        while start + pattern.len() <= txt.len() {
             let mut is_same = true;
-            let slice = 
-                &txt[start..start + pattern.len()];
+            let slice = &txt[start..start + pattern.len()];
             for idx in (0..pattern.len()).rev() {
-
                 if pattern[idx] != slice[idx] {
                     is_same = false;
-                    start += 
-                        if let Some(jmp) = table.get(&slice[pattern.len()-1]) {
-                            *jmp
-                        }
-                        else {
-                            pattern.len()
-                        };
+                    start += if let Some(jmp) = table.get(&slice[pattern.len() - 1]) {
+                        *jmp
+                    } else {
+                        pattern.len()
+                    };
                     break;
                 }
-            };
+            }
             if is_same {
                 res.push(start);
                 start += 1;
@@ -171,80 +150,71 @@ impl BMH{
 }
 
 impl BMHS {
-    fn table(pattern: &Vec<char>) -> HashMap<char, usize>{
+    fn table(pattern: &Vec<char>) -> HashMap<char, usize> {
         let mut table = HashMap::new();
-        
-        for ch in pattern{
+
+        for ch in pattern {
             table.insert(*ch, pattern.len() + 1);
         }
 
         for idx in 0..pattern.len() {
             table.insert(pattern[idx], pattern.len() - idx);
         }
-        
+
         table
     }
-    pub fn search(
-        txt: &str, 
-        pattern: &str
-    ) -> Vec<usize>{
+    pub fn search(txt: &str, pattern: &str) -> Vec<usize> {
         let mut res = vec![];
 
-        if 
-            txt.is_empty() || 
-            pattern.is_empty() ||
-            pattern.len() > txt.len()
-        {return res}
-        
+        if txt.is_empty() || pattern.is_empty() || pattern.len() > txt.len() {
+            return res;
+        }
+
         let txt: Vec<char> = txt.chars().collect();
         let pattern: Vec<char> = pattern.chars().collect();
-        
+
         let table = Self::table(&pattern);
-        
+
         let mut start = 0;
 
         while start <= txt.len() - pattern.len() {
-            let txt_slice = 
-                &txt[start..start+pattern.len()];
+            let txt_slice = &txt[start..start + pattern.len()];
             let mut is_equal = true;
-            
+
             for idx in 0..pattern.len() {
                 let txt_ch = txt_slice[idx];
-                
 
                 if txt_ch != pattern[idx] {
                     is_equal = false;
-                    if start + pattern.len() >= txt.len() {return to_str_idx(res, &txt)}
+                    if start + pattern.len() >= txt.len() {
+                        return to_str_idx(res, &txt);
+                    }
 
-                    let last = 
-                        txt[start + pattern.len()];
-                    
-                    start += 
-                        if let Some(jmp) = table.get(&last) {
-                            *jmp
-                        }
-                        else {
-                            pattern.len() + 1
-                        };
-                    
+                    let last = txt[start + pattern.len()];
+
+                    start += if let Some(jmp) = table.get(&last) {
+                        *jmp
+                    } else {
+                        pattern.len() + 1
+                    };
+
                     break;
                 }
             }
 
             if is_equal {
                 res.push(start);
-                if start + pattern.len() >= txt.len() {return to_str_idx(res, &txt)}
+                if start + pattern.len() >= txt.len() {
+                    return to_str_idx(res, &txt);
+                }
 
-                let last = 
-                    txt[start + pattern.len()];
-                
-                start += 
-                    if let Some(jmp) = table.get(&last) {
-                        *jmp
-                    }
-                    else {
-                        pattern.len() + 1
-                    };
+                let last = txt[start + pattern.len()];
+
+                start += if let Some(jmp) = table.get(&last) {
+                    *jmp
+                } else {
+                    pattern.len() + 1
+                };
             }
         }
 
@@ -316,10 +286,7 @@ mod tests {
     }
 
     fn caso_exemplo_classico_boyer_moore(busca: fn(&str, &str) -> Vec<usize>) {
-        assert_eq!(
-            busca("GCATCGCAGAGAGTATACAGTACG", "GCAGAGAG"),
-            vec![5]
-        );
+        assert_eq!(busca("GCATCGCAGAGAGTATACAGTACG", "GCAGAGAG"), vec![5]);
     }
 
     fn caso_falha_apos_casamento_parcial_do_sufixo(busca: fn(&str, &str) -> Vec<usize>) {
@@ -440,12 +407,11 @@ mod tests {
                 fn diferencia_maiusculas_e_minusculas() {
                     caso_diferencia_maiusculas_e_minusculas($search_fn);
                 }
-                 
+
                 #[test]
                 fn caracteres_unicode_multibyte() {
                     caso_caracteres_unicode_multibyte($search_fn);
                 }
-                
             }
         };
     }
