@@ -5,6 +5,7 @@ pub mod compression;
 pub mod eertree;
 
 pub mod graph_core;
+pub mod hopcroft_karp;
 
 pub mod searching;
 pub mod sorting;
