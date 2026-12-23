@@ -37,14 +37,6 @@ name = "graph_visualizer"
 path = "src/bin/graph_visualizer.rs"
 required-features = ["graph-visualizer"]
 
-[[example]]
-name = "graph_visualizer_demo"
-required-features = ["graph-visualizer"]
-
-[[example]]
-name = "graph_visualizer_100_nodes"
-required-features = ["graph-visualizer"]
-
 [[bench]]
 name = "kdtree_benchmark"
 harness = false
