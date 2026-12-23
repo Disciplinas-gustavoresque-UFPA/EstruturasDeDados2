@@ -2,6 +2,7 @@ use wasm_bindgen::prelude::*;
 
 pub mod alignment;
 pub mod compression;
+pub mod eertree;
 
 pub mod graph_core;
 
