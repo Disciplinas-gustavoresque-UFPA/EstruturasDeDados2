@@ -3,8 +3,8 @@ use std::error::Error;
 
 use crate::graph_algorithms::{
     AcoConfig, SearchError, SearchPath, aco_path, aco_path_with, aco_search, aco_search_with,
-    bellman_ford_all, bellman_ford_all_with, bellman_ford_path, bellman_ford_path_with,
-    dijkstra_all, dijkstra_all_with, dijkstra_path, dijkstra_path_with,
+    bellman_ford_all, bellman_ford_all_with, bellman_ford_path, bellman_ford_path_with, bfs_all,
+    bfs_path, dijkstra_all, dijkstra_all_with, dijkstra_path, dijkstra_path_with,
 };
 use crate::graph_core::{Direction, Graph, NodeId};
 
@@ -700,6 +700,291 @@ fn aco_vs_dijkstra_consistency_on_grid_graph() {
     // Dijkstra e o limite inferior exato; ACO deve encontrar solucao proxima ou igual ao otimo
     assert!(heuristic.total_cost + 1e-9 >= exact.total_cost);
     assert!(heuristic.total_cost <= exact.total_cost * 1.25);
+}
+
+fn assert_valid_bfs_path<N, E>(
+    graph: &Graph<N, E>,
+    path: &SearchPath,
+    expected_start: NodeId,
+    expected_target: NodeId,
+) {
+    assert!(!path.is_empty());
+    assert_eq!(path.start(), Some(expected_start));
+    assert_eq!(path.target(), Some(expected_target));
+    assert_eq!(path.nodes.len(), path.edges.len() + 1);
+    assert_eq!(path.hop_count(), path.edges.len());
+    assert_eq!(path.total_cost, path.edges.len() as f64);
+
+    let mut seen = HashSet::new();
+    for (idx, pair) in path.nodes.windows(2).enumerate() {
+        let u = pair[0];
+        let v = pair[1];
+        assert!(seen.insert(u), "caminho contem ciclo no vertice {u}");
+        let edge_id = path.edges[idx];
+        assert_eq!(graph.find_edge(u, v), Some(edge_id));
+    }
+    assert!(seen.insert(expected_target));
+}
+
+#[test]
+fn bfs_single_node_and_same_start_target() {
+    for dir in [Direction::Directed, Direction::Undirected] {
+        let mut g: Graph<&str, ()> = Graph::new(dir);
+        let a = g.add_node("A");
+
+        let path = bfs_path(&g, a, a).unwrap().unwrap();
+        assert_valid_bfs_path(&g, &path, a, a);
+        assert_eq!(path.nodes, vec![a]);
+        assert!(path.edges.is_empty());
+        assert_eq!(path.total_cost, 0.0);
+
+        let all = bfs_all(&g, a).unwrap();
+        assert_eq!(all.start(), a);
+        assert_eq!(all.visit_order(), &[a]);
+        assert_eq!(all.depth(a), Some(0));
+        assert_eq!(all.depths(), &[Some(0)]);
+        assert!(all.is_reachable(a));
+        assert_eq!(all.path_to(a), Some(path));
+    }
+}
+
+#[test]
+fn bfs_unreachable_target_and_disconnected_graph() {
+    let mut g = Graph::new_directed();
+    let a = g.add_node("A");
+    let b = g.add_node("B");
+    let c = g.add_node("C");
+    g.add_edge(a, b, ()).unwrap();
+
+    assert_eq!(bfs_path(&g, a, c).unwrap(), None);
+    assert_eq!(bfs_path(&g, b, a).unwrap(), None);
+
+    let all = bfs_all(&g, a).unwrap();
+    assert_eq!(all.visit_order(), &[a, b]);
+    assert_eq!(all.depth(a), Some(0));
+    assert_eq!(all.depth(b), Some(1));
+    assert_eq!(all.depth(c), None);
+    assert!(all.is_reachable(a));
+    assert!(all.is_reachable(b));
+    assert!(!all.is_reachable(c));
+    assert_eq!(all.path_to(c), None);
+    assert_eq!(all.depths(), &[Some(0), Some(1), None]);
+}
+
+#[test]
+fn bfs_level_order_traversal_and_shortest_hop_path_directed() {
+    let mut g = Graph::new_directed();
+    let a = g.add_node("A");
+    let b = g.add_node("B");
+    let c = g.add_node("C");
+    let d = g.add_node("D");
+    let e = g.add_node("E");
+    let f = g.add_node("F");
+
+    // Caminho com menos saltos: A -> C -> F (2 saltos, mesmo com peso alto)
+    // Caminho com mais saltos: A -> B -> D -> E -> F (4 saltos, peso baixo)
+    let _e_ab = g.add_edge(a, b, 1.0).unwrap();
+    let e_ac = g.add_edge(a, c, 100.0).unwrap();
+    let _e_bd = g.add_edge(b, d, 1.0).unwrap();
+    let e_cf = g.add_edge(c, f, 100.0).unwrap();
+    let _e_de = g.add_edge(d, e, 1.0).unwrap();
+    let _e_ef = g.add_edge(e, f, 1.0).unwrap();
+
+    let path = bfs_path(&g, a, f).unwrap().unwrap();
+    assert_valid_bfs_path(&g, &path, a, f);
+    assert_eq!(path.nodes, vec![a, c, f]);
+    assert_eq!(path.edges, vec![e_ac, e_cf]);
+    assert_eq!(path.hop_count(), 2);
+
+    let all = bfs_all(&g, a).unwrap();
+    assert_eq!(all.visit_order(), &[a, b, c, d, f, e]);
+    assert_eq!(all.depth(a), Some(0));
+    assert_eq!(all.depth(b), Some(1));
+    assert_eq!(all.depth(c), Some(1));
+    assert_eq!(all.depth(d), Some(2));
+    assert_eq!(all.depth(f), Some(2));
+    assert_eq!(all.depth(e), Some(3));
+    assert_eq!(all.path_to(f), Some(path));
+
+    // Profundidades em visit_order devem ser monotonicamente nao decrescentes
+    let visited_depths: Vec<usize> = all
+        .visit_order()
+        .iter()
+        .map(|&node| all.depth(node).unwrap())
+        .collect();
+    for pair in visited_depths.windows(2) {
+        assert!(pair[0] <= pair[1]);
+    }
+}
+
+#[test]
+fn bfs_undirected_symmetry_and_cycles() {
+    let mut g = Graph::new_undirected();
+    let a = g.add_node("A");
+    let b = g.add_node("B");
+    let c = g.add_node("C");
+    let d = g.add_node("D");
+    let e = g.add_node("E");
+
+    // Cria ciclos A-B-C-A e B-C-D-E-B
+    g.add_edge(a, b, ()).unwrap();
+    g.add_edge(b, c, ()).unwrap();
+    g.add_edge(c, a, ()).unwrap();
+    g.add_edge(c, d, ()).unwrap();
+    g.add_edge(d, e, ()).unwrap();
+    g.add_edge(e, b, ()).unwrap();
+
+    let all = bfs_all(&g, a).unwrap();
+    assert_eq!(all.visit_order().len(), g.node_count());
+    let unique: HashSet<NodeId> = all.visit_order().iter().copied().collect();
+    assert_eq!(unique.len(), g.node_count());
+
+    let forward = bfs_path(&g, a, d).unwrap().unwrap();
+    let backward = bfs_path(&g, d, a).unwrap().unwrap();
+    assert_valid_bfs_path(&g, &forward, a, d);
+    assert_valid_bfs_path(&g, &backward, d, a);
+    assert_eq!(forward.hop_count(), 2);
+    assert_eq!(backward.hop_count(), 2);
+}
+
+#[test]
+fn bfs_rejects_invalid_nodes_and_handles_out_of_bounds_queries() {
+    let mut g: Graph<&str, ()> = Graph::new_directed();
+    let a = g.add_node("A");
+    let b = g.add_node("B");
+
+    let mut other: Graph<&str, ()> = Graph::new_directed();
+    let _ = other.add_node("0");
+    let _ = other.add_node("1");
+    let foreign = other.add_node("2");
+
+    assert_eq!(
+        bfs_all(&g, foreign).unwrap_err(),
+        SearchError::NodeNotFound(foreign)
+    );
+    assert_eq!(
+        bfs_path(&g, foreign, a).unwrap_err(),
+        SearchError::NodeNotFound(foreign)
+    );
+    assert_eq!(
+        bfs_path(&g, a, foreign).unwrap_err(),
+        SearchError::NodeNotFound(foreign)
+    );
+
+    let res = bfs_all(&g, a).unwrap();
+    assert_eq!(res.depth(foreign), None);
+    assert!(!res.is_reachable(foreign));
+    assert_eq!(res.path_to(foreign), None);
+    assert_eq!(res.depth(b), None);
+    assert!(!res.is_reachable(b));
+}
+
+#[test]
+fn bfs_works_with_custom_non_numeric_edge_weights() {
+    struct Relation {
+        label: &'static str,
+    }
+
+    let mut g = Graph::new_directed();
+    let alice = g.add_node(String::from("Alice"));
+    let bob = g.add_node(String::from("Bob"));
+    let carol = g.add_node(String::from("Carol"));
+
+    let e1 = g.add_edge(alice, bob, Relation { label: "segue" }).unwrap();
+    let e2 = g.add_edge(bob, carol, Relation { label: "segue" }).unwrap();
+
+    let path = bfs_path(&g, alice, carol).unwrap().unwrap();
+    assert_valid_bfs_path(&g, &path, alice, carol);
+    assert_eq!(path.nodes, vec![alice, bob, carol]);
+    assert_eq!(path.edges, vec![e1, e2]);
+    assert_eq!(g.edge_weight(path.edges[0]).unwrap().label, "segue");
+}
+
+#[test]
+fn bfs_sparse_chain_complete_graph_and_dijkstra_unit_weight_consistency() {
+    // Caso esparso: cadeia linear de 200 vertices
+    let n_sparse = 200;
+    let mut chain = Graph::with_capacity(Direction::Directed, n_sparse, n_sparse - 1);
+    let nodes: Vec<_> = (0..n_sparse).map(|i| chain.add_node(i)).collect();
+    for pair in nodes.windows(2) {
+        chain.add_edge(pair[0], pair[1], ()).unwrap();
+    }
+
+    let chain_path = bfs_path(&chain, nodes[0], nodes[n_sparse - 1])
+        .unwrap()
+        .unwrap();
+    assert_valid_bfs_path(&chain, &chain_path, nodes[0], nodes[n_sparse - 1]);
+    assert_eq!(chain_path.hop_count(), n_sparse - 1);
+
+    // Caso denso: grafo completo direcionado D_40
+    let n_dense = 40;
+    let mut dense = Graph::with_capacity(Direction::Directed, n_dense, n_dense * (n_dense - 1));
+    let d_nodes: Vec<_> = (0..n_dense).map(|i| dense.add_node(i)).collect();
+    for i in 0..n_dense {
+        for j in 0..n_dense {
+            if i != j {
+                dense.add_edge(d_nodes[i], d_nodes[j], ()).unwrap();
+            }
+        }
+    }
+
+    let dense_path = bfs_path(&dense, d_nodes[0], d_nodes[n_dense - 1])
+        .unwrap()
+        .unwrap();
+    assert_valid_bfs_path(&dense, &dense_path, d_nodes[0], d_nodes[n_dense - 1]);
+    assert_eq!(dense_path.hop_count(), 1);
+
+    // Consistencia com Dijkstra em malha 6x6 com pesos unitarios
+    let side = 6;
+    let mut grid = Graph::new_undirected();
+    let grid_nodes: Vec<_> = (0..(side * side)).map(|i| grid.add_node(i)).collect();
+    for r in 0..side {
+        for c in 0..side {
+            let u = r * side + c;
+            if c + 1 < side {
+                grid.add_edge(grid_nodes[u], grid_nodes[u + 1], 1.0)
+                    .unwrap();
+            }
+            if r + 1 < side {
+                grid.add_edge(grid_nodes[u], grid_nodes[u + side], 1.0)
+                    .unwrap();
+            }
+        }
+    }
+
+    let start = grid_nodes[0];
+    let goal = grid_nodes[side * side - 1];
+    let bfs_p = bfs_path(&grid, start, goal).unwrap().unwrap();
+    let dij_p = dijkstra_path(&grid, start, goal).unwrap().unwrap();
+
+    assert_valid_bfs_path(&grid, &bfs_p, start, goal);
+    assert_eq!(bfs_p.hop_count(), dij_p.hop_count());
+    assert!((bfs_p.total_cost - dij_p.total_cost).abs() < 1e-9);
+    assert_eq!(bfs_p.hop_count(), 2 * (side - 1));
+}
+
+#[test]
+fn bfs_diamond_equal_hop_paths_is_deterministic_without_revisiting() {
+    let mut g = Graph::new_directed();
+    let a = g.add_node("A");
+    let b = g.add_node("B");
+    let c = g.add_node("C");
+    let d = g.add_node("D");
+
+    let e_ab = g.add_edge(a, b, ()).unwrap();
+    let _e_ac = g.add_edge(a, c, ()).unwrap();
+    let e_bd = g.add_edge(b, d, ()).unwrap();
+    let _e_cd = g.add_edge(c, d, ()).unwrap();
+
+    let all = bfs_all(&g, a).unwrap();
+    assert_eq!(all.visit_order(), &[a, b, c, d]);
+    assert_eq!(all.depth(d), Some(2));
+
+    let path = bfs_path(&g, a, d).unwrap().unwrap();
+    assert_valid_bfs_path(&g, &path, a, d);
+    assert_eq!(path.nodes, vec![a, b, d]);
+    assert_eq!(path.edges, vec![e_ab, e_bd]);
+    assert_eq!(all.path_to(d), Some(path));
 }
 
 #[test]
