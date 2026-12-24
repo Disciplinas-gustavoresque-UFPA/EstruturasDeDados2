@@ -17,8 +17,9 @@
 //! | `analysis.rs` | a resposta contra cada outra coluna, com os avisos |
 //! | `plot.rs` | os gráficos de dispersão e de resíduos em SVG |
 //!
-//! O guia completo, com um exemplo feito à mão e a lista das situações
-//! especiais, está em `docs/estatistica/regressao_linear_simples.md`.
+//! O guia completo, com um exemplo feito à mão, a lista das situações
+//! especiais e a página no navegador, está em
+//! `docs/estatistica/regressao_linear_simples.md`.
 
 mod analysis;
 mod plot;
