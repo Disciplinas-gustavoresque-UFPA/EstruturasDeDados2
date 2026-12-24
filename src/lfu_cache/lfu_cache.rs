@@ -85,10 +85,10 @@ where
         }
 
         // caso 2: chave nova e cache cheia -> remove o menor (frequencia, ordem)
-        if self.dados.len() == self.capacidade {
-            if let Some((_, chave_removida)) = self.indices.pop_first() {
-                self.dados.remove(&chave_removida);
-            }
+        if self.dados.len() == self.capacidade
+            && let Some((_, chave_removida)) = self.indices.pop_first()
+        {
+            self.dados.remove(&chave_removida);
         }
 
         // insere a nova entrada com frequencia inicial 1
