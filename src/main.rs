@@ -1,4 +1,5 @@
 pub mod avl_tree;
+pub mod bloom_filter;
 pub mod bm;
 pub mod data_structures;
 pub mod encryption;
@@ -13,6 +14,5 @@ pub mod statistics;
 pub mod trees;
 pub mod trie;
 pub mod union_find;
-pub mod bloom_filter;
 
 fn main() {}
