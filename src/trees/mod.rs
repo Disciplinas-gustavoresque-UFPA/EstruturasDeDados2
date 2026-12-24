@@ -22,3 +22,5 @@ pub mod lazy_segment_tree;
 pub use lazy_segment_tree::LazySegmentTree;
 pub mod persistent_segment_tree;
 pub use persistent_segment_tree::PersistentSegmentTree;
+pub mod veb_tree;
+pub use veb_tree::VEBTree;

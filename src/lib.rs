@@ -6,12 +6,7 @@ pub mod eertree;
 pub mod fisher_jenks;
 
 pub mod graph_core;
-pub mod hopcroft_karp;
-pub mod isotonic;
 
-pub mod kaplan_meier;
-pub mod otsu;
-pub mod permutation;
 pub mod searching;
 pub mod sorting;
 pub mod sparse_polynomial;
