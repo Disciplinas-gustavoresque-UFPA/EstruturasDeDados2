@@ -95,20 +95,23 @@ impl VEBTree {
             let h = self.high(x);
             let l = self.low(x);
             let cluster_u = Self::lower_sqrt(self.universe);
+            let summary_u = self.clusters.len();
 
-            let cluster = self.clusters[h].get_or_insert_with(|| Box::new(VEBTree::new(cluster_u)));
+            let cluster = self.clusters[h]
+                .get_or_insert_with(|| Box::new(VEBTree::new(cluster_u)));
 
             if cluster.min().is_none() {
                 let summary = self
                     .summary
-                    .get_or_insert_with(|| Box::new(VEBTree::new(self.clusters.len())));
+                    .get_or_insert_with(|| Box::new(VEBTree::new(summary_u)));
+
                 summary.insert(h);
                 cluster.min = Some(l);
                 cluster.max = Some(l);
             } else {
                 cluster.insert(l);
-            }
-        }
+    }
+}
 
         if self.max.is_none_or(|m| x > m) {
             self.max = Some(x);
