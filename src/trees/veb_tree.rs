@@ -90,10 +90,10 @@ impl VEBTree {
             return;
         }
 
-        if let Some(min_val) = self.min {
-            if x < min_val {
-                std::mem::swap(&mut x, &mut self.min.as_mut().unwrap());
-            }
+        if let Some(min_val) = self.min
+            && x < min_val
+        {
+            std::mem::swap(&mut x, self.min.as_mut().unwrap());
         }
 
         if self.universe > 2 {
@@ -131,20 +131,19 @@ impl VEBTree {
             return None;
         }
 
-        if let Some(min_val) = self.min {
-            if x < min_val {
-                return Some(min_val);
-            }
+        if let Some(min_val) = self.min
+            && x < min_val
+        {
+            return Some(min_val);
         }
-
         let h = self.high(x);
         let l = self.low(x);
 
-        if let Some(max_low) = self.clusters[h].as_ref().and_then(|c| c.max()) {
-            if l < max_low {
-                let offset = self.clusters[h].as_ref()?.successor(l)?;
-                return Some(self.index(h, offset));
-            }
+       if let Some(max_low) = self.clusters[h].as_ref().and_then(|c| c.max())
+            && l < max_low
+        {
+            let offset = self.clusters[h].as_ref()?.successor(l)?;
+            return Some(self.index(h, offset));
         }
 
         let next_cluster = self.summary.as_ref()?.successor(h)?;
@@ -162,20 +161,19 @@ impl VEBTree {
             return None;
         }
 
-        if let Some(max_val) = self.max {
-            if x > max_val {
-                return Some(max_val);
-            }
+        if let Some(max_val) = self.max
+            && x > max_val
+        {
+            return Some(max_val);
         }
-
         let h = self.high(x);
         let l = self.low(x);
 
-        if let Some(min_low) = self.clusters[h].as_ref().and_then(|c| c.min()) {
-            if l > min_low {
-                let offset = self.clusters[h].as_ref()?.predecessor(l)?;
-                return Some(self.index(h, offset));
-            }
+        if let Some(min_low) = self.clusters[h].as_ref().and_then(|c| c.min())
+            && l > min_low
+        {
+            let offset = self.clusters[h].as_ref()?.predecessor(l)?;
+            return Some(self.index(h, offset));
         }
 
         if let Some(prev_cluster) = self.summary.as_ref().and_then(|s| s.predecessor(h)) {
@@ -183,12 +181,11 @@ impl VEBTree {
             return Some(self.index(prev_cluster, offset));
         }
 
-        if let Some(min_val) = self.min {
-            if min_val < x {
-                return Some(min_val);
-            }
+        if let Some(min_val) = self.min
+            && min_val < x
+        {
+            return Some(min_val);
         }
-
         None
     }
 }
