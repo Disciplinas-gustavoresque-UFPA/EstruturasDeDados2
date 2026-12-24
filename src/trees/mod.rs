@@ -18,3 +18,7 @@ pub use red_black_tree::RedBlackTree;
 pub use segment_tree::SegmentTree;
 pub use treap::Treap;
 pub use wavelet_tree::WaveletTree;
+pub mod lazy_segment_tree;
+pub use lazy_segment_tree::LazySegmentTree;
+pub mod veb_tree;
+pub use veb_tree::VEBTree;

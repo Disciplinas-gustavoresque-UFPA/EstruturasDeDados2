@@ -1,13 +1,17 @@
 use wasm_bindgen::prelude::*;
 
 pub mod alignment;
-pub mod floyd_warshall;
-pub mod graph_algorithms;
+pub mod compression;
+pub mod eertree;
+pub mod fisher_jenks;
+
 pub mod graph_core;
-pub mod machine_learning;
-pub mod metaheuristics;
+
 pub mod searching;
 pub mod sorting;
+pub mod sparse_polynomial;
+pub mod temporal_network;
+pub mod theil_sen;
 pub mod utils;
 
 #[wasm_bindgen]
