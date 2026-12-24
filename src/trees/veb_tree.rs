@@ -140,7 +140,7 @@ impl VEBTree {
         let l = self.low(x);
 
        if let Some(max_low) = self.clusters[h].as_ref().and_then(|c| c.max())
-            && l < max_low
+           && l < max_low
         {
             let offset = self.clusters[h].as_ref()?.successor(l)?;
             return Some(self.index(h, offset));
