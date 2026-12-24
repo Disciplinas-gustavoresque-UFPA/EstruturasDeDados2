@@ -54,4 +54,54 @@ where
         self.indices.clear();
         self.contador = 0;
     }
+
+    // retorna uma referencia ao valor associado a chave e incrementa freq
+    pub fn get(&mut self, chave: &K) -> Option<&V> {
+        let entry = self.dados.get_mut(chave)?;
+
+        // remove o indice antigo no BTreeMap antes de atualizar frequencia e ordem
+        self.indices.remove(&(entry.frequencia, entry.ordem));
+        entry.frequencia += 1;
+        entry.ordem = self.contador;
+        self.contador += 1;
+
+        self.indices
+            .insert((entry.frequencia, entry.ordem), chave.clone());
+
+        Some(&entry.valor)
+    }
+
+    // insere ou atualiza um par chave-valor na cache; se a cache tiver cheia, remove o item menos frequentemente usado
+    pub fn put(&mut self, chave: K, valor: V) {
+        // caso 1: a chave ja existe, atualiza o valor e incrementa a frequencia
+        if let Some(entry) = self.dados.get_mut(&chave) {
+            self.indices.remove(&(entry.frequencia, entry.ordem));
+            entry.valor = valor;
+            entry.frequencia += 1;
+            entry.ordem = self.contador;
+            self.contador += 1;
+            self.indices.insert((entry.frequencia, entry.ordem), chave);
+            return;
+        }
+
+        // caso 2: chave nova e cache cheia -> remove o menor (frequencia, ordem)
+        if self.dados.len() == self.capacidade {
+            if let Some((_, chave_removida)) = self.indices.pop_first() {
+                self.dados.remove(&chave_removida);
+            }
+        }
+
+        // insere a nova entrada com frequencia inicial 1
+        let ordem = self.contador;
+        self.contador += 1;
+        self.indices.insert((1, ordem), chave.clone());
+        self.dados.insert(
+            chave,
+            Entry {
+                valor,
+                frequencia: 1,
+                ordem,
+            },
+        );
+    }
 }
