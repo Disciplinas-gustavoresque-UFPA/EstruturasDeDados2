@@ -40,3 +40,5 @@ pub use error::SearchError;
 pub use flow::{MaxFlow, dinic, dinic_with, edmonds_karp, edmonds_karp_with};
 pub use mst::{SpanningForest, kruskal, kruskal_with, prim, prim_with};
 pub use result::SearchPath;
+pub mod tarjan;
+pub use tarjan::tarjan_scc;
