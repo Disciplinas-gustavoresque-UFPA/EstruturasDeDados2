@@ -1,3 +1,4 @@
+
 //! Implementação didática de uma árvore de van Emde Boas (vEB Tree) em Rust.
 
 /// Árvore de van Emde Boas para chaves em `0..universe`.
@@ -12,6 +13,7 @@ pub struct VEBTree {
 
 impl VEBTree {
     /// Cria uma árvore vEB para o universo `[0, universe)`.
+    /// O universo é arredondado para a próxima potência de dois.
     pub fn new(universe: usize) -> Self {
         let u = universe.max(2).next_power_of_two();
         let num_clusters = if u <= 2 { 0 } else { Self::high_shift(u) };
@@ -80,7 +82,7 @@ impl VEBTree {
 
     /// Insere `x` no universo da árvore.
     pub fn insert(&mut self, mut x: usize) {
-        if x >= self.universe {
+        if x >= self.universe || self.contains(x) {
             return;
         }
 
@@ -102,7 +104,8 @@ impl VEBTree {
             let cluster_u = Self::lower_sqrt(self.universe);
             let summary_u = self.clusters.len();
 
-            let cluster = self.clusters[h].get_or_insert_with(|| Box::new(VEBTree::new(cluster_u)));
+            let cluster = self.clusters[h]
+                .get_or_insert_with(|| Box::new(VEBTree::new(cluster_u)));
 
             if cluster.min().is_none() {
                 let summary = self
@@ -124,6 +127,10 @@ impl VEBTree {
 
     /// Retorna o menor elemento estritamente maior que `x`.
     pub fn successor(&self, x: usize) -> Option<usize> {
+        if x >= self.universe {
+            return None;
+        }
+
         if self.universe <= 2 {
             if x == 0 && self.max == Some(1) {
                 return Some(1);
@@ -136,11 +143,12 @@ impl VEBTree {
         {
             return Some(min_val);
         }
+
         let h = self.high(x);
         let l = self.low(x);
 
-       if let Some(max_low) = self.clusters[h].as_ref().and_then(|c| c.max())
-           && l < max_low
+        if let Some(max_low) = self.clusters[h].as_ref().and_then(|c| c.max())
+            && l < max_low
         {
             let offset = self.clusters[h].as_ref()?.successor(l)?;
             return Some(self.index(h, offset));
@@ -154,6 +162,10 @@ impl VEBTree {
 
     /// Retorna o maior elemento estritamente menor que `x`.
     pub fn predecessor(&self, x: usize) -> Option<usize> {
+        if x >= self.universe {
+            return self.max;
+        }
+
         if self.universe <= 2 {
             if x == 1 && self.min == Some(0) {
                 return Some(0);
@@ -166,6 +178,7 @@ impl VEBTree {
         {
             return Some(max_val);
         }
+
         let h = self.high(x);
         let l = self.low(x);
 
@@ -186,6 +199,7 @@ impl VEBTree {
         {
             return Some(min_val);
         }
+
         None
     }
 }
@@ -217,5 +231,44 @@ mod tests {
         assert_eq!(veb.predecessor(7), Some(5));
         assert_eq!(veb.predecessor(4), Some(1));
         assert_eq!(veb.predecessor(1), None);
+    }
+
+    #[test]
+    fn test_veb_duplicate_and_out_of_range() {
+        let mut veb = VEBTree::new(16);
+
+        veb.insert(5);
+        veb.insert(5);
+        veb.insert(20);
+
+        assert_eq!(veb.min(), Some(5));
+        assert_eq!(veb.max(), Some(5));
+        assert!(veb.contains(5));
+        assert!(!veb.contains(20));
+    }
+
+    #[test]
+    fn test_veb_empty_and_out_of_range_queries() {
+        let veb = VEBTree::new(16);
+
+        assert_eq!(veb.successor(16), None);
+        assert_eq!(veb.predecessor(16), None);
+        assert_eq!(veb.successor(100), None);
+        assert_eq!(veb.predecessor(100), None);
+    }
+
+    #[test]
+    fn test_veb_universe_two() {
+        let mut veb = VEBTree::new(2);
+
+        veb.insert(0);
+        veb.insert(1);
+
+        assert_eq!(veb.min(), Some(0));
+        assert_eq!(veb.max(), Some(1));
+        assert_eq!(veb.successor(0), Some(1));
+        assert_eq!(veb.successor(1), None);
+        assert_eq!(veb.predecessor(1), Some(0));
+        assert_eq!(veb.predecessor(0), None);
     }
 }
