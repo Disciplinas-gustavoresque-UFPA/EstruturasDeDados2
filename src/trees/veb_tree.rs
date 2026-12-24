@@ -96,9 +96,7 @@ impl VEBTree {
             let l = self.low(x);
             let cluster_u = Self::lower_sqrt(self.universe);
 
-            let cluster = self.clusters[h]
-                .get_or_insert_with(|| Box::new(VEBTree::new(cluster_u)));
-
+           let cluster = self.clusters[h].get_or_insert_with(|| Box::new(VEBTree::new(cluster_u)));
             if cluster.min().is_none() {
                 let summary = self
                     .summary
