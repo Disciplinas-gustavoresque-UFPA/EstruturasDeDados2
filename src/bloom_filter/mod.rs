@@ -1,3 +1,4 @@
+#[allow(clippy::module_inception)]
 pub mod bloom_filter;
 pub mod bloom_filter_custom;
 // For shorter namescope.
