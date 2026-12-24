@@ -1,4 +1,5 @@
 pub mod avl_tree;
+pub mod bloom_filter;
 pub mod bm;
 pub mod data_structures;
 pub mod encryption;
