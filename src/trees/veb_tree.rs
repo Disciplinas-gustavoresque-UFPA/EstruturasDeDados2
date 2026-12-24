@@ -1,4 +1,3 @@
-
 //! Implementação didática de uma árvore de van Emde Boas (vEB Tree) em Rust.
 
 /// Árvore de van Emde Boas para chaves em `0..universe`.
@@ -104,8 +103,7 @@ impl VEBTree {
             let cluster_u = Self::lower_sqrt(self.universe);
             let summary_u = self.clusters.len();
 
-            let cluster = self.clusters[h]
-                .get_or_insert_with(|| Box::new(VEBTree::new(cluster_u)));
+            let cluster = self.clusters[h].get_or_insert_with(|| Box::new(VEBTree::new(cluster_u)));
 
             if cluster.min().is_none() {
                 let summary = self
