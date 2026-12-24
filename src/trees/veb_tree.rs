@@ -1,3 +1,4 @@
+
 //! Implementação didática de uma árvore de van Emde Boas (vEB Tree) em Rust.
 
 /// Árvore de van Emde Boas para chaves em `0..universe`.
@@ -15,6 +16,7 @@ impl VEBTree {
     pub fn new(universe: usize) -> Self {
         let u = universe.max(2).next_power_of_two();
         let num_clusters = if u <= 2 { 0 } else { Self::high_shift(u) };
+
         Self {
             universe: u,
             min: None,
@@ -61,13 +63,17 @@ impl VEBTree {
         if x >= self.universe {
             return false;
         }
+
         if self.min == Some(x) || self.max == Some(x) {
             return true;
         }
+
         if self.universe <= 2 {
             return false;
         }
+
         let h = self.high(x);
+
         self.clusters[h]
             .as_ref()
             .is_some_and(|c| c.contains(self.low(x)))
@@ -110,8 +116,8 @@ impl VEBTree {
                 cluster.max = Some(l);
             } else {
                 cluster.insert(l);
-    }
-}
+            }
+        }
 
         if self.max.is_none_or(|m| x > m) {
             self.max = Some(x);
@@ -145,6 +151,7 @@ impl VEBTree {
 
         let next_cluster = self.summary.as_ref()?.successor(h)?;
         let offset = self.clusters[next_cluster].as_ref()?.min()?;
+
         Some(self.index(next_cluster, offset))
     }
 
@@ -183,6 +190,7 @@ impl VEBTree {
                 return Some(min_val);
             }
         }
+
         None
     }
 }
@@ -194,6 +202,7 @@ mod tests {
     #[test]
     fn test_veb_basic_operations() {
         let mut veb = VEBTree::new(16);
+
         assert_eq!(veb.min(), None);
         assert_eq!(veb.max(), None);
 
