@@ -99,6 +99,7 @@ impl VEBTree {
             let cluster = self.clusters[h].get_or_insert_with(|| Box::new(VEBTree::new(cluster_u)));
 
             if cluster.min().is_none() {
+                let summary = self
                     .summary
                     .get_or_insert_with(|| Box::new(VEBTree::new(self.clusters.len())));
                 summary.insert(h);
