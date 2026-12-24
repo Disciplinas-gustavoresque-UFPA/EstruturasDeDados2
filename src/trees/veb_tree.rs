@@ -91,7 +91,7 @@ impl VEBTree {
             }
         }
 
-      if self.universe > 2 {
+          if self.universe > 2 {
             let h = self.high(x);
             let l = self.low(x);
             let cluster_u = Self::lower_sqrt(self.universe);
