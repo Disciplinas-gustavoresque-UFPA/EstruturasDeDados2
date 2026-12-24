@@ -4,7 +4,7 @@ pub mod alignment;
 pub mod compression;
 pub mod eertree;
 pub mod fisher_jenks;
-
+pub mod floyd_warshall;
 pub mod graph_core;
 
 pub mod searching;
