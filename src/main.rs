@@ -7,6 +7,7 @@ pub mod pattern_matching;
 pub mod pca;
 #[allow(dead_code)]
 pub mod radix_tree;
+pub mod ring_buffer;
 pub mod searching;
 pub mod sorting;
 pub mod statistics;
