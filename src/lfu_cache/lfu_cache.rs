@@ -105,3 +105,90 @@ where
         );
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_estado_inicial() {
+        let mut cache: LfuCache<&str, i32> = LfuCache::new(3);
+        assert_eq!(cache.capacity(), 3);
+        assert_eq!(cache.len(), 0);
+        assert!(cache.is_empty());
+        assert_eq!(cache.get(&"a"), None);
+    }
+
+    #[test]
+    fn test_put_get_e_atualizacao() {
+        let mut cache = LfuCache::new(2);
+        cache.put("a", 1);
+        cache.put("b", 2);
+
+        assert_eq!(cache.len(), 2);
+        assert_eq!(cache.get(&"a"), Some(&1));
+
+        // atualiza o valor de a e incrementa sua frequencia de novo
+        cache.put("a", 10);
+        assert_eq!(cache.len(), 2);
+        assert_eq!(cache.get(&"a"), Some(&10));
+        assert_eq!(cache.get(&"b"), Some(&2));
+    }
+
+    #[test]
+    fn test_eviction_menor_frequencia() {
+        let mut cache = LfuCache::new(2);
+        cache.put(1, "um");
+        cache.put(2, "dois");
+
+        // acessa a chave 1 para ela ficar com frequencia maior que a chave 2
+        assert_eq!(cache.get(&1), Some(&"um"));
+
+        // ao inserir 3 a chave 2 (menor frequencia) deve ser removida
+        cache.put(3, "tres");
+        assert_eq!(cache.len(), 2);
+        assert_eq!(cache.get(&2), None);
+        assert_eq!(cache.get(&1), Some(&"um"));
+        assert_eq!(cache.get(&3), Some(&"tres"));
+    }
+
+    #[test]
+    fn test_eviction_desempate_lru() {
+        let mut cache = LfuCache::new(2);
+        cache.put(1, "um");
+        cache.put(2, "dois");
+
+        // ambas tem frequencia 2 mas a chave 1 foi acessada antes (mais antiga)
+        assert_eq!(cache.get(&1), Some(&"um"));
+        assert_eq!(cache.get(&2), Some(&"dois"));
+
+        // no empate de frequencia a chave 1 deve ser removida (lru/fifo)
+        cache.put(3, "tres");
+        assert_eq!(cache.get(&1), None);
+        assert_eq!(cache.get(&2), Some(&"dois"));
+        assert_eq!(cache.get(&3), Some(&"tres"));
+    }
+
+    #[test]
+    fn test_clear() {
+        let mut cache = LfuCache::new(2);
+        cache.put("a", 1);
+        cache.put("b", 2);
+
+        cache.clear();
+        assert!(cache.is_empty());
+        assert_eq!(cache.len(), 0);
+        assert_eq!(cache.capacity(), 2);
+        assert_eq!(cache.get(&"a"), None);
+
+        // deve continuar funcionando normalmente depois do clear
+        cache.put("c", 3);
+        assert_eq!(cache.get(&"c"), Some(&3));
+    }
+
+    #[test]
+    #[should_panic(expected = "A capacidade deve ser maior que zero")]
+    fn test_capacidade_zero_panic() {
+        let _cache: LfuCache<i32, i32> = LfuCache::new(0);
+    }
+}
