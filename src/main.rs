@@ -1,6 +1,7 @@
 pub mod avl_tree;
 pub mod bloom_filter;
 pub mod bm;
+pub mod d_ary_heap;
 pub mod data_structures;
 pub mod encryption;
 pub mod graphs;
