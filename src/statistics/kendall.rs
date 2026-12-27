@@ -70,7 +70,7 @@ use super::helpers::{is_valid, sorted_pairs};
 ///    `merge_sort` da biblioteca). Nos blocos de valores iguais, contar os
 ///    pares empatados em x (n₁) e os empatados em x **e** em y (n₃).
 /// 2. **Contar as inversões de y.** Com x em ordem, um par i < j é
-///    discordante exatamente quando y[i] > y[j], o que se chama uma
+///    discordante exatamente quando `y[i] > y[j]`, o que se chama uma
 ///    **inversão** da sequência de y. As inversões são contadas enquanto y é
 ///    ordenado por intercalação (função `count_inversions`, abaixo). Isso dá D.
 /// 3. **Contar os empates em y.** Com y já ordenado, os blocos de valores
@@ -113,6 +113,16 @@ use super::helpers::{is_valid, sorted_pairs};
 ///
 /// A força bruta, que olha cada par, é Θ(n²). Ela está nos testes deste
 /// arquivo, como referência para conferir esta função.
+///
+/// # Referências
+///
+/// - Kendall, M. G. (1938). A new measure of rank correlation. *Biometrika*,
+///   30(1–2), 81–93.
+/// - Kendall, M. G. (1945). The treatment of ties in ranking problems.
+///   *Biometrika*, 33(3), 239–251.
+/// - Knight, W. R. (1966). A computer method for calculating Kendall's tau
+///   with ungrouped data. *Journal of the American Statistical Association*,
+///   61(314), 436–439.
 pub fn kendall_tau(x: &[f64], y: &[f64]) -> Option<f64> {
     // Passo 0: as listas precisam ter o mesmo tamanho, pelo menos 2 pares e
     // só números finitos (a mesma regra das outras medidas do módulo).
@@ -182,7 +192,7 @@ fn tied_pairs<T>(sorted: &[T], same: impl Fn(&T, &T) -> bool) -> u64 {
 }
 
 /// Ordena `values` em ordem crescente e devolve quantas **inversões** a lista
-/// tinha: pares de posições i < j com values[i] > values[j]. Valores iguais
+/// tinha: pares de posições i < j com `values[i] > values[j]`. Valores iguais
 /// não contam como inversão.
 ///
 /// É o merge sort com uma conta a mais. Ao intercalar as duas metades já

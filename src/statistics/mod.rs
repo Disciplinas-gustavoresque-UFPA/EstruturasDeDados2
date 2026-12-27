@@ -2,9 +2,9 @@
 //!
 //! Medidas-resumo de uma lista de números: média, moda, variância, desvio
 //! padrão, coeficiente de variação, amplitude, quantis, quartis, intervalo
-//! interquartílico, resumo de cinco números, covariância e correlação, e o
-//! resumo completo (`summary`), que calcula todas as medidas de uma lista de
-//! uma vez.
+//! interquartílico, resumo de cinco números, covariância, as correlações de
+//! Pearson e de Kendall, e o resumo completo (`summary`), que calcula todas
+//! as medidas de uma lista de uma vez.
 //!
 //! Cada medida está num arquivo próprio desta pasta. O guia completo, com
 //! exemplos de uso, como rodar os testes e a análise de complexidade, está no

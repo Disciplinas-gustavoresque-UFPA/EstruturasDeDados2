@@ -1,12 +1,12 @@
 # Estatística descritiva
 
-Este módulo calcula as **medidas-resumo** de uma lista de números: média, moda, variância, desvio padrão, coeficiente de variação, amplitude, quantis, quartis, intervalo interquartílico, resumo de cinco números, covariância e correlação.
+Este módulo calcula as **medidas-resumo** de uma lista de números: média, moda, variância, desvio padrão, coeficiente de variação, amplitude, quantis, quartis, intervalo interquartílico, resumo de cinco números, covariância e as correlações de Pearson e de Kendall.
 
-Cada medida tem a sua própria função, num arquivo próprio desta pasta. A função `summary` calcula de uma vez todas as medidas de **uma** lista. Covariância e correlação ficam de fora dela, porque precisam de **duas** listas.
+Cada medida tem a sua própria função, num arquivo próprio desta pasta. A função `summary` calcula de uma vez todas as medidas de **uma** lista. Covariância e as correlações ficam de fora dela, porque precisam de **duas** listas.
 
 O código foi escrito para ser **lido e estudado**. Cada função tem uma explicação com a fórmula, um exemplo feito passo a passo, os casos em que não há resposta e a análise de complexidade.
 
-**Os algoritmos foram implementados à mão.** O módulo não usa nenhum pacote externo (o `Cargo.toml` não tem dependências). Para ordenar, ele usa o `merge_sort` da própria biblioteca (`src/sorting/merge_sort.rs`). Para achar a mediana e os quantis **sem** ordenar, usa o `quickselect` da própria biblioteca (`src/searching/quickselect.rs`, que entrou junto com este módulo). Da linguagem, usa as listas (`Vec`), texto e impressão, e os **iteradores** (`iter`, `map`, `sum`, `zip`, `fold`...) para percorrer as listas, que é a forma usual de escrever passadas em Rust. Nenhum algoritmo de estatística, ordenação ou seleção vem pronto.
+**Os algoritmos foram implementados à mão.** O módulo não usa nenhum pacote externo (o `Cargo.toml` não tem dependências). Para ordenar, ele usa o `merge_sort` da própria biblioteca (`src/sorting/merge_sort.rs`). Para achar a mediana e os quantis **sem** ordenar, usa o `quickselect` da própria biblioteca (`src/searching/quickselect.rs`, que entrou junto com este módulo). Para contar os pares em ordem trocada na correlação de Kendall, usa um merge sort que conta enquanto junta, escrito em `kendall.rs`. Da linguagem, usa as listas (`Vec`), texto e impressão, e os **iteradores** (`iter`, `map`, `sum`, `zip`, `fold`...) para percorrer as listas, que é a forma usual de escrever passadas em Rust. Nenhum algoritmo de estatística, ordenação ou seleção vem pronto.
 
 ---
 
@@ -27,9 +27,10 @@ O código foi escrito para ser **lido e estudado**. Cada função tem uma explic
 | Resumo de cinco números | `five_number_summary(dados)` | `five_number.rs` | mínimo, Q1, mediana, Q3 e máximo |
 | Covariância | `covariance(x, y)` | `covariance.rs` | se duas listas pareadas variam juntas |
 | Correlação de Pearson | `correlation(x, y)` | `correlation.rs` | a força da relação linear, de −1 a 1 |
+| Correlação de Kendall | `kendall_tau(x, y)` | `kendall.rs` | se as duas listas sobem (ou descem) juntas, olhando só a ordem dos valores, de −1 a 1 |
 | Resumo completo | `summary(dados)` | `summary.rs` | todas as medidas de uma lista, prontas para imprimir |
 
-O arquivo `helpers.rs` guarda as regras usadas por todos: conferir se a lista é válida, fazer uma cópia ordenada (com o `merge_sort`) e achar o valor de uma posição da lista ordenada sem ordenar (com o `quickselect`). Nos dois casos, os valores são "embrulhados" num tipo que tem ordem total (o `f64` sozinho não tem, por causa do `NaN`).
+O arquivo `helpers.rs` guarda as regras usadas por todos: conferir se a lista é válida, fazer uma cópia ordenada da lista ou dos pares (x, y) (com o `merge_sort`) e achar o valor de uma posição da lista ordenada sem ordenar (com o `quickselect`). Nos dois casos, os valores são "embrulhados" num tipo que tem ordem total (o `f64` sozinho não tem, por causa do `NaN`).
 
 ### Outros módulos desta pasta
 
@@ -60,7 +61,8 @@ Todas as funções devolvem um `Option`:
 | Coeficiente de variação | há menos de 2 valores, ou a média é zero |
 | Quantil | `p` está fora do intervalo de 0 a 1 |
 | Covariância | as listas têm tamanhos diferentes, ou há menos de 2 pares |
-| Correlação | os casos da covariância, ou uma das listas é constante (todos os valores iguais) |
+| Correlação de Pearson | os casos da covariância, ou uma das listas é constante (todos os valores iguais) |
+| Correlação de Kendall | os mesmos casos da correlação de Pearson |
 
 ---
 
@@ -95,6 +97,18 @@ Q3 ................... 6.5000
 Máximo ............... 9.0000
 IQR .................. 2.5000
 Amplitude ............ 7.0000
+```
+
+Com duas listas pareadas, as duas correlações:
+
+```rust
+use crate::statistics::{correlation, kendall_tau};
+
+let x = [2.0, 4.0, 4.0, 5.0, 7.0, 9.0];
+let y = [1.0, 3.0, 2.0, 5.0, 6.0, 8.0];
+
+println!("{:?}", correlation(&x, &y)); // Some(0.9713469033629034)
+println!("{:?}", kendall_tau(&x, &y)); // Some(0.9660917830792959)
 ```
 
 **Tem números inteiros?** As funções recebem números decimais (`f64`). Converta antes:
@@ -171,6 +185,13 @@ Se você está começando no Rust, esta tabela explica cada recurso da linguagem
 | `#[derive(...)]` | pede ao Rust para gerar sozinho habilidades simples: `Debug` (mostrar o conteúdo), `Clone` e `Copy` (copiar), `PartialEq` (comparar com `==`) | `quartiles.rs` |
 | `impl Trait for Tipo` | "ensina" uma habilidade a um tipo. Um *trait* é um contrato, como "sei me comparar" (`Ord`) ou "sei me imprimir" (`Display`) | `helpers.rs`, `summary.rs` |
 | `self` e `self.0` | o próprio valor; o primeiro campo de um tipo como `Sortable(f64)` | `helpers.rs` |
+| `(a, b)` e `.0` | um **par** de valores; `.0` é o primeiro valor do par (e `.1`, o segundo) | `a.0 == b.0` em `kendall.rs` |
+| `u64` | um número inteiro sem sinal (nunca negativo) de 64 bits, bom para contagens grandes | `kendall.rs` |
+| `.saturating_sub(1)` | subtrai 1, mas para no 0 em vez de dar erro quando o número já é 0 | `kendall.rs` |
+| `fn nome<T>(...)` | uma função que serve para **qualquer tipo** `T` (aqui: listas de números ou de pares) | `tied_pairs` em `kendall.rs` |
+| `impl Fn(&T, &T) -> bool` | um parâmetro que é uma **função**: recebe dois valores e responde sim ou não | `tied_pairs` em `kendall.rs` |
+| `.split_at_mut(k)` | corta a lista em duas partes (antes e depois da posição `k`) que podem ser alteradas separadamente | `kendall.rs` |
+| `.copy_from_slice(outra)` | copia todos os valores de `outra` para dentro da lista, de uma vez | `kendall.rs` |
 | `Ordering::Less`, `Greater`, `Equal` | a resposta de uma comparação: menor, maior ou igual | `helpers.rs` |
 | `f64::NAN`, `f64::INFINITY` | os valores especiais "não é um número" e infinito | testes |
 | `#[cfg(test)] mod tests` e `#[test]` | o bloco de testes, que só é compilado ao rodar `cargo test`; cada `#[test]` marca um teste | fim de cada arquivo |
@@ -220,7 +241,7 @@ São duas medidas:
 
 ### Grupo 1: tempo O(n) e espaço O(1). As medidas que só "passam" pela lista
 
-**Quais são:** média, variância, desvio padrão, coeficiente de variação, amplitude, covariância e correlação.
+**Quais são:** média, variância, desvio padrão, coeficiente de variação, amplitude, covariância e correlação de Pearson.
 
 **Por que O(n) de tempo.** Essas funções percorrem a lista do começo ao fim um **número fixo** de vezes. A variância, por exemplo: confere os dados (uma passada), calcula a média (outra passada) e soma os desvios ao quadrado (mais uma). Se a lista dobra de tamanho, cada passada dobra, e o trabalho total também dobra. O trabalho cresce **na mesma proporção** de n, e é isso que O(n) quer dizer.
 
@@ -289,6 +310,42 @@ Ao dobrar n, o trabalho de n log n fica **um pouco mais que o dobro**. É pior q
 
 **Por que O(n) de espaço.** A cópia ordenada tem o mesmo tamanho da lista. A cópia existe para **não alterar os dados de quem chamou a função**. O preço é uma memória proporcional a n.
 
+### Correlação de Kendall: de Θ(n²) para Θ(n log n)
+
+**O jeito direto.** A correlação de Kendall compara todos os pares de observações: são n × (n − 1) ÷ 2 pares, então o trabalho cresce como **n²**. Ao dobrar n, ele quadruplica.
+
+**A ideia de Knight (1966).** Depois de ordenar os pares (x, y) por x, um par é discordante exatamente quando os seus y estão em ordem trocada, o que se chama uma **inversão**. E as inversões podem ser contadas **durante** um merge sort: na hora de juntar as duas metades, quando o próximo valor sai da metade da direita, ele forma uma inversão com cada valor que ainda resta na metade da esquerda, e a conta soma todos de uma vez.
+
+Exemplo, com x já em ordem e y = [3, 1, 2, 5, 4]:
+
+```text
+dividir:        [3, 1]        [2, 5, 4]
+dentro de cada:  (3, 1) → 1    (5, 4) → 1
+juntar [1, 3] com [2, 4, 5]:
+  sai 2 (direita), ainda resta o 3 na esquerda → +1, o par (3, 2)
+total: 1 + 1 + 1 = 3 inversões → D = 3
+```
+
+**O custo.** A contagem é o próprio merge sort, com uma soma a mais na hora de juntar:
+
+```text
+T(n) = 2·T(n/2) + n
+```
+
+Pelo Teorema Mestre (caso 2: a = 2, b = 2, f(n) = n = n^(log₂ 2)), dá **Θ(n log n)**. A ordenação dos pares também custa n log n, e as contagens de empates são passadas de n. No total, **Θ(n log n)**.
+
+**Medido.** Tempo em milissegundos, comparando a força bruta (que olha cada par) com o algoritmo de Knight, num Apple M5, compilado com `--release` (mediana de 5 rodadas):
+
+| n | força bruta | Knight |
+|---|---|---|
+| 4.000 | 10,9 ms | 0,40 ms |
+| 8.000 | 37,4 ms (×3,4) | 1,0 ms |
+| 16.000 | 149,7 ms (×4,0) | 2,2 ms |
+| 32.000 | 600,8 ms (×4,0) | 4,9 ms (×2,2) |
+| 1.024.000 | — | 199,4 ms |
+
+Ao dobrar n, a força bruta quadruplica e o Knight pouco mais que dobra. Com 1.024.000 valores, o Knight leva 0,2 segundo; a força bruta levaria cerca de 10 minutos (600,8 ms × 4⁵ ≈ 615 s).
+
 ### Por que o resumo completo ordena uma vez só
 
 Se o `summary` simplesmente chamasse as funções públicas, a lista seria ordenada **4 vezes**: uma em `mode`, uma em `quartiles`, uma em `iqr` e uma em `five_number_summary`. Na notação O, 4 · n log n continua O(n log n), a mesma classe. **Na prática, porém, a parte da ordenação, que é a mais cara, ficaria cerca de 4 vezes mais lenta.** Por isso o `summary` ordena **uma vez** e reaproveita a lista ordenada com as funções internas `quantile_sorted` (O(1) por consulta) e `mode_sorted` (O(n)). A moda precisa da lista ordenada de qualquer forma, então, para o resumo, ordenar uma vez sai mais barato que chamar o `quickselect` várias vezes.
@@ -309,7 +366,8 @@ Se o `summary` simplesmente chamasse as funções públicas, a lista seria orden
 | Coeficiente de variação | O(n) | O(1) | média + desvio padrão |
 | Amplitude | O(n) | O(1) | conferência + 1 passada guardando o mínimo e o máximo |
 | Covariância | O(n) | O(1) | conferência + duas médias + passada dos produtos dos desvios |
-| Correlação | O(n) | O(1) | conferência + médias + maior valor absoluto + 3 passadas de somas |
+| Correlação de Pearson | O(n) | O(1) | conferência + médias + maior valor absoluto + 3 passadas de somas |
+| Correlação de Kendall | O(n log n) | O(n) | ordenação dos pares + merge sort que conta as inversões + passadas contando blocos |
 | Quantil e mediana | O(n) | O(n) | cópia + `quickselect` (O(n) no pior caso) + 1 passada pelo vizinho |
 | Moda | O(n log n) | O(n) | ordenação da cópia + 1 passada contando blocos |
 | Quartis, IQR e resumo de 5 números | O(n log n) | O(n) | **uma** ordenação + 3 ou 5 consultas de O(1) |
