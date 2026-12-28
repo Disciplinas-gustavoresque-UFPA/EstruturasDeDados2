@@ -1,4 +1,4 @@
-use super::helpers::{is_valid, select_with_next};
+use super::helpers::{is_valid, select_two_with_next, select_with_next};
 
 /// Calcula o **quantil p** de uma lista de números.
 ///
@@ -77,6 +77,43 @@ pub fn quantile(data: &[f64], p: f64) -> Option<f64> {
 
     // Passo 4: andar a fração f do caminho entre os dois.
     Some(interpolate(low, high, f))
+}
+
+/// Versão interna: calcula **dois quantis** da mesma lista, `first_p` e
+/// `second_p`, conferindo e copiando a lista uma vez só.
+///
+/// O resultado é exatamente o mesmo de chamar [`quantile`] duas vezes:
+/// `(quantile(data, first_p), quantile(data, second_p))`. A diferença está no
+/// trabalho. Duas chamadas de `quantile` conferem e copiam a lista duas
+/// vezes; aqui a conferência e a cópia são feitas uma vez, e os dois valores
+/// são achados pelo `quickselect` na mesma cópia (veja
+/// `select_two_with_next`). O bootstrap usa esta função para os dois limites
+/// do intervalo de confiança.
+///
+/// # Quando a resposta é `None`
+///
+/// Nos mesmos casos de `quantile`: lista vazia, lista com `NaN` ou infinito,
+/// ou algum dos dois `p` fora do intervalo de 0 a 1.
+///
+/// # Complexidade
+///
+/// - Tempo: O(n). Uma conferência, uma cópia e duas buscas na mesma cópia.
+/// - Espaço: O(n), uma cópia só (a lista original não muda).
+pub(super) fn quantile_pair(data: &[f64], first_p: f64, second_p: f64) -> Option<(f64, f64)> {
+    // Passo 1: conferir os dados e os dois p, uma vez só.
+    if !is_valid(data) || !(0.0..=1.0).contains(&first_p) || !(0.0..=1.0).contains(&second_p) {
+        return None;
+    }
+
+    // Passo 2: as duas posições procuradas.
+    let (i, f) = position(data.len(), first_p);
+    let (j, g) = position(data.len(), second_p);
+
+    // Passo 3: os vizinhos de cada posição, numa cópia só.
+    let ((low_i, high_i), (low_j, high_j)) = select_two_with_next(data, i, j);
+
+    // Passo 4: andar a fração do caminho em cada par de vizinhos.
+    Some((interpolate(low_i, high_i, f), interpolate(low_j, high_j, g)))
 }
 
 /// Versão interna: calcula o quantil numa lista **já ordenada**.
@@ -236,5 +273,71 @@ mod tests {
             let p = step as f64 / 20.0;
             assert_eq!(quantile(&data, p), Some(quantile_sorted(&sorted, p)));
         }
+    }
+
+    #[test]
+    fn test_pair_agrees_with_two_calls() {
+        // Todas as listas de 1 a 5 valores tirados de {−1; 0; 0,5; 2}, com
+        // repetições, e todos os pares de p da grade 0; 0,1; ...; 1 (inclusive
+        // p de baixo maior que o de cima): o par dá exatamente o mesmo que
+        // duas chamadas de `quantile`.
+        use super::quantile_pair;
+
+        let values = [-1.0, 0.0, 0.5, 2.0];
+        let mut lists_checked = 0;
+        for n in 1..=5 {
+            for code in 0..4_usize.pow(n) {
+                let mut data = Vec::new();
+                let mut rest = code;
+                for _ in 0..n {
+                    data.push(values[rest % 4]);
+                    rest /= 4;
+                }
+                for a in 0..=10 {
+                    for b in 0..=10 {
+                        let (p, q) = (a as f64 / 10.0, b as f64 / 10.0);
+                        let expected = (quantile(&data, p).unwrap(), quantile(&data, q).unwrap());
+                        assert_eq!(quantile_pair(&data, p, q), Some(expected), "{data:?}");
+                    }
+                }
+                lists_checked += 1;
+            }
+        }
+        assert_eq!(lists_checked, 4 + 16 + 64 + 256 + 1024);
+    }
+
+    #[test]
+    fn test_pair_with_extreme_values() {
+        use super::quantile_pair;
+
+        let data = [-f64::MAX, f64::MAX];
+        assert_eq!(
+            quantile_pair(&data, 0.025, 0.975),
+            Some((
+                quantile(&data, 0.025).unwrap(),
+                quantile(&data, 0.975).unwrap()
+            ))
+        );
+    }
+
+    #[test]
+    fn test_pair_refuses_the_same_cases() {
+        use super::quantile_pair;
+
+        assert_eq!(quantile_pair(&[], 0.1, 0.9), None);
+        assert_eq!(quantile_pair(&[1.0, f64::NAN, 3.0], 0.1, 0.9), None);
+        assert_eq!(quantile_pair(&X, -0.1, 0.9), None);
+        assert_eq!(quantile_pair(&X, 0.1, 1.5), None);
+        assert_eq!(quantile_pair(&X, f64::NAN, 0.9), None);
+        assert_eq!(quantile_pair(&X, 0.1, f64::NAN), None);
+    }
+
+    #[test]
+    fn test_pair_keeps_original_order() {
+        use super::quantile_pair;
+
+        let data = vec![9.0, 2.0, 5.0, 2.0, 7.0];
+        let _ = quantile_pair(&data, 0.025, 0.975);
+        assert_eq!(data, vec![9.0, 2.0, 5.0, 2.0, 7.0]);
     }
 }

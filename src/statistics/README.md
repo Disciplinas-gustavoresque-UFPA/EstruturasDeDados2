@@ -31,6 +31,15 @@ O código foi escrito para ser **lido e estudado**. Cada função tem uma explic
 
 O arquivo `helpers.rs` guarda as regras usadas por todos: conferir se a lista é válida, fazer uma cópia ordenada (com o `merge_sort`) e achar o valor de uma posição da lista ordenada sem ordenar (com o `quickselect`). Nos dois casos, os valores são "embrulhados" num tipo que tem ordem total (o `f64` sozinho não tem, por causa do `NaN`).
 
+### Outros módulos desta pasta
+
+Duas subpastas usam as medidas acima para responder perguntas maiores. Cada uma tem um guia próprio, com um exemplo feito à mão:
+
+| Módulo | Pasta | O que responde | Guia |
+|---|---|---|---|
+| Regressão linear simples | `regression/` | quando x aumenta, y tende a aumentar (ou diminuir) junto? | `docs/estatistica/regressao_linear_simples.md` |
+| Bootstrap | `bootstrap/` | quanto uma estimativa (média, mediana, um quantil...) mudaria com outra amostra? Dá o erro padrão, o viés e um intervalo de confiança | `docs/estatistica/bootstrap.md` |
+
 ---
 
 ## O que significa `None`
