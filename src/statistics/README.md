@@ -117,6 +117,8 @@ if let Some(k) = kendall_tau_details(&x, &y) {
 }
 ```
 
+**Sem escrever código:** a pasta [`web/kendall/`](../../web/kendall/) tem uma página que calcula o Kendall no navegador, com exemplos ou com os seus dados (cole uma tabela ou abra um arquivo CSV). A página só mostra o resultado: toda a conta está aqui, em `kendall.rs`.
+
 **Tem números inteiros?** As funções recebem números decimais (`f64`). Converta antes:
 
 ```rust
@@ -320,7 +322,7 @@ Ao dobrar n, o trabalho de n log n fica **um pouco mais que o dobro**. É pior q
 
 **O jeito direto.** A correlação de Kendall compara todos os pares de observações: são n × (n − 1) ÷ 2 pares, então o trabalho cresce como **n²**. Ao dobrar n, ele quadruplica.
 
-**A ideia de Knight (1966).** Depois de ordenar os pares (x, y) por x, um par é discordante exatamente quando os seus y estão em ordem trocada, o que se chama uma **inversão**. E as inversões podem ser contadas **durante** um merge sort: na hora de juntar as duas metades, quando o próximo valor sai da metade da direita, ele forma uma inversão com cada valor que ainda resta na metade da esquerda, e a conta soma todos de uma vez.
+**A ideia de Knight (1966).** Depois de ordenar os pares (x, y) por x (e, quando x empata, por y), um par é discordante exatamente quando os seus y estão em ordem trocada, o que se chama uma **inversão**. E as inversões podem ser contadas **durante** um merge sort: na hora de juntar as duas metades, quando o próximo valor sai da metade da direita, ele forma uma inversão com cada valor que ainda resta na metade da esquerda, e a conta soma todos de uma vez.
 
 Exemplo, com x já em ordem e y = [3, 1, 2, 5, 4]:
 

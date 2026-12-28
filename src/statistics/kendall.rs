@@ -1,3 +1,51 @@
+//! # Mini-aula: a correlação de Kendall em 2 minutos
+//!
+//! **A pergunta.** Quando x aumenta, y também tende a aumentar? O Kendall
+//! responde olhando só a **ordem** dos valores, nunca a distância entre eles.
+//!
+//! **A ideia: comparar as linhas duas a duas.** Em cada par de linhas, de uma
+//! para a outra:
+//!
+//! ```text
+//! (2, 10) → (5, 30)   x sobe e y sobe     concordante (C)
+//! (2, 10) → (5, 4)    x sobe e y desce    discordante (D)
+//! (2, 10) → (2, 30)   x não muda          empatado (não conta para nenhum lado)
+//! ```
+//!
+//! **O número.** tau = (C − D) ÷ n₀, em que n₀ = n × (n − 1) ÷ 2 é o total de
+//! pares. Vai de −1 (sempre em sentidos opostos) a 1 (sempre no mesmo
+//! sentido); 0 quer dizer C = D, nenhuma tendência de subir ou descer junto.
+//! Com empates, o tau-b troca n₀ por √((n₀ − n₁) × (n₀ − n₂)), que desconta
+//! os pares empatados em x (n₁) e em y (n₂).
+//!
+//! **Um exemplo que dá para fazer de cabeça.**
+//!
+//! ```text
+//! x = [1, 2, 3]
+//! y = [1, 3, 2]
+//!
+//! linhas 1 e 2: x sobe, y sobe    → concordante
+//! linhas 1 e 3: x sobe, y sobe    → concordante
+//! linhas 2 e 3: x sobe, y desce   → discordante
+//!
+//! tau = (2 − 1) ÷ 3 = 0,33
+//! ```
+//!
+//! **O problema e a solução.** Comparar todos os pares é um trabalho que
+//! cresce como n²: com 1 milhão de linhas, são 5 × 10¹¹ pares. Knight (1966)
+//! percebeu que, com as linhas em ordem de x (e, quando x empata, de y), um
+//! par discordante é exatamente uma **inversão** de y (um valor maior que
+//! aparece antes de um menor). E as inversões podem ser contadas durante um
+//! merge sort, em n log n.
+//!
+//! **Como avaliar este arquivo.**
+//!
+//! - `kendall_tau_details`: a conta inteira, nos passos 0 a 4 comentados.
+//! - `count_inversions`: o merge sort que conta as inversões (dá D).
+//! - Os testes, no fim do arquivo, comparam o resultado com a força bruta
+//!   (que olha cada par) em 597.861 combinações de listas pequenas, com
+//!   muitos empates.
+
 use super::helpers::{is_valid, sorted_pairs};
 
 /// Calcula o **coeficiente de correlação de Kendall** (tau-b) entre duas
@@ -470,6 +518,18 @@ mod tests {
         assert_eq!((result.concordant, result.discordant), (14, 0));
         assert_eq!((result.tied_x, result.tied_y, result.tied_both), (1, 0, 0));
         assert_eq!(kendall_tau(&X, &Y), Some(result.tau_b));
+    }
+
+    #[test]
+    fn test_mini_lesson_example() {
+        // O exemplo da mini-aula: 2 concordantes e 1 discordante, tau = 1 ÷ 3.
+        let result = kendall_tau_details(&[1.0, 2.0, 3.0], &[1.0, 3.0, 2.0]).unwrap();
+        assert_eq!(
+            (result.pairs, result.concordant, result.discordant),
+            (3, 2, 1)
+        );
+        assert_eq!((result.tied_x, result.tied_y, result.tied_both), (0, 0, 0));
+        assert_close(Some(result.tau_b), 1.0 / 3.0);
     }
 
     #[test]
