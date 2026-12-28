@@ -1,0 +1,678 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Correlação de Kendall</title>
+<style>
+  :root {
+    --papel: #f5f5f7;
+    --superficie: #ffffff;
+    --tinta: #1d1d1f;
+    --tinta-2: #6e6e73;
+    --linha: #d2d2d7;
+    --azul: #0071e3;
+    --azul-claro: #e8f1fc;
+    --verde: #1e7f3c;
+    --verde-claro: #e6f4ea;
+    --rosa: #c8364a;
+    --rosa-claro: #fdecee;
+    --cinza-par: #c7c7cc;
+    --erro: #c4141f;
+    --erro-claro: #fff1f1;
+    --aviso: #8a5a00;
+    --aviso-claro: #fff8e5;
+    --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+    --serifa: ui-serif, "New York", "Iowan Old Style", Georgia, serif;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--papel);
+    color: var(--tinta);
+    font: 17px/1.5 var(--sans);
+    font-variant-numeric: tabular-nums;
+  }
+  main { max-width: 1080px; margin: 0 auto; padding: 56px 24px 80px; }
+  @media (max-width: 640px) { main { padding: 32px 16px 64px; } }
+
+  /* Abertura */
+  .abertura h1 {
+    font-size: clamp(34px, 6vw, 56px);
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    font-weight: 700;
+    margin: 0 0 14px;
+  }
+  .abertura p { margin: 0; max-width: 62ch; color: var(--tinta-2); font-size: 19px; }
+  .formula {
+    font-family: var(--serifa);
+    font-style: italic;
+    font-size: 22px;
+    color: var(--tinta);
+    margin-top: 18px;
+  }
+
+  /* Passos: a numeração existe porque é uma sequência de verdade */
+  .passo { margin-top: 56px; display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 0 20px; }
+  .passo > div { min-width: 0; }
+  .passo > .numero {
+    font-size: 44px; line-height: 1; font-weight: 300; color: #b0b0b5;
+    padding-top: 2px;
+  }
+  .passo h2 { margin: 0 0 6px; font-size: 26px; letter-spacing: -0.01em; }
+  .passo .guia { margin: 0 0 18px; color: var(--tinta-2); max-width: 70ch; }
+  @media (max-width: 640px) {
+    .passo { grid-template-columns: minmax(0, 1fr); }
+    .passo > .numero { font-size: 32px; margin-bottom: 6px; }
+  }
+
+  /* Dados */
+  .exemplos { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+  button, select, input, textarea { font: inherit; color: inherit; }
+  .chip {
+    border: 1px solid var(--linha); background: var(--superficie);
+    border-radius: 999px; padding: 6px 14px; font-size: 15px; cursor: pointer;
+  }
+  .chip:hover { border-color: var(--azul); }
+  .chip[aria-pressed="true"] { background: var(--azul-claro); border-color: var(--azul); color: #00468c; }
+  select.chip { padding-right: 30px; }
+  .chip.arquivo { border-color: var(--azul); color: #00468c; }
+  .chip.arquivo input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .chip.arquivo:focus-within { outline: 3px solid #7fb5f2; outline-offset: 2px; }
+  textarea {
+    width: 100%; min-height: 220px; resize: vertical;
+    font: 14px/1.55 var(--mono);
+    background: var(--superficie); border: 1px solid var(--linha); border-radius: 12px;
+    padding: 14px 16px;
+  }
+  .leitura { margin-top: 8px; font-size: 15px; color: var(--tinta-2); min-height: 1.5em; }
+  .leitura.ruim { color: var(--erro); }
+  .nota {
+    background: var(--azul-claro); color: #00335f; border-radius: 12px;
+    padding: 12px 16px; margin: 0 0 14px; font-size: 15px; max-width: 78ch;
+  }
+  .nota strong { color: #00468c; }
+  .nota:empty { display: none; }
+
+  /* Análise */
+  .controles { display: flex; flex-wrap: wrap; gap: 20px 28px; align-items: flex-end; }
+  .campo label { display: block; font-size: 15px; color: var(--tinta-2); margin-bottom: 6px; }
+  .campo select {
+    background: var(--superficie); border: 1px solid var(--linha); border-radius: 10px;
+    padding: 9px 12px; min-width: 220px;
+  }
+  .acao {
+    background: var(--azul); color: #fff; border: 0; border-radius: 999px;
+    padding: 11px 26px; font-weight: 600; cursor: pointer;
+  }
+  .acao:hover { background: #0062c4; }
+  :focus-visible { outline: 3px solid #7fb5f2; outline-offset: 2px; }
+
+  /* Resultado */
+  .vazio { color: var(--tinta-2); }
+  .falha {
+    background: var(--erro-claro); border-left: 4px solid var(--erro);
+    padding: 16px 20px; border-radius: 4px 12px 12px 4px; max-width: 78ch;
+  }
+  .falha strong { display: block; color: var(--erro); font-size: 19px; margin-bottom: 4px; }
+  .falha p { margin: 0; }
+  .falha .dica { margin-top: 8px; color: var(--tinta-2); }
+  .veredito { font-size: clamp(24px, 3.4vw, 34px); line-height: 1.2; letter-spacing: -0.01em; font-weight: 650; margin: 0 0 10px; max-width: 32ch; }
+  .veredito.sobe { color: var(--verde); }
+  .veredito.desce { color: var(--rosa); }
+  .veredito.empate { color: var(--tinta); }
+  .aviso { background: var(--aviso-claro); color: #5c3c00; padding: 10px 14px; border-radius: 10px; margin: 0 0 18px; font-size: 15px; max-width: 70ch; }
+  .explicacao { margin: 0 0 18px; color: var(--tinta-2); max-width: 70ch; }
+  .numero-grande {
+    font-family: var(--serifa); font-size: clamp(30px, 4.4vw, 46px); font-style: italic;
+    margin: 6px 0 18px;
+  }
+  sub { font-size: 0.7em; line-height: 0; }
+  .numero-grande .rotulo { font-size: 0.55em; color: var(--tinta-2); font-style: normal; font-family: var(--sans); margin-left: 12px; }
+  .regua, .barra { width: 100%; max-width: 760px; height: auto; display: block; }
+  .regua { margin: 0 0 26px; }
+  .barra { margin: 0 0 6px; }
+  .legenda { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 15px; margin: 0 0 30px; }
+  .legenda span::before {
+    content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px;
+    margin-right: 7px; vertical-align: 0;
+  }
+  .legenda .c::before { background: var(--verde); }
+  .legenda .d::before { background: var(--rosa); }
+  .legenda .e::before { background: var(--cinza-par); }
+  h3 { font-size: 19px; margin: 34px 0 10px; }
+  .tabela-rolagem { overflow-x: auto; background: var(--superficie); border-radius: 14px; border: 1px solid var(--linha); max-width: 760px; }
+  table { border-collapse: collapse; width: 100%; font-size: 15px; }
+  th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid #ececf0; }
+  th { font-weight: 600; color: var(--tinta-2); font-size: 13px; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  td.simbolo { font-family: var(--serifa); font-style: italic; white-space: nowrap; }
+  tbody tr:last-child td { border-bottom: 0; }
+  .conta {
+    font-family: var(--serifa); font-style: italic; font-size: clamp(18px, 2.4vw, 23px);
+    margin: 18px 0 4px; overflow-wrap: anywhere; max-width: 760px;
+  }
+  .conta-nota { color: var(--tinta-2); font-size: 15px; margin: 0 0 8px; max-width: 70ch; }
+  .leituras { margin: 0 0 26px; padding-left: 20px; max-width: 72ch; }
+  .leituras li { margin-bottom: 8px; }
+  .graficos { max-width: 760px; }
+  .graficos figure { margin: 0; background: var(--superficie); border: 1px solid var(--linha); border-radius: 14px; padding: 6px; }
+  .graficos svg { width: 100%; height: auto; display: block; }
+  .graficos figcaption { font-size: 14px; color: var(--tinta-2); padding: 4px 10px 8px; }
+  details { margin-top: 28px; max-width: 72ch; color: var(--tinta-2); }
+  details summary { cursor: pointer; color: var(--tinta); font-weight: 600; }
+  details pre { font: 14px/1.5 var(--mono); background: var(--superficie); border: 1px solid var(--linha); border-radius: 10px; padding: 12px 14px; overflow-x: auto; color: var(--tinta); }
+  details ol li { margin-bottom: 6px; }
+  .extras { margin-top: 48px; }
+  footer { margin-top: 64px; font-size: 14px; color: var(--tinta-2); }
+  @media (prefers-reduced-motion: no-preference) {
+    .detalhe.novo { animation: surgir 240ms ease-out; }
+    @keyframes surgir { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header class="abertura">
+    <h1>Correlação de Kendall</h1>
+    <p>Mede se duas colunas sobem (ou descem) juntas, olhando só a <strong>ordem</strong> dos valores. Para cada par de linhas, a pergunta é: de uma linha para a outra, x e y mudam no mesmo sentido? As contas rodam em Rust, compilado para WebAssembly, aqui no seu navegador.</p>
+    <div class="formula" aria-label="tau b igual a C menos D, dividido pela raiz de n zero menos n um, vezes n zero menos n dois">tau-b = (C − D) ÷ √((n<sub>0</sub> − n<sub>1</sub>) × (n<sub>0</sub> − n<sub>2</sub>))</div>
+  </header>
+
+  <section class="passo" aria-labelledby="t-dados">
+    <div class="numero" aria-hidden="true">1</div>
+    <div>
+      <h2 id="t-dados">Dados</h2>
+      <p class="guia"><strong>Use os seus dados:</strong> cole uma tabela na caixa abaixo (a primeira linha com os nomes das colunas) ou abra um arquivo CSV. Vale copiar células de uma planilha, separar por vírgula, ou por ponto e vírgula com vírgula decimal. Depois, escolha as duas colunas no passo 2 e clique em Calcular.</p>
+      <p class="guia">Ou escolha um exemplo pronto. O menu de situações especiais testa os casos difíceis: tabela zerada, coluna constante, valores enormes, dados com erro…</p>
+      <div class="exemplos" role="group" aria-label="Exemplos">
+        <button class="chip" data-exemplo="juizes">Dois juízes (fictício)</button>
+        <button class="chip" data-exemplo="satisfacao">Notas de 1 a 5 (muitos empates)</button>
+        <button class="chip" data-exemplo="anscombe-1">Anscombe I</button>
+        <button class="chip" data-exemplo="anscombe-2">Anscombe II</button>
+        <button class="chip" data-exemplo="anscombe-3">Anscombe III</button>
+        <button class="chip" data-exemplo="anscombe-4">Anscombe IV</button>
+        <select class="chip" id="especiais" aria-label="Testar uma situação especial">
+          <option value="">Testar uma situação especial…</option>
+        </select>
+        <label class="chip arquivo">Abrir um arquivo CSV<input type="file" id="arquivo" accept=".csv,.txt,.tsv,text/csv,text/plain"></label>
+      </div>
+      <p class="nota" id="nota" aria-live="polite"></p>
+      <textarea id="texto" spellcheck="false" aria-describedby="leitura" placeholder="juiz_A;juiz_B&#10;1;2&#10;2;1&#10;…"></textarea>
+      <div id="leitura" class="leitura" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <section class="passo" aria-labelledby="t-analise">
+    <div class="numero" aria-hidden="true">2</div>
+    <div>
+      <h2 id="t-analise">Colunas</h2>
+      <p class="guia">Escolha as duas colunas que serão comparadas. No Kendall, a ordem não importa: trocar x por y dá o mesmo resultado.</p>
+      <div class="controles">
+        <div class="campo">
+          <label for="col-x">Coluna x</label>
+          <select id="col-x"></select>
+        </div>
+        <div class="campo">
+          <label for="col-y">Coluna y</label>
+          <select id="col-y"></select>
+        </div>
+        <button class="acao" id="calcular">Calcular</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="passo" aria-labelledby="t-resultado">
+    <div class="numero" aria-hidden="true">3</div>
+    <div id="resultado" aria-live="polite">
+      <h2 id="t-resultado">Resultado</h2>
+      <p class="vazio">O resultado aparece aqui depois de clicar em Calcular.</p>
+    </div>
+  </section>
+
+  <div class="extras">
+    <p class="nota">A explicação da conta (o que é concordante e discordante, a fórmula do tau-b e o algoritmo de Knight, em n log n) está no código, no começo de <code>src/statistics/kendall.rs</code>. Esta página só mostra o resultado.</p>
+    <details>
+      <summary>O que esta versão não faz</summary>
+      <p>Não calcula p-valor nem intervalo de confiança: mostra o tamanho da associação, sem teste de hipótese. Calcula o tau-b (a versão com correção para empates); o tau-a e o tau-c não estão aqui. Não aceita valores faltantes: a linha inteira precisa estar completa.</p>
+    </details>
+  </div>
+
+  <footer>Funções <code>statistics::kendall_tau_details</code> (o tau-b e as contagens de pares) e <code>statistics::correlation</code> (o Pearson) do projeto EstruturasDeDados2 (UFPA). Nenhum dado sai do seu computador.</footer>
+</main>
+
+<script>
+"use strict";
+// ---------------------------------------------------------------------------
+// 1. O WebAssembly (o código Rust compilado), embutido em base64 pelo
+//    gerar_pagina.py. Abrir a página por arquivo (file://) não permite
+//    baixar o .wasm separado; por isso ele vai dentro da própria página.
+// ---------------------------------------------------------------------------
+const WASM_BASE64 = "%WASM_BASE64%";
+let rust = null;
+
+async function carregarRust() {
+  const bytes = Uint8Array.from(atob(WASM_BASE64), c => c.charCodeAt(0));
+  const { instance } = await WebAssembly.instantiate(bytes, {});
+  rust = instance.exports;
+}
+
+// Escreve vários textos na memória do Rust e devolve [início, tamanho] de cada um.
+function escrever(textos) {
+  const enc = new TextEncoder();
+  const partes = textos.map(t => enc.encode(t));
+  const total = partes.reduce((s, p) => s + p.length, 0);
+  const ptr = rust.reservar(total);
+  const mem = new Uint8Array(rust.memory.buffer, ptr, total);
+  const posicoes = [];
+  let inicio = 0;
+  for (const p of partes) { mem.set(p, inicio); posicoes.push(inicio, p.length); inicio += p.length; }
+  return posicoes;
+}
+function lerSaida(tamanho) {
+  const bytes = new Uint8Array(rust.memory.buffer, rust.saida(), tamanho);
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+const chamarColunas = texto => lerSaida(rust.colunas(...escrever([texto])));
+const chamarCalcular = (texto, x, y) => lerSaida(rust.calcular(...escrever([texto, x, y])));
+
+// ---------------------------------------------------------------------------
+// 2. Exemplos e situações especiais. Cada um tem uma nota que diz o que
+//    observar no resultado (para quem testa a página saber o que esperar).
+// ---------------------------------------------------------------------------
+const tabela = (nomes, colunas) =>
+  nomes.join(",") + "\n" + colunas[0].map((_, i) => colunas.map(c => c[i]).join(",")).join("\n");
+const ANSCOMBE_X = [10, 8, 13, 9, 11, 14, 6, 4, 12, 7, 5];
+const NOTA_ANSCOMBE = "<strong>Os quatro conjuntos de Anscombe têm praticamente o mesmo Pearson (de 0,816 a 0,817)</strong>, mas formas bem diferentes. Compare o Kendall de cada um: ele muda, porque olha a ordem dos pontos.";
+const EXEMPLOS = {
+  "juizes": { x: "juiz_A", y: "juiz_B",
+    nota: "Dois juízes ordenaram as mesmas 10 candidatas (1 = melhor). Eles só discordam em 4 trocas de vizinhas (a 1ª com a 2ª, a 3ª com a 4ª, a 6ª com a 7ª e a 9ª com a 10ª): 4 dos 45 pares são discordantes. É o uso clássico do Kendall: comparar duas ordenações.",
+    texto: tabela(["juiz_A", "juiz_B"], [[1, 2, 3, 4, 5, 6, 7, 8, 9, 10], [2, 1, 4, 3, 5, 7, 6, 8, 10, 9]]) },
+  "satisfacao": { x: "atendimento", y: "recomendaria",
+    nota: "20 respostas numa escala de 1 a 5. <strong>Repare nos empates:</strong> muitos pares têm a mesma nota, e o tau-b desconta esses pares no denominador (n₁ e n₂ na tabela).",
+    texto: tabela(["atendimento", "recomendaria"], [
+      [5, 4, 4, 3, 5, 2, 3, 4, 1, 2, 5, 3, 4, 2, 5, 3, 1, 4, 3, 2],
+      [5, 5, 4, 4, 4, 2, 3, 4, 1, 3, 5, 2, 3, 1, 4, 3, 2, 5, 3, 2]]) },
+  "anscombe-1": { x: "x", y: "y", nota: NOTA_ANSCOMBE, texto: tabela(["x", "y"], [ANSCOMBE_X, [8.04, 6.95, 7.58, 8.81, 8.33, 9.96, 7.24, 4.26, 10.84, 4.82, 5.68]]) },
+  "anscombe-2": { x: "x", y: "y", nota: NOTA_ANSCOMBE, texto: tabela(["x", "y"], [ANSCOMBE_X, [9.14, 8.14, 8.74, 8.77, 9.26, 8.10, 6.13, 3.10, 9.13, 7.26, 4.74]]) },
+  "anscombe-3": { x: "x", y: "y", nota: NOTA_ANSCOMBE, texto: tabela(["x", "y"], [ANSCOMBE_X, [7.46, 6.77, 12.74, 7.11, 7.81, 8.84, 6.08, 5.39, 8.15, 6.42, 5.73]]) },
+  "anscombe-4": { x: "x", y: "y", nota: NOTA_ANSCOMBE + " Aqui, 10 das 11 linhas têm o mesmo x: 45 dos 55 pares empatam.", texto: tabela(["x", "y"], [[8, 8, 8, 8, 8, 8, 8, 19, 8, 8, 8], [6.58, 5.76, 7.71, 8.84, 8.47, 7.04, 5.25, 12.50, 5.56, 7.91, 6.89]]) },
+};
+const UM_A_DEZ = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+// [chave, nome no menu, tabela, coluna x, coluna y, o que observar]
+const ESPECIAIS = [
+  ["tudo-zero", "Tabela toda zerada", "a,b\n0,0\n0,0\n0,0\n0,0\n0,0", "a", "b",
+    "Esperado: <strong>sem resultado</strong>. Com tudo zero, todos os pares empatam nas duas colunas: a conta fica 0 ÷ 0."],
+  ["coluna-constante", "Uma coluna constante (y todo igual a 1)", "x,y\n1,1\n2,1\n3,1\n4,1\n5,1", "x", "y",
+    "Esperado: <strong>sem resultado</strong>. Basta uma coluna sem variação para não haver ordem a comparar."],
+  ["uma-linha", "Uma linha só", "x,y\n1,2", "x", "y",
+    "Esperado: <strong>sem resultado</strong>. Com uma linha não existe nenhum par."],
+  ["duas-linhas", "Só duas linhas", "x,y\n1,5\n2,3", "x", "y",
+    "Esperado: <strong>tau = −1</strong>. Há um único par, e ele é discordante (x sobe, y desce)."],
+  ["curva-crescente", "Sempre crescente, mas curva (y = eˣ)", tabela(["x", "y"], [UM_A_DEZ, UM_A_DEZ.map(v => Math.exp(v).toFixed(2))]), "x", "y",
+    "Esperado: <strong>Kendall = 1 exato</strong>, porque a ordem de y é a mesma de x. O Pearson fica bem abaixo de 1, porque os pontos não estão numa reta."],
+  ["curva-decrescente", "Sempre decrescente, mas curva (y = 1/x)", tabela(["x", "y"], [UM_A_DEZ, UM_A_DEZ.map(v => (1 / v).toFixed(4))]), "x", "y",
+    "Esperado: <strong>Kendall = −1 exato</strong>: a ordem de y é a inversa da de x."],
+  ["u", "Relação em U (y = x²)", "x,y\n-5,25\n-4,16\n-3,9\n-2,4\n-1,1\n0,0\n1,1\n2,4\n3,9\n4,16\n5,25", "x", "y",
+    "Esperado: <strong>Kendall = 0 e Pearson = 0</strong>, mesmo com uma relação perfeita. 25 pares sobem, 25 descem e 5 empatam em y: as duas medidas só enxergam tendências em um sentido."],
+  ["extremo", "Um valor extremo (1 milhão)", tabela(["x", "y"], [UM_A_DEZ, [1, 3, 2, 5, 4, 7, 6, 9, 8, 1000000]]), "x", "y",
+    "Esperado: o <strong>Kendall é o mesmo</strong> de quando o último valor era 10, porque ele continua sendo o maior. O <strong>Pearson cai</strong> muito: o ponto extremo puxa a conta."],
+  ["zero-negativo", "0 e −0 na mesma coluna", "x,y\n0,1\n-0,2\n1,3", "x", "y",
+    "Esperado: o 0 e o −0 contam como <strong>empate</strong> (n₁ = 1). O −0 é guardado com o sinal, mas a comparação o trata como igual ao 0."],
+  ["enormes", "Números enormes (10³⁰⁰)", "x,y\n1e300,2e300\n2e300,4.1e300\n3e300,5.9e300\n4e300,8.2e300\n5e300,7.9e300\n6e300,12.1e300\n7e300,14e300\n8e300,16.2e300\n9e300,17.8e300\n1e301,2.01e301", "x", "y",
+    "Esperado: <strong>funciona normalmente</strong>. O Kendall só compara valores (maior, menor ou igual), então o tamanho dos números não estoura nenhuma conta."],
+  ["escalas", "Escalas extremas (10⁻²⁰⁰ e 10²⁰⁰)", "x,y\n1e-200,2e200\n2e-200,4.1e200\n3e-200,5.9e200\n4e-200,8.2e200\n5e-200,7.9e200\n6e-200,12.1e200\n7e-200,14e200\n8e-200,16.2e200\n9e-200,17.8e200\n1e-199,2.01e201", "x", "y",
+    "Esperado: <strong>o mesmo resultado</strong> do exemplo dos números enormes, porque a ordem dos valores é a mesma."],
+  ["vazia", "Tabela vazia", "", "", "",
+    "Esperado: <strong>mensagem de erro</strong> dizendo que o texto está vazio."],
+  ["so-nomes", "Só os nomes, sem nenhuma linha", "x,y", "x", "y",
+    "Esperado: <strong>mensagem de erro</strong>: a tabela não tem nenhuma linha de dados."],
+  ["faltando", "Valor faltando", "x,y\n1,2\n2,\n3,5\n4,7", "x", "y",
+    "Esperado: <strong>mensagem de erro</strong> com a linha e a coluna do valor que falta."],
+  ["texto", "Texto no lugar de número", "x,y\n1,2\n2,quatro\n3,5\n4,7", "x", "y",
+    "Esperado: <strong>mensagem de erro</strong> mostrando o texto que não é número."],
+  ["infinito", "Infinito (inf)", "x,y\n1,2\n2,inf\n3,5\n4,7", "x", "y",
+    "Esperado: <strong>mensagem de erro</strong>. A biblioteca recusa infinito, como em todas as medidas do módulo."],
+  ["sem-nomes", "Primeira linha sem nomes", "1,2\n2,4\n3,5\n4,7", "", "",
+    "Esperado: <strong>mensagem de erro</strong>: a primeira linha precisa ter os nomes das colunas."],
+  ["linhas-tortas", "Linha com valores a menos", "x,y,z\n1,2,3\n2,4\n3,5,6", "x", "y",
+    "Esperado: <strong>mensagem de erro</strong> com a linha que tem valores a menos."],
+  ["grande", "Muitas linhas (100 mil)", null, "x", "y",
+    "Esperado: o resultado em <strong>uma fração de segundo</strong> (o tempo inclui ler as 100 mil linhas e montar o gráfico). A conta direta compararia quase 5 bilhões de pares; o algoritmo de Knight faz cerca de n log₂ n ≈ 1,7 milhão de passos."],
+];
+function exemploGrande() {
+  // 100 mil linhas sorteadas com semente fixa: y = x + ruído.
+  let s = 2026n;
+  const sorteio = () => { s = (s * 6364136223846793005n + 1442695040888963407n) & ((1n << 64n) - 1n); return Number(s >> 11n) / 2 ** 53; };
+  const linhas = ["x,y"];
+  for (let i = 0; i < 100000; i++) {
+    const x = sorteio(), ruido = sorteio() - 0.5;
+    linhas.push(x.toFixed(4) + "," + (x + ruido).toFixed(4));
+  }
+  return linhas.join("\n");
+}
+
+// ---------------------------------------------------------------------------
+// 3. Números em português
+// ---------------------------------------------------------------------------
+function num(v, casas) {
+  if (v === null || v === undefined) return "—";
+  const a = Math.abs(v);
+  if (a >= 1e9 && casas === undefined) {
+    const [m, e] = v.toExponential(3).split("e");
+    return m.replace(".", ",").replace("-", "−") + " × 10" + sobrescrito(Number(e));
+  }
+  const s = v.toLocaleString("pt-BR", casas === undefined
+    ? { maximumSignificantDigits: 4 } : { minimumFractionDigits: casas, maximumFractionDigits: casas });
+  return /^-0(,0*)?$/.test(s) ? s.slice(1) : s.replace("-", "−");
+}
+function sobrescrito(n) {
+  const mapa = { "-": "⁻", "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹" };
+  return String(n).split("").map(c => mapa[c]).join("");
+}
+const inteiro = v => v.toLocaleString("pt-BR");
+// Porcentagem com uma casa. Um valor que não é zero nunca aparece como "0%"
+// (nem um valor menor que o total como "100%").
+function pct(a, b) {
+  const v = b === 0 ? 0 : (100 * a) / b;
+  if (a > 0 && v < 0.05) return "menos de 0,1%";
+  if (a < b && v >= 99.95) return "mais de 99,9%";
+  return v.toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "%";
+}
+const paresTexto = n => (n === 1 ? "1 par" : `${inteiro(n)} pares`);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const tempo = ms => ms < 1 ? "menos de 1 milissegundo" : ms < 1000 ? `${num(ms, ms < 10 ? 1 : 0)} milissegundos` : `${num(ms / 1000, 2)} segundos`;
+
+// ---------------------------------------------------------------------------
+// 4. Interface
+// ---------------------------------------------------------------------------
+const $ = id => document.getElementById(id);
+
+// Lê os nomes das colunas e preenche as duas listas do passo 2. Começa com a
+// 1ª coluna em x e a 2ª em y. Com `manter`, volta para a escolha anterior,
+// se as colunas ainda existirem (útil quando a pessoa só corrige um valor).
+// Com 2 colunas ou mais, x e y nunca ficam na mesma coluna.
+function lerColunas(manter = true) {
+  const r = chamarColunas($("texto").value);
+  const sx = $("col-x"), sy = $("col-y");
+  const [ax, ay] = [sx.value, sy.value];
+  sx.innerHTML = sy.innerHTML = "";
+  if (!r.ok) {
+    $("leitura").textContent = r.erro;
+    $("leitura").className = "leitura ruim";
+    return r;
+  }
+  for (const nome of r.nomes) {
+    for (const sel of [sx, sy]) {
+      const o = document.createElement("option");
+      o.value = o.textContent = nome;
+      sel.appendChild(o);
+    }
+  }
+  if (r.nomes.length > 1) sy.value = r.nomes[1];
+  if (manter && r.nomes.includes(ax)) sx.value = ax;
+  if (manter && r.nomes.includes(ay)) sy.value = ay;
+  if (r.nomes.length > 1 && sx.value === sy.value) sy.value = r.nomes.find(nome => nome !== sx.value);
+  $("leitura").textContent = `${inteiro(r.linhas)} linha(s) e ${r.nomes.length} coluna(s) lidas.`;
+  $("leitura").className = "leitura";
+  return r;
+}
+
+function carregar(ex, chave) {
+  $("texto").value = ex.texto;
+  $("nota").innerHTML = ex.nota || "";
+  document.querySelectorAll("[data-exemplo]").forEach(b => b.setAttribute("aria-pressed", b.dataset.exemplo === chave));
+  lerColunas(false);
+  if (ex.x && [...$("col-x").options].some(o => o.value === ex.x)) $("col-x").value = ex.x;
+  if (ex.y && [...$("col-y").options].some(o => o.value === ex.y)) $("col-y").value = ex.y;
+}
+
+// Quando a pessoa digita ou abre um arquivo, a tabela passa a ser dela: a
+// nota, a marcação do exemplo anterior e o resultado antigo saem, para não
+// confundir.
+function usarDadosProprios() {
+  $("nota").innerHTML = "";
+  document.querySelectorAll("[data-exemplo]").forEach(b => b.setAttribute("aria-pressed", "false"));
+  $("especiais").value = "";
+  $("resultado").innerHTML = `<h2 id="t-resultado">Resultado</h2>
+    <p class="vazio">Clique em Calcular para ver o resultado destes dados.</p>`;
+}
+
+// Abre um arquivo do computador (nada é enviado para fora: o navegador lê o
+// arquivo aqui mesmo). Planilhas salvas no Windows costumam vir em
+// Windows-1252, e não em UTF-8; o "Texto Unicode" do Excel vem em UTF-16,
+// marcado pelos bytes FF FE (ou FE FF) no início. O código reconhece os três.
+async function abrirArquivo(arquivo) {
+  const bytes = new Uint8Array(await arquivo.arrayBuffer());
+  let texto;
+  if (bytes[0] === 0xFF && bytes[1] === 0xFE) texto = new TextDecoder("utf-16le").decode(bytes);
+  else if (bytes[0] === 0xFE && bytes[1] === 0xFF) texto = new TextDecoder("utf-16be").decode(bytes);
+  else {
+    try { texto = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
+    catch { texto = new TextDecoder("windows-1252").decode(bytes); }
+  }
+  $("texto").value = texto.replace(/^\uFEFF/, ""); // a marca invisível (BOM) que o Excel põe no início
+  usarDadosProprios();
+  // Um arquivo novo começa sempre pelas duas primeiras colunas.
+  const r = lerColunas(false);
+  const nome = `Arquivo <strong>${esc(arquivo.name)}</strong> aberto.`;
+  if (!r.ok) {
+    $("nota").innerHTML = `${nome} A tabela não pôde ser lida: o motivo está no passo 3.`;
+  } else if (r.nomes.length < 2) {
+    $("nota").innerHTML = `${nome} Ele tem só uma coluna; são necessárias duas.`;
+  } else {
+    $("nota").innerHTML = `${nome} Já foram calculadas as duas primeiras colunas, <strong>${esc(r.nomes[0])}</strong> e <strong>${esc(r.nomes[1])}</strong>; para comparar outras, escolha no passo 2 e clique em Calcular.`;
+  }
+  calcular();
+}
+
+// O aviso de "Sem resultado", usado pelos erros da ponte e pelos da escolha
+// de colunas.
+function semResultado(erro, dica) {
+  $("resultado").innerHTML = `<h2 id="t-resultado">Resultado</h2>
+    <div class="falha" role="alert"><strong>Sem resultado</strong><p>${esc(erro)}</p><p class="dica">${esc(dica)}</p></div>`;
+}
+
+function calcular() {
+  const caixa = $("resultado");
+  // A escolha de colunas é conferida aqui, antes de chamar a conta: a mesma
+  // coluna em x e em y daria sempre 1, o que quase sempre é um engano.
+  const opcoes = $("col-x").options.length;
+  if (opcoes === 1) {
+    semResultado(`A tabela tem só uma coluna ("${$("col-x").value}"): a correlação compara duas colunas.`, "Acrescente a segunda coluna aos dados.");
+    return;
+  }
+  if (opcoes > 1 && $("col-x").value === $("col-y").value) {
+    semResultado(`x e y estão na mesma coluna ("${$("col-x").value}"): uma coluna comparada com ela mesma dá sempre 1.`, "No passo 2, escolha duas colunas diferentes.");
+    return;
+  }
+  const inicio = performance.now();
+  const r = chamarCalcular($("texto").value, $("col-x").value, $("col-y").value);
+  const ms = performance.now() - inicio;
+  if (!r.ok) {
+    semResultado(r.erro, r.dica);
+    return;
+  }
+  caixa.innerHTML = `<h2 id="t-resultado">Resultado</h2>
+    <p class="guia">${esc(r.y)} contra ${esc(r.x)}: ${inteiro(r.n)} linhas, que formam ${paresTexto(r.pares)}.</p>
+    <div id="detalhe" class="detalhe novo">${detalhe(r, ms)}</div>`;
+  separarRotulos();
+}
+
+function detalhe(r, ms) {
+  const x = esc(r.x), y = esc(r.y);
+  const empatados = r.pares - r.c - r.d;
+  let veredito, classe;
+  // O veredito compara só concordantes e discordantes: os empatados não
+  // contam para nenhum lado (no Anscombe IV, a maioria dos pares empata).
+  // Um tau-b entre −0,1 e 0,1 é lido como "quase nenhuma tendência": é só
+  // uma convenção de leitura desta página, e a página diz isso ao leitor.
+  const fraca = r.c !== r.d && Math.abs(r.tau) < 0.1;
+  if (r.c === r.d) { classe = "empate"; veredito = `Os pares que concordam e os que discordam se equilibram.`; }
+  else if (fraca) { classe = "empate"; veredito = `Quase não há tendência entre ${x} e ${y}.`; }
+  else if (r.c > r.d) { classe = "sobe"; veredito = `${x} e ${y} tendem a andar no mesmo sentido.`; }
+  else { classe = "desce"; veredito = `${x} e ${y} tendem a andar em sentidos opostos.`; }
+  let explicacao;
+  if (r.pares === 1) {
+    explicacao = r.c === 1 ? `O único par é concordante: quando ${x} sobe, ${y} também sobe.`
+      : `O único par é discordante: quando ${x} sobe, ${y} desce.`;
+  } else {
+    explicacao = `Em ${inteiro(r.c)} dos ${inteiro(r.pares)} pares (${pct(r.c, r.pares)}), quando ${x} sobe, ${y} também sobe (concordantes). Em ${inteiro(r.d)} (${pct(r.d, r.pares)}), um sobe e o outro desce (discordantes).` +
+      (empatados === 1 ? ` O outro par empata em ${x} ou em ${y} e não conta para nenhum lado.`
+        : empatados > 1 ? ` Os outros ${inteiro(empatados)} empatam em ${x} ou em ${y} e não contam para nenhum lado.` : "");
+  }
+  if (fraca) explicacao += ` (Esta página chama de "quase nenhuma tendência" um tau-b entre −0,1 e 0,1. É uma convenção de leitura, não um teste estatístico.)`;
+
+  // Quando a maioria dos pares empata, o resultado se apoia em poucos pares.
+  const avisoEmpates = empatados > r.c + r.d
+    ? `<p class="aviso">Atenção: ${pct(empatados, r.pares)} dos pares estão empatados. O tau-b se apoia só nos ${inteiro(r.c + r.d)} pares que não empatam.</p>` : "";
+  let html = `<p class="veredito ${classe}">${veredito}</p><p class="explicacao">${explicacao}</p>${avisoEmpates}
+    <p class="numero-grande">tau-b = ${num(r.tau, 3)}<span class="rotulo">Kendall</span></p>`;
+  html += regua(r.tau, r.pearson);
+  html += barra(r.c, r.d, empatados);
+  html += `<div class="legenda"><span class="c">Concordantes: ${inteiro(r.c)}</span><span class="d">Discordantes: ${inteiro(r.d)}</span><span class="e">Empatados: ${inteiro(empatados)}</span></div>`;
+
+  // De onde vem o número
+  html += `<h3>De onde vem o número</h3>
+    <div class="tabela-rolagem"><table>
+      <thead><tr><th>Símbolo</th><th>O que é</th><th class="num">Valor</th></tr></thead>
+      <tbody>
+        <tr><td class="simbolo">n</td><td>linhas da tabela</td><td class="num">${inteiro(r.n)}</td></tr>
+        <tr><td class="simbolo">n<sub>0</sub></td><td>pares de linhas: n × (n − 1) ÷ 2</td><td class="num">${inteiro(r.pares)}</td></tr>
+        <tr><td class="simbolo">C</td><td>pares concordantes</td><td class="num">${inteiro(r.c)}</td></tr>
+        <tr><td class="simbolo">D</td><td>pares discordantes</td><td class="num">${inteiro(r.d)}</td></tr>
+        <tr><td class="simbolo">n<sub>1</sub></td><td>pares empatados em ${x}</td><td class="num">${inteiro(r.ex)}</td></tr>
+        <tr><td class="simbolo">n<sub>2</sub></td><td>pares empatados em ${y}</td><td class="num">${inteiro(r.ey)}</td></tr>
+        <tr><td class="simbolo">n<sub>3</sub></td><td>pares empatados nas duas colunas</td><td class="num">${inteiro(r.e2)}</td></tr>
+      </tbody></table></div>
+    <p class="conta">tau-b = (${inteiro(r.c)} − ${inteiro(r.d)}) ÷ √((${inteiro(r.pares)} − ${inteiro(r.ex)}) × (${inteiro(r.pares)} − ${inteiro(r.ey)})) = ${num(r.tau, 3)}</p>
+    <p class="conta-nota">De onde vem C: o algoritmo não conta os concordantes um a um. Ele conta D (as inversões) e os empates, e o que sobra são os concordantes: C = n₀ − n₁ − n₂ + n₃ − D = ${inteiro(r.pares)} − ${inteiro(r.ex)} − ${inteiro(r.ey)} + ${inteiro(r.e2)} − ${inteiro(r.d)} = ${inteiro(r.c)}. Os pares empatados nas duas colunas (n₃) estão em n₁ e em n₂ ao mesmo tempo, por isso voltam uma vez.</p>`;
+
+  // Como ler
+  const sinal = r.tau > 0
+    ? `O sinal positivo quer dizer que, em geral, quando ${x} aumenta, ${y} também aumenta.`
+    : r.tau < 0 ? `O sinal negativo quer dizer que, em geral, quando ${x} aumenta, ${y} diminui.`
+    : `O zero quer dizer que não há tendência em nenhum sentido. Isso não prova que não exista relação: ela pode subir e descer (veja a situação especial "Relação em U").`;
+  const semEmpate = empatados === 0
+    ? `<li>Sem empates, o tau é a proporção de pares concordantes menos a de discordantes: (C − D) ÷ n₀ = (${inteiro(r.c)} − ${inteiro(r.d)}) ÷ ${inteiro(r.pares)} = ${num(r.tau, 3)}.</li>`
+    : `<li>Com empates, o tau-b desconta do denominador os pares empatados em cada coluna (n₁ e n₂). Sem essa correção, o resultado nunca chegaria a 1, mesmo com as duas colunas na mesma ordem.</li>`;
+  const pearson = r.pearson === null ? "" :
+    `<li>A correlação de Pearson destes dados é r = ${num(r.pearson, 3)}. O Pearson mede o quanto os pontos se alinham numa <strong>reta</strong>; o Kendall olha só a <strong>ordem</strong>. Os dois se afastam quando a relação é curva ou há valores extremos.</li>`;
+  html += `<h3>Como ler</h3><ul class="leituras">
+    <li>${sinal}${fraca ? " Aqui, essa tendência é muito fraca." : ""}</li>${semEmpate}${pearson}
+    <li>O resultado vai de −1 (ordem inversa) a 1 (mesma ordem). Mudar os valores sem mudar a ordem (por exemplo, trocar x por x³ ou por eˣ) não muda o Kendall.</li>
+    <li>A conta direta compararia ${r.pares === 1 ? "o único par" : `os ${inteiro(r.pares)} pares, um por um`}. O algoritmo de Knight ordena e conta as inversões com um merge sort, um trabalho que cresce como n log n. Ler a tabela e calcular levou ${tempo(ms)} neste navegador.</li>
+  </ul>`;
+
+  html += `<div class="graficos"><figure>${r.grafico}<figcaption>Cada ponto é uma linha da tabela. O Kendall usa só a ordem dos pontos, da esquerda para a direita e de baixo para cima.</figcaption></figure></div>`;
+  return html;
+}
+
+// A régua de −1 a 1, com o Kendall (azul) e o Pearson (cinza).
+function regua(tau, pearson) {
+  const W = 760, H = 120, esq = 40, dir = W - 40, y0 = 62;
+  const pos = v => esq + ((v + 1) / 2) * (dir - esq);
+  const marcas = [-1, -0.5, 0, 0.5, 1].map(v => {
+    const xx = pos(v);
+    return `<line x1="${xx}" y1="${y0 - 6}" x2="${xx}" y2="${y0 + 6}" stroke="#86868b"/>
+      <text x="${xx}" y="${y0 + 24}" font-size="12" fill="#6e6e73" text-anchor="middle">${num(v)}</text>`;
+  }).join("");
+  const nomes = `<text x="${esq}" y="${y0 + 44}" font-size="12" fill="#6e6e73" text-anchor="start">ordem inversa</text>
+    <text x="${pos(0)}" y="${y0 + 44}" font-size="12" fill="#6e6e73" text-anchor="middle">nenhuma tendência</text>
+    <text x="${dir}" y="${y0 + 44}" font-size="12" fill="#6e6e73" text-anchor="end">mesma ordem</text>`;
+  const ancora = xx => (xx > W - 110 ? "end" : xx < 110 ? "start" : "middle");
+  const xk = pos(tau);
+  let pontoP = "";
+  if (pearson !== null) {
+    const xp = pos(pearson);
+    pontoP = `<circle cx="${xp}" cy="${y0}" r="6" fill="#fff" stroke="#86868b" stroke-width="2.5"/>
+      <text id="rotulo-pearson" x="${xp}" y="${y0 - 16}" font-size="12" fill="#6e6e73" text-anchor="${ancora(xp)}">Pearson ${num(pearson, 3)}</text>`;
+  }
+  return `<svg class="regua" viewBox="0 0 ${W} ${H}" role="img" aria-label="Régua de −1 a 1: Kendall ${num(tau, 3)}${pearson !== null ? ", Pearson " + num(pearson, 3) : ""}">
+    <line x1="${esq}" y1="${y0}" x2="${dir}" y2="${y0}" stroke="#86868b" stroke-width="1.5"/>
+    ${marcas}${nomes}${pontoP}
+    <circle cx="${xk}" cy="${y0}" r="8" fill="#0071e3" stroke="#fff" stroke-width="2"/>
+    <text id="rotulo-kendall" x="${xk}" y="${y0 - 16}" font-size="13" font-weight="600" fill="#0071e3" text-anchor="${ancora(xk)}">Kendall ${num(tau, 3)}</text>
+  </svg>`;
+}
+
+// Depois de desenhar, mede os dois rótulos da régua (já na tela). Se o texto
+// "Pearson ..." encostar no "Kendall ...", ele sobe uma linha.
+function separarRotulos() {
+  const k = document.getElementById("rotulo-kendall"), p = document.getElementById("rotulo-pearson");
+  if (!k || !p) return;
+  const a = k.getBBox(), b = p.getBBox(), folga = 8;
+  if (a.x < b.x + b.width + folga && b.x < a.x + a.width + folga) {
+    p.setAttribute("y", Number(k.getAttribute("y")) - 18);
+  }
+}
+
+// A barra dos pares: concordantes, discordantes e empatados, lado a lado.
+function barra(c, d, e) {
+  const W = 760, H = 30, total = c + d + e;
+  const larg = v => (total === 0 ? 0 : (v / total) * W);
+  const [lc, ld] = [larg(c), larg(d)];
+  return `<svg class="barra" viewBox="0 0 ${W} ${H}" role="img" aria-label="Pares: ${c} concordantes, ${d} discordantes, ${e} empatados">
+    <clipPath id="arredonda"><rect width="${W}" height="${H}" rx="8"/></clipPath>
+    <g clip-path="url(#arredonda)">
+      <rect x="0" width="${lc}" height="${H}" fill="#1e7f3c"/>
+      <rect x="${lc}" width="${ld}" height="${H}" fill="#c8364a"/>
+      <rect x="${lc + ld}" width="${W - lc - ld}" height="${H}" fill="#c7c7cc"/>
+    </g>
+  </svg>`;
+}
+
+// ---------------------------------------------------------------------------
+// 5. Início
+// ---------------------------------------------------------------------------
+async function iniciar() {
+  await carregarRust();
+  const sel = $("especiais");
+  for (const [chave, nome, texto, x, y, nota] of ESPECIAIS) {
+    const o = document.createElement("option");
+    o.value = chave; o.textContent = nome;
+    sel.appendChild(o);
+    EXEMPLOS["especial-" + chave] = { texto, x, y, nota };
+  }
+  sel.addEventListener("change", () => {
+    if (!sel.value) return;
+    const chave = "especial-" + sel.value;
+    if (EXEMPLOS[chave].texto === null) EXEMPLOS[chave].texto = exemploGrande();
+    carregar(EXEMPLOS[chave], chave);
+    calcular();
+  });
+  document.querySelectorAll("[data-exemplo]").forEach(b => b.addEventListener("click", () => {
+    sel.value = "";
+    carregar(EXEMPLOS[b.dataset.exemplo], b.dataset.exemplo);
+    calcular();
+  }));
+  let espera = null;
+  $("texto").addEventListener("input", () => { usarDadosProprios(); clearTimeout(espera); espera = setTimeout(lerColunas, 250); });
+  $("arquivo").addEventListener("change", e => {
+    const arquivo = e.target.files[0];
+    if (arquivo) abrirArquivo(arquivo).catch(erro => { $("leitura").textContent = "Não foi possível abrir o arquivo: " + erro; $("leitura").className = "leitura ruim"; });
+    e.target.value = "";
+  });
+  $("calcular").addEventListener("click", calcular);
+
+  // Endereço com #exemplo=... (ou #especial=...) abre um caso já calculado.
+  const pedido = new URLSearchParams(location.hash.slice(1));
+  if (pedido.get("especial")) {
+    sel.value = pedido.get("especial");
+    sel.dispatchEvent(new Event("change"));
+  } else {
+    sel.value = "";
+    carregar(EXEMPLOS[pedido.get("exemplo") || "juizes"], pedido.get("exemplo") || "juizes");
+    calcular();
+  }
+  document.body.dataset.pronto = "sim";
+}
+iniciar().catch(e => {
+  $("resultado").innerHTML = `<div class="falha"><strong>Não foi possível iniciar</strong><p>${esc(e)}</p></div>`;
+});
+</script>
+</body>
+</html>
