@@ -824,7 +824,7 @@ mod tests {
         ));
 
         // 5. Bit de padding não nulo (arquivo de 1 símbolo 'Z' = 0x5A tem 7 bits de padding no último byte)
-        let mut bad_padding = compress_bytes(&vec![b'Z'; 50]);
+        let mut bad_padding = compress_bytes(&[b'Z'; 50]);
         *bad_padding.last_mut().unwrap() |= 0x01;
         assert!(matches!(
             decompress_bytes(&bad_padding),
@@ -889,5 +889,132 @@ mod tests {
             let restored = decompress_bytes(&c1).unwrap();
             assert_eq!(restored, input);
         }
+    }
+
+    // Contribuicao de Ingrid Noronha
+    // Testes de regressao para limites e integridade de dados.
+
+    #[test]
+    fn test_decompression_exact_output_limit() {
+        let single_symbol = [b'A'; 64];
+        let multiple_symbols = b"estruturas de dados e algoritmos";
+
+        for original in [single_symbol.as_slice(), multiple_symbols.as_slice()] {
+            let compressed = compress_bytes(original);
+            let limit = original.len();
+
+            let restored = decompress_bytes_with_limit(&compressed, limit).unwrap();
+
+            assert_eq!(restored, original);
+
+            assert!(matches!(
+                decompress_bytes_with_limit(&compressed, limit - 1),
+                Err(HuffmanError::OutputLimitExceeded {
+                    requested,
+                    limit: actual_limit
+                }) if requested == original.len() as u64
+                    && actual_limit == limit - 1
+            ));
+        }
+    }
+
+    #[test]
+    fn test_decompression_zero_output_limit() {
+        let empty = compress_bytes(b"");
+
+        assert!(decompress_bytes_with_limit(&empty, 0).unwrap().is_empty());
+
+        let non_empty = compress_bytes(b"A");
+
+        assert!(matches!(
+            decompress_bytes_with_limit(&non_empty, 0),
+            Err(HuffmanError::OutputLimitExceeded {
+                requested: 1,
+                limit: 0
+            })
+        ));
+    }
+
+    #[test]
+    fn test_compress_missing_source_preserves_destination() {
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+
+        let dir = std::env::temp_dir().join(format!(
+            "ed2_huffman_missing_source_{}_{}",
+            std::process::id(),
+            stamp
+        ));
+
+        fs::create_dir(&dir).unwrap();
+
+        let missing_path = dir.join("missing.txt");
+        let destination = dir.join("existing.huf");
+        let sentinel = b"conteudo original do destino";
+
+        fs::write(&destination, sentinel).unwrap();
+
+        let result = compress_file(&missing_path, &destination);
+        let preserved = fs::read(&destination);
+
+        fs::remove_dir_all(&dir).unwrap();
+
+        assert!(matches!(
+            result,
+            Err(HuffmanError::Io(err))
+                if err.kind() == io::ErrorKind::NotFound
+        ));
+
+        assert_eq!(preserved.unwrap(), sentinel);
+    }
+
+    #[test]
+    fn test_in_place_checksum_error_preserves_file() {
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+
+        let path = std::env::temp_dir().join(format!(
+            "ed2_huffman_checksum_{}_{}.huf",
+            std::process::id(),
+            stamp
+        ));
+
+        let original = b"teste de integridade com Huffman";
+        let mut compressed = compress_bytes(original);
+
+        // Altera apenas o CRC32 armazenado no cabecalho.
+        compressed[12] ^= 0x01;
+
+        fs::write(&path, &compressed).unwrap();
+
+        let result = decompress_file(&path, &path);
+        let preserved = fs::read(&path);
+
+        fs::remove_file(&path).unwrap();
+
+        assert!(matches!(result, Err(HuffmanError::ChecksumMismatch { .. })));
+
+        assert_eq!(preserved.unwrap(), compressed);
+    }
+
+    #[test]
+    fn test_stream_checksum_error_preserves_output() {
+        let mut compressed = compress_bytes(b"validacao de integridade em fluxos de dados");
+
+        // Invalida o checksum sem modificar a arvore ou o payload.
+        compressed[12] ^= 0x01;
+
+        let sentinel = b"conteudo existente no fluxo";
+        let mut output = sentinel.to_vec();
+
+        let result = decompress_stream(Cursor::new(&compressed), &mut output);
+
+        assert!(matches!(result, Err(HuffmanError::ChecksumMismatch { .. })));
+
+        assert_eq!(output, sentinel);
     }
 }
