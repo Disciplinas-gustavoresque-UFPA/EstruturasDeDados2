@@ -9,6 +9,10 @@
 //! Cada medida está num arquivo próprio desta pasta. O guia completo, com
 //! exemplos de uso, como rodar os testes e a análise de complexidade, está no
 //! arquivo `README.md` desta pasta.
+//!
+//! Duas subpastas usam essas medidas: `regression` (regressão linear simples)
+//! e `bootstrap` (erro padrão, viés e intervalo de confiança de qualquer
+//! estatística, por reamostragem).
 
 mod helpers;
 
@@ -27,6 +31,7 @@ mod std_dev;
 mod summary;
 mod variance;
 
+pub mod bootstrap;
 pub mod regression;
 
 pub use coefficient_of_variation::coefficient_of_variation;

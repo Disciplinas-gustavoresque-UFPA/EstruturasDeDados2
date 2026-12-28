@@ -1,0 +1,3 @@
+arquivo,original_bytes,comprimido_bytes,codigos,taxa_pct,tempo_comp_us,tempo_decomp_us
+data/texto.txt,1068,968,484,90.64,267,64
+data/repetitivo.txt,8128,1222,611,15.03,918,89

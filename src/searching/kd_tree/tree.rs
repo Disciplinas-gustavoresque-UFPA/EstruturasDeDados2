@@ -1,4 +1,4 @@
-/// Represents a point in the K-dimensional geological space.
+/// Represents a point in the K-dimensional space.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Point {
     pub coordinates: Vec<f64>,
@@ -6,8 +6,13 @@ pub struct Point {
 
 impl Point {
     /// Calculates the squared Euclidean distance between two points.
-    /// Omitting the square root (sqrt) massively optimizes performance during the search.
+    /// Omitting the square root (sqrt) avoids unnecessary overhead during search.
     pub fn squared_distance(&self, other: &Point) -> f64 {
+        debug_assert_eq!(
+            self.coordinates.len(),
+            other.coordinates.len(),
+            "Points must have the same dimensionality"
+        );
         self.coordinates
             .iter()
             .zip(other.coordinates.iter())
@@ -16,7 +21,7 @@ impl Point {
     }
 }
 
-/// A node within the tree managed by Arena Allocation (indices instead of mutable pointers).
+/// A node within the tree managed by Arena Allocation (indices instead of heap pointers).
 #[derive(Debug)]
 pub struct KdNode {
     pub point: Point,
@@ -25,6 +30,8 @@ pub struct KdNode {
 }
 
 /// The main KD-Tree structure.
+///
+/// Note: coordinates are assumed to be finite `f64` values (`NaN` is not supported).
 #[derive(Debug)]
 pub struct KdTree {
     pub arena: Vec<KdNode>,
@@ -33,7 +40,12 @@ pub struct KdTree {
 }
 
 impl KdTree {
+    /// Creates an empty KD-Tree for points of `dimensions` coordinates.
+    ///
+    /// # Panics
+    /// Panics if `dimensions == 0`.
     pub fn new(dimensions: usize) -> Self {
+        assert!(dimensions > 0, "KD-Tree dimensions must be greater than 0");
         KdTree {
             arena: Vec::new(),
             root: None,
@@ -46,9 +58,20 @@ impl KdTree {
     }
 
     /// Inserts a new point into the KD-Tree.
+    ///
+    /// # Panics
+    /// Panics if `point.coordinates.len() != self.dimensions`.
     pub fn insert(&mut self, point: Point) {
+        assert_eq!(
+            point.coordinates.len(),
+            self.dimensions,
+            "Point dimensionality ({}) does not match KD-Tree dimensions ({})",
+            point.coordinates.len(),
+            self.dimensions
+        );
+
         let new_node = KdNode {
-            point: point.clone(),
+            point,
             left: None,
             right: None,
         };
@@ -66,8 +89,8 @@ impl KdTree {
 
         loop {
             let axis = depth % self.dimensions;
-            let current_point = &self.arena[current_idx].point;
-            let go_left = point.coordinates[axis] < current_point.coordinates[axis];
+            let go_left = self.arena[new_index].point.coordinates[axis]
+                < self.arena[current_idx].point.coordinates[axis];
 
             if go_left {
                 match self.arena[current_idx].left {
@@ -90,63 +113,101 @@ impl KdTree {
         }
     }
 
-    /// Finds the nearest neighbor to a given target point.
+    /// Finds the nearest neighbor and returns a cloned `Point` (kept for API compatibility).
+    ///
+    /// # Panics
+    /// Panics if `target.coordinates.len() != self.dimensions`.
     pub fn nearest(&self, target: &Point) -> Option<Point> {
-        self.root?;
-
-        let mut best_idx = self.root.unwrap();
-        let mut best_dist = f64::MAX;
-
-        self.nearest_recursive(self.root.unwrap(), target, 0, &mut best_idx, &mut best_dist);
-
-        Some(self.arena[best_idx].point.clone())
+        self.nearest_ref(target).cloned()
     }
 
-    /// Recursive helper for the nearest neighbor search with backtracking.
-    fn nearest_recursive(
-        &self,
-        current_idx: usize,
-        target: &Point,
-        depth: usize,
-        best_idx: &mut usize,
-        best_dist: &mut f64,
-    ) {
-        let axis = depth % self.dimensions;
-        let current_node = &self.arena[current_idx];
-        let current_point = &current_node.point;
+    /// Finds a reference to the nearest neighbor without cloning the result.
+    ///
+    /// # Panics
+    /// Panics if `target.coordinates.len() != self.dimensions`.
+    pub fn nearest_ref(&self, target: &Point) -> Option<&Point> {
+        self.nearest_with_stats(target).map(|(point, _)| point)
+    }
 
-        let dist = target.squared_distance(current_point);
+    /// Finds a reference to the nearest neighbor and returns `(point, nodes_visited)`.
+    /// Uses iterative DFS with geometric pruning to prevent stack overflow on degenerate trees.
+    ///
+    /// # Panics
+    /// Panics if `target.coordinates.len() != self.dimensions`.
+    pub fn nearest_with_stats(&self, target: &Point) -> Option<(&Point, usize)> {
+        assert_eq!(
+            target.coordinates.len(),
+            self.dimensions,
+            "Target dimensionality ({}) does not match KD-Tree dimensions ({})",
+            target.coordinates.len(),
+            self.dimensions
+        );
 
-        if dist < *best_dist {
-            *best_dist = dist;
-            *best_idx = current_idx;
+        let root_idx = self.root?;
+
+        let mut best_idx = root_idx;
+        let mut best_dist = f64::INFINITY;
+        let mut visited = 0usize;
+
+        // Stack entries: (node_index, depth, inherited_squared_lower_bound)
+        let mut stack = Vec::with_capacity(64);
+        stack.push((root_idx, 0usize, 0.0f64));
+
+        while let Some((current_idx, depth, lower_bound)) = stack.pop() {
+            if lower_bound >= best_dist {
+                continue;
+            }
+
+            visited += 1;
+            let current_node = &self.arena[current_idx];
+            let current_point = &current_node.point;
+
+            let dist = target.squared_distance(current_point);
+            if dist < best_dist {
+                best_dist = dist;
+                best_idx = current_idx;
+            }
+
+            let axis = depth % self.dimensions;
+            let diff = target.coordinates[axis] - current_point.coordinates[axis];
+            let go_left = diff < 0.0;
+
+            let (first_branch, second_branch) = if go_left {
+                (current_node.left, current_node.right)
+            } else {
+                (current_node.right, current_node.left)
+            };
+
+            let axis_dist = diff * diff;
+            let second_bound = lower_bound.max(axis_dist);
+            if second_bound < best_dist
+                && let Some(next_idx) = second_branch
+            {
+                stack.push((next_idx, depth + 1, second_bound));
+            }
+
+            if let Some(next_idx) = first_branch {
+                stack.push((next_idx, depth + 1, lower_bound));
+            }
         }
 
-        let go_left = target.coordinates[axis] < current_point.coordinates[axis];
-
-        let (first_branch, second_branch) = if go_left {
-            (current_node.left, current_node.right)
-        } else {
-            (current_node.right, current_node.left)
-        };
-
-        if let Some(next_idx) = first_branch {
-            self.nearest_recursive(next_idx, target, depth + 1, best_idx, best_dist);
-        }
-
-        let axis_dist = (target.coordinates[axis] - current_point.coordinates[axis]).powi(2);
-
-        if axis_dist < *best_dist
-            && let Some(next_idx) = second_branch
-        {
-            self.nearest_recursive(next_idx, target, depth + 1, best_idx, best_dist);
-        }
+        Some((&self.arena[best_idx].point, visited))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rand::rngs::StdRng;
+    use rand::{Rng, SeedableRng};
+
+    fn linear_nearest<'a>(points: &'a [Point], target: &Point) -> Option<&'a Point> {
+        points.iter().min_by(|a, b| {
+            let da = target.squared_distance(a);
+            let db = target.squared_distance(b);
+            da.total_cmp(&db)
+        })
+    }
 
     #[test]
     fn test_kdtree_insertion() {
@@ -201,19 +262,207 @@ mod tests {
         let target_exact = Point {
             coordinates: vec![9.0, 6.0],
         };
-        let nearest_exact = tree.nearest(&target_exact).unwrap();
-        assert_eq!(nearest_exact.coordinates, vec![9.0, 6.0]);
+        assert_eq!(
+            tree.nearest(&target_exact).unwrap().coordinates,
+            vec![9.0, 6.0]
+        );
 
         let target_close = Point {
             coordinates: vec![9.0, 2.0],
         };
-        let nearest_close = tree.nearest(&target_close).unwrap();
-        assert_eq!(nearest_close.coordinates, vec![8.0, 1.0]);
+        assert_eq!(
+            tree.nearest(&target_close).unwrap().coordinates,
+            vec![8.0, 1.0]
+        );
 
         let target_boundary = Point {
             coordinates: vec![3.0, 4.5],
         };
-        let nearest_boundary = tree.nearest(&target_boundary).unwrap();
-        assert_eq!(nearest_boundary.coordinates, vec![2.0, 3.0]);
+        assert_eq!(
+            tree.nearest(&target_boundary).unwrap().coordinates,
+            vec![2.0, 3.0]
+        );
+    }
+
+    #[test]
+    fn test_empty_tree_returns_none() {
+        let tree = KdTree::new(3);
+        assert_eq!(tree.size(), 0);
+        let target = Point {
+            coordinates: vec![1.0, 2.0, 3.0],
+        };
+        assert_eq!(tree.nearest_ref(&target), None);
+        assert_eq!(tree.nearest(&target), None);
+    }
+
+    #[test]
+    fn test_single_point() {
+        let mut tree = KdTree::new(3);
+        let only = Point {
+            coordinates: vec![-4.5, 2.0, 9.0],
+        };
+        tree.insert(only.clone());
+
+        assert_eq!(tree.size(), 1);
+        assert_eq!(tree.nearest_ref(&only), Some(&only));
+        assert_eq!(
+            tree.nearest_ref(&Point {
+                coordinates: vec![100.0, -50.0, 0.0],
+            }),
+            Some(&only)
+        );
+    }
+
+    #[test]
+    fn test_duplicate_points() {
+        let mut tree = KdTree::new(2);
+        let dup = Point {
+            coordinates: vec![5.0, 5.0],
+        };
+        for _ in 0..5 {
+            tree.insert(dup.clone());
+        }
+        tree.insert(Point {
+            coordinates: vec![10.0, 10.0],
+        });
+
+        assert_eq!(tree.size(), 6);
+        assert_eq!(tree.nearest_ref(&dup), Some(&dup));
+    }
+
+    #[test]
+    #[should_panic(expected = "dimensions must be greater than 0")]
+    fn test_zero_dimensions_panics() {
+        let _ = KdTree::new(0);
+    }
+
+    #[test]
+    #[should_panic(expected = "does not match KD-Tree dimensions")]
+    fn test_insert_mismatched_dimensions_panics() {
+        let mut tree = KdTree::new(3);
+        tree.insert(Point {
+            coordinates: vec![1.0, 2.0],
+        });
+    }
+
+    #[test]
+    #[should_panic(expected = "does not match KD-Tree dimensions")]
+    fn test_nearest_mismatched_dimensions_panics() {
+        let mut tree = KdTree::new(3);
+        tree.insert(Point {
+            coordinates: vec![1.0, 2.0, 3.0],
+        });
+        let _ = tree.nearest_ref(&Point {
+            coordinates: vec![1.0, 2.0],
+        });
+    }
+
+    #[test]
+    fn test_degenerate_sorted_insertion_no_stack_overflow() {
+        let n = 2_000;
+        let mut rng = StdRng::seed_from_u64(12345);
+        let mut tree = KdTree::new(3);
+        let mut points = Vec::with_capacity(n);
+
+        for i in 0..n {
+            let base = i as f64;
+            let p = Point {
+                coordinates: vec![
+                    base + rng.gen_range(0.0..0.4),
+                    base + rng.gen_range(0.0..0.4),
+                    base + rng.gen_range(0.0..0.4),
+                ],
+            };
+            tree.insert(p.clone());
+            points.push(p);
+        }
+
+        for _ in 0..50 {
+            let target = Point {
+                coordinates: vec![
+                    rng.gen_range(0.0..(n as f64)),
+                    rng.gen_range(0.0..(n as f64)),
+                    rng.gen_range(0.0..(n as f64)),
+                ],
+            };
+            let (kd_res, _) = tree.nearest_with_stats(&target).unwrap();
+            let lin_res = linear_nearest(&points, &target).unwrap();
+            let kd_dist = target.squared_distance(kd_res);
+            let lin_dist = target.squared_distance(lin_res);
+            assert!((kd_dist - lin_dist).abs() < 1e-12);
+        }
+    }
+
+    #[test]
+    fn test_differential_multiple_seeds_and_dimensions() {
+        for &dims in &[2usize, 3, 8] {
+            for &seed in &[42u64, 2026] {
+                let mut rng = StdRng::seed_from_u64(seed + dims as u64);
+                let mut tree = KdTree::new(dims);
+                let mut points = Vec::with_capacity(300);
+
+                for _ in 0..300 {
+                    let coords = (0..dims).map(|_| rng.gen_range(-1000.0..1000.0)).collect();
+                    let p = Point {
+                        coordinates: coords,
+                    };
+                    tree.insert(p.clone());
+                    points.push(p);
+                }
+
+                for _ in 0..60 {
+                    let coords = (0..dims).map(|_| rng.gen_range(-1000.0..1000.0)).collect();
+                    let target = Point {
+                        coordinates: coords,
+                    };
+                    let kd_res = tree.nearest_ref(&target).unwrap();
+                    let lin_res = linear_nearest(&points, &target).unwrap();
+                    let kd_dist = target.squared_distance(kd_res);
+                    let lin_dist = target.squared_distance(lin_res);
+                    assert!(
+                        (kd_dist - lin_dist).abs() < 1e-11,
+                        "Divergência em d={dims}, seed={seed}: KD={kd_dist} vs Linear={lin_dist}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn test_pruning_reduces_visited_nodes_in_3d() {
+        let mut rng = StdRng::seed_from_u64(20260919);
+        let n = 10_000;
+        let mut tree = KdTree::new(3);
+
+        for _ in 0..n {
+            tree.insert(Point {
+                coordinates: vec![
+                    rng.gen_range(0.0..1000.0),
+                    rng.gen_range(0.0..1000.0),
+                    rng.gen_range(0.0..1000.0),
+                ],
+            });
+        }
+
+        let mut total_visited = 0usize;
+        let queries = 100;
+        for _ in 0..queries {
+            let target = Point {
+                coordinates: vec![
+                    rng.gen_range(0.0..1000.0),
+                    rng.gen_range(0.0..1000.0),
+                    rng.gen_range(0.0..1000.0),
+                ],
+            };
+            let (_, visited) = tree.nearest_with_stats(&target).unwrap();
+            total_visited += visited;
+        }
+
+        let avg_visited = total_visited as f64 / queries as f64;
+        // Em 3D com 10.000 pontos aleatórios, a poda visita uma fração pequena da árvore
+        assert!(
+            avg_visited < (n as f64) * 0.05,
+            "Poda ineficiente: média de {avg_visited:.1} nós visitados para n={n}"
+        );
     }
 }
