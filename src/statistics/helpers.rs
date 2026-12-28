@@ -130,7 +130,9 @@ pub(super) fn sorted_copy(data: &[f64]) -> Vec<f64> {
 /// A ordenação é a mesma de [`sorted_copy`]: o `merge_sort` da biblioteca,
 /// agora com **pares** de valores embrulhados. O Rust compara dois pares pelo
 /// primeiro valor e, se eles forem iguais, pelo segundo (a ordem "de
-/// dicionário"), e é essa a ordem que o Kendall precisa.
+/// dicionário"), e é essa a ordem que o Kendall precisa: com y crescente
+/// dentro de cada bloco de x igual, um par empatado em x nunca aparece como
+/// inversão de y.
 ///
 /// Quem chama deve passar duas listas do mesmo tamanho, já conferidas por
 /// `is_valid`.

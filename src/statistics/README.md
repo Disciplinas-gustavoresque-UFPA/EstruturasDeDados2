@@ -28,6 +28,7 @@ O código foi escrito para ser **lido e estudado**. Cada função tem uma explic
 | Covariância | `covariance(x, y)` | `covariance.rs` | se duas listas pareadas variam juntas |
 | Correlação de Pearson | `correlation(x, y)` | `correlation.rs` | a força da relação linear, de −1 a 1 |
 | Correlação de Kendall | `kendall_tau(x, y)` | `kendall.rs` | se as duas listas sobem (ou descem) juntas, olhando só a ordem dos valores, de −1 a 1 |
+| Contagens do Kendall | `kendall_tau_details(x, y)` | `kendall.rs` | o tau-b e as contagens de pares (concordantes, discordantes e empatados) que levam a ele |
 | Resumo completo | `summary(dados)` | `summary.rs` | todas as medidas de uma lista, prontas para imprimir |
 
 O arquivo `helpers.rs` guarda as regras usadas por todos: conferir se a lista é válida, fazer uma cópia ordenada da lista ou dos pares (x, y) (com o `merge_sort`) e achar o valor de uma posição da lista ordenada sem ordenar (com o `quickselect`). Nos dois casos, os valores são "embrulhados" num tipo que tem ordem total (o `f64` sozinho não tem, por causa do `NaN`).
@@ -102,13 +103,18 @@ Amplitude ............ 7.0000
 Com duas listas pareadas, as duas correlações:
 
 ```rust
-use crate::statistics::{correlation, kendall_tau};
+use crate::statistics::{correlation, kendall_tau, kendall_tau_details};
 
 let x = [2.0, 4.0, 4.0, 5.0, 7.0, 9.0];
 let y = [1.0, 3.0, 2.0, 5.0, 6.0, 8.0];
 
 println!("{:?}", correlation(&x, &y)); // Some(0.9713469033629034)
 println!("{:?}", kendall_tau(&x, &y)); // Some(0.9660917830792959)
+
+// De onde vem o número: as contagens de pares.
+if let Some(k) = kendall_tau_details(&x, &y) {
+    println!("C = {}, D = {}, n₁ = {}", k.concordant, k.discordant, k.tied_x); // C = 14, D = 0, n₁ = 1
+}
 ```
 
 **Tem números inteiros?** As funções recebem números decimais (`f64`). Converta antes:
@@ -339,8 +345,8 @@ Pelo Teorema Mestre (caso 2: a = 2, b = 2, f(n) = n = n^(log₂ 2)), dá **Θ(n 
 | n | força bruta | Knight |
 |---|---|---|
 | 4.000 | 10,9 ms | 0,40 ms |
-| 8.000 | 37,4 ms (×3,4) | 1,0 ms |
-| 16.000 | 149,7 ms (×4,0) | 2,2 ms |
+| 8.000 | 37,4 ms (×3,4) | 1,0 ms (×2,5) |
+| 16.000 | 149,7 ms (×4,0) | 2,2 ms (×2,2) |
 | 32.000 | 600,8 ms (×4,0) | 4,9 ms (×2,2) |
 | 1.024.000 | — | 199,4 ms |
 

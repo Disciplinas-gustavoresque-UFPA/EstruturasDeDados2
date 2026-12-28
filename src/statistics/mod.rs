@@ -40,7 +40,7 @@ pub use correlation::correlation;
 pub use covariance::covariance;
 pub use five_number::{FiveNumberSummary, five_number_summary};
 pub use iqr::iqr;
-pub use kendall::kendall_tau;
+pub use kendall::{KendallTau, kendall_tau, kendall_tau_details};
 pub use mean::mean;
 pub use median::median;
 pub use mode::mode;

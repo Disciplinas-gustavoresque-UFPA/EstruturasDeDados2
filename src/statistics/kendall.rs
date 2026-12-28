@@ -68,7 +68,9 @@ use super::helpers::{is_valid, sorted_pairs};
 ///
 /// 1. **Ordenar os pares** (x, y) por x e, quando x empata, por y (com o
 ///    `merge_sort` da biblioteca). Nos blocos de valores iguais, contar os
-///    pares empatados em x (n₁) e os empatados em x **e** em y (n₃).
+///    pares empatados em x (n₁) e os empatados em x **e** em y (n₃). O
+///    desempate por y é necessário: com y crescente dentro de cada bloco de x
+///    igual, um par empatado em x nunca aparece como inversão no passo 2.
 /// 2. **Contar as inversões de y.** Com x em ordem, um par i < j é
 ///    discordante exatamente quando `y[i] > y[j]`, o que se chama uma
 ///    **inversão** da sequência de y. As inversões são contadas enquanto y é
@@ -103,6 +105,9 @@ use super::helpers::{is_valid, sorted_pairs};
 ///
 /// O 0 e o −0 contam como iguais (empate), e as listas recebidas não mudam.
 ///
+/// Para ver também as contagens de pares (C, D, n₁, n₂ e n₃), use
+/// [`kendall_tau_details`], que faz a mesma conta.
+///
 /// # Complexidade
 ///
 /// - Tempo: Θ(n log n). As duas ordenações custam n log n cada, pela
@@ -124,6 +129,57 @@ use super::helpers::{is_valid, sorted_pairs};
 ///   with ungrouped data. *Journal of the American Statistical Association*,
 ///   61(314), 436–439.
 pub fn kendall_tau(x: &[f64], y: &[f64]) -> Option<f64> {
+    // A conta inteira está em `kendall_tau_details`; aqui fica só o tau-b.
+    kendall_tau_details(x, y).map(|result| result.tau_b)
+}
+
+/// O tau-b e as contagens de pares que levam a ele, devolvidos por
+/// [`kendall_tau_details`].
+///
+/// Os campos seguem a notação da fórmula:
+///
+/// ```text
+/// n₀ = pairs        C = concordant     n₁ = tied_x
+///                   D = discordant     n₂ = tied_y
+///                                      n₃ = tied_both
+/// ```
+///
+/// Os pares empatados nas duas listas (n₃) também estão em n₁ e em n₂. Por
+/// isso, C + D + n₁ + n₂ − n₃ = n₀.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct KendallTau {
+    /// O coeficiente tau-b, de −1 a 1.
+    pub tau_b: f64,
+    /// Quantos pares de valores (x, y) foram recebidos.
+    pub n: usize,
+    /// Quantos pares de observações dá para formar: n × (n − 1) ÷ 2 (n₀).
+    pub pairs: u64,
+    /// Pares concordantes: x e y mudam no mesmo sentido (C).
+    pub concordant: u64,
+    /// Pares discordantes: x e y mudam em sentidos opostos (D).
+    pub discordant: u64,
+    /// Pares empatados em x (n₁), incluindo os empatados nos dois.
+    pub tied_x: u64,
+    /// Pares empatados em y (n₂), incluindo os empatados nos dois.
+    pub tied_y: u64,
+    /// Pares empatados em x **e** em y ao mesmo tempo (n₃).
+    pub tied_both: u64,
+}
+
+/// Faz a mesma conta de [`kendall_tau`] e devolve, além do tau-b, as
+/// contagens de pares: concordantes, discordantes e empatados.
+///
+/// Serve para mostrar **de onde vem o número**. No exemplo de
+/// [`kendall_tau`] (x = [2, 4, 4, 5, 7, 9], y = [1, 3, 2, 5, 6, 8]):
+///
+/// ```text
+/// n = 6, n₀ = 15, C = 14, D = 0, n₁ = 1, n₂ = 0, n₃ = 0
+/// tau-b = (14 − 0) ÷ √((15 − 1) × (15 − 0)) = 0,9661
+/// ```
+///
+/// Responde `None` nos mesmos casos de [`kendall_tau`]. Tempo Θ(n log n) e
+/// espaço Θ(n), como lá: as contagens já são calculadas no caminho.
+pub fn kendall_tau_details(x: &[f64], y: &[f64]) -> Option<KendallTau> {
     // Passo 0: as listas precisam ter o mesmo tamanho, pelo menos 2 pares e
     // só números finitos (a mesma regra das outras medidas do módulo).
     if x.len() != y.len() || x.len() < 2 || !is_valid(x) || !is_valid(y) {
@@ -155,16 +211,25 @@ pub fn kendall_tau(x: &[f64], y: &[f64]) -> Option<f64> {
     // para a conta nunca passar por um número negativo (o u64 não aceita).
     let concordant = total_pairs + tied_both - tied_x - tied_y - discordant;
 
-    // O produto do denominador é feito em f64: em u64, ele estouraria a
-    // partir de n = 92.683. E √(a × a) dá exatamente a, então listas na mesma
-    // ordem dão 1 exato.
+    // O produto do denominador é feito em f64: em u64, ele poderia estourar
+    // (sem empates, a partir de n = 92.683). E √(a × a) dá exatamente a, então
+    // listas na mesma ordem dão 1 exato.
     let not_tied_x = (total_pairs - tied_x) as f64;
     let not_tied_y = (total_pairs - tied_y) as f64;
     let tau = (concordant as f64 - discordant as f64) / (not_tied_x * not_tied_y).sqrt();
 
     // O arredondamento poderia passar um pouco de 1 (como 1,0000000000000002);
     // o limite corrige esse erro, como na correlação de Pearson.
-    Some(tau.clamp(-1.0, 1.0))
+    Some(KendallTau {
+        tau_b: tau.clamp(-1.0, 1.0),
+        n: x.len(),
+        pairs: total_pairs,
+        concordant,
+        discordant,
+        tied_x,
+        tied_y,
+        tied_both,
+    })
 }
 
 /// Quantos pares dá para formar com `count` elementos: count × (count − 1) ÷ 2.
@@ -280,11 +345,21 @@ fn sort_and_count(values: &mut [f64], buffer: &mut [f64]) -> u64 {
 mod tests {
     use std::cmp::Ordering;
 
-    use super::kendall_tau;
+    use super::{kendall_tau, kendall_tau_details};
     use crate::statistics::helpers::assert_close;
 
     const X: [f64; 6] = [2.0, 4.0, 4.0, 5.0, 7.0, 9.0];
     const Y: [f64; 6] = [1.0, 3.0, 2.0, 5.0, 6.0, 8.0];
+
+    /// O que a força bruta conta, par a par.
+    struct Reference {
+        concordant: u64,
+        discordant: u64,
+        tied_x: u64,
+        tied_y: u64,
+        tied_both: u64,
+        tau_b: Option<f64>,
+    }
 
     /// A referência: olha cada um dos n(n − 1)/2 pares, Θ(n²), e usa a
     /// fórmula do livro, escrita de outro jeito:
@@ -292,15 +367,15 @@ mod tests {
     /// tau-b = (C − D) ÷ √((C + D + Tₓ) × (C + D + Tᵧ)),
     ///
     /// em que Tₓ e Tᵧ são os pares empatados só em x e só em y.
-    fn brute_force(x: &[f64], y: &[f64]) -> Option<f64> {
+    fn brute_force(x: &[f64], y: &[f64]) -> Reference {
         let (mut concordant, mut discordant) = (0u64, 0u64);
-        let (mut only_x, mut only_y) = (0u64, 0u64);
+        let (mut only_x, mut only_y, mut both) = (0u64, 0u64, 0u64);
         for i in 0..x.len() {
             for j in (i + 1)..x.len() {
                 let dx = x[i].partial_cmp(&x[j]).expect("sem NaN nos testes");
                 let dy = y[i].partial_cmp(&y[j]).expect("sem NaN nos testes");
                 match (dx, dy) {
-                    (Ordering::Equal, Ordering::Equal) => {}
+                    (Ordering::Equal, Ordering::Equal) => both += 1,
                     (Ordering::Equal, _) => only_x += 1,
                     (_, Ordering::Equal) => only_y += 1,
                     _ if dx == dy => concordant += 1,
@@ -309,23 +384,53 @@ mod tests {
             }
         }
         let product = (concordant + discordant + only_x) * (concordant + discordant + only_y);
-        if product == 0 {
-            return None;
+        let tau_b = if product == 0 {
+            None
+        } else {
+            Some((concordant as f64 - discordant as f64) / (product as f64).sqrt())
+        };
+        Reference {
+            concordant,
+            discordant,
+            tied_x: only_x + both,
+            tied_y: only_y + both,
+            tied_both: both,
+            tau_b,
         }
-        Some((concordant as f64 - discordant as f64) / (product as f64).sqrt())
     }
 
-    /// Confere se a função e a força bruta dão a mesma resposta.
+    /// Confere se a função e a força bruta dão a mesma resposta: o tau-b e,
+    /// quando ele existe, cada uma das contagens de pares.
     fn assert_agrees(x: &[f64], y: &[f64]) {
-        match (kendall_tau(x, y), brute_force(x, y)) {
+        let reference = brute_force(x, y);
+        match (kendall_tau(x, y), reference.tau_b) {
             (None, None) => {}
-            (Some(fast), Some(reference)) => assert!(
-                (fast - reference).abs() < 1e-12,
-                "x = {x:?}, y = {y:?}: a função deu {fast}, a força bruta {reference}"
+            (Some(fast), Some(slow)) => assert!(
+                (fast - slow).abs() < 1e-12,
+                "x = {x:?}, y = {y:?}: a função deu {fast}, a força bruta {slow}"
             ),
-            (fast, reference) => {
-                panic!("x = {x:?}, y = {y:?}: a função deu {fast:?}, a força bruta {reference:?}")
+            (fast, slow) => {
+                panic!("x = {x:?}, y = {y:?}: a função deu {fast:?}, a força bruta {slow:?}")
             }
+        }
+        if let Some(details) = kendall_tau_details(x, y) {
+            let counts = (
+                details.concordant,
+                details.discordant,
+                details.tied_x,
+                details.tied_y,
+                details.tied_both,
+            );
+            let expected = (
+                reference.concordant,
+                reference.discordant,
+                reference.tied_x,
+                reference.tied_y,
+                reference.tied_both,
+            );
+            assert_eq!(counts, expected, "x = {x:?}, y = {y:?}: (C, D, n₁, n₂, n₃)");
+            assert_eq!(details.n, x.len());
+            assert_eq!(details.pairs, (x.len() * (x.len() - 1) / 2) as u64);
         }
     }
 
@@ -359,6 +464,12 @@ mod tests {
     fn test_main_example() {
         // O exemplo da documentação: 14 ÷ √210.
         assert_close(kendall_tau(&X, &Y), 14.0 / 210.0_f64.sqrt());
+        // As contagens do exemplo de `kendall_tau_details` e do README.
+        let result = kendall_tau_details(&X, &Y).unwrap();
+        assert_eq!((result.n, result.pairs), (6, 15));
+        assert_eq!((result.concordant, result.discordant), (14, 0));
+        assert_eq!((result.tied_x, result.tied_y, result.tied_both), (1, 0, 0));
+        assert_eq!(kendall_tau(&X, &Y), Some(result.tau_b));
     }
 
     #[test]
@@ -367,6 +478,30 @@ mod tests {
         let x = [1.0, 2.0, 3.0, 4.0, 5.0];
         let y = [3.0, 1.0, 2.0, 5.0, 4.0];
         assert_close(kendall_tau(&x, &y), 0.4);
+    }
+
+    #[test]
+    fn test_counts_of_the_ratings_example() {
+        // 20 notas de 1 a 5, com muitos empates (o exemplo da página).
+        let service = [
+            5.0, 4.0, 4.0, 3.0, 5.0, 2.0, 3.0, 4.0, 1.0, 2.0, 5.0, 3.0, 4.0, 2.0, 5.0, 3.0, 1.0,
+            4.0, 3.0, 2.0,
+        ];
+        let would_recommend = [
+            5.0, 5.0, 4.0, 4.0, 4.0, 2.0, 3.0, 4.0, 1.0, 3.0, 5.0, 2.0, 3.0, 1.0, 4.0, 3.0, 2.0,
+            5.0, 3.0, 2.0,
+        ];
+        let result = kendall_tau_details(&service, &would_recommend).unwrap();
+        assert_eq!((result.n, result.pairs), (20, 190));
+        assert_eq!((result.concordant, result.discordant), (125, 7));
+        assert_eq!(
+            (result.tied_x, result.tied_y, result.tied_both),
+            (33, 33, 8)
+        );
+        // C = n₀ − n₁ − n₂ + n₃ − D = 190 − 33 − 33 + 8 − 7 = 125.
+        // tau-b = (125 − 7) ÷ √((190 − 33) × (190 − 33)) = 118 ÷ 157.
+        assert_close(Some(result.tau_b), 118.0 / 157.0);
+        assert_eq!(kendall_tau(&service, &would_recommend), Some(result.tau_b));
     }
 
     #[test]
@@ -467,6 +602,20 @@ mod tests {
         let x = [0.0, -0.0, 1.0];
         let y = [1.0, 2.0, 3.0];
         assert_close(kendall_tau(&x, &y), 2.0 / 6.0_f64.sqrt());
+    }
+
+    #[test]
+    fn test_negative_zero_in_y_is_also_a_tie() {
+        // O mesmo caso, com o −0 em y: o primeiro par está empatado em y.
+        assert_close(
+            kendall_tau(&[1.0, 2.0, 3.0], &[0.0, -0.0, 1.0]),
+            2.0 / 6.0_f64.sqrt(),
+        );
+        // 0 e −0 misturados nas duas listas, nas mesmas posições: mesma ordem.
+        assert_eq!(
+            kendall_tau(&[0.0, -0.0, 1.0, -0.0], &[-0.0, 0.0, 1.0, 0.0]),
+            Some(1.0)
+        );
     }
 
     #[test]
