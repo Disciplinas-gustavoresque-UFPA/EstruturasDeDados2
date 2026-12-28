@@ -24,26 +24,25 @@ impl BloomFilter {
         }
     }
 
-    // Simula k funções hash a partir de duas (double hashing): h1 + i*h2
-    fn indices<T: Hash + ?Sized>(&self, item: &T) -> Vec<usize> {
+    // Contribuicao de Ingrid Noronha:
+    // Gera indices sob demanda, sem alocar um vetor temporario.
+    // Complexidade espacial auxiliar: O(1).
+    fn indices<T: Hash + ?Sized>(m: usize, k: usize, item: &T) -> impl Iterator<Item = usize> {
         let h1 = hash_com_semente(item, 1);
         let h2 = hash_com_semente(item, 2) | 1;
-        (0..self.k as u64)
-            .map(|i| (h1.wrapping_add(i.wrapping_mul(h2)) % self.m as u64) as usize)
-            .collect()
+
+        (0..k as u64).map(move |i| (h1.wrapping_add(i.wrapping_mul(h2)) % m as u64) as usize)
     }
 
     pub fn inserir<T: Hash + ?Sized>(&mut self, item: &T) {
-        for i in self.indices(item) {
+        for i in Self::indices(self.m, self.k, item) {
             self.bits[i / 64] |= 1u64 << (i % 64);
         }
     }
 
     /// false => definitivamente não está; true => possivelmente está
     pub fn possivelmente_contem<T: Hash + ?Sized>(&self, item: &T) -> bool {
-        self.indices(item)
-            .into_iter()
-            .all(|i| self.bits[i / 64] & (1u64 << (i % 64)) != 0)
+        Self::indices(self.m, self.k, item).all(|i| self.bits[i / 64] & (1u64 << (i % 64)) != 0)
     }
 }
 
@@ -100,5 +99,67 @@ mod testes {
         for i in 0..N {
             assert!(f.possivelmente_contem(&i), "falso negativo em {i}");
         }
+    }
+
+    // Contribuicao de Ingrid Noronha
+    // Testes de regressao da geracao sob demanda de indices.
+    #[test]
+    fn indices_preservam_formula_original() {
+        let item = "Bloom Filter";
+        let h1 = hash_com_semente(item, 1);
+        let h2 = hash_com_semente(item, 2) | 1;
+
+        for (m, k) in [(1, 1), (64, 7), (65, 10), (1000, 20)] {
+            let esperados: Vec<usize> = (0..k as u64)
+                .map(|i| (h1.wrapping_add(i.wrapping_mul(h2)) % m as u64) as usize)
+                .collect();
+
+            let obtidos: Vec<usize> = BloomFilter::indices(m, k, item).collect();
+
+            assert_eq!(obtidos, esperados);
+        }
+    }
+
+    #[test]
+    fn indices_respeitam_limites_do_filtro() {
+        for m in [1, 63, 64, 65, 127, 128, 129] {
+            let k = 20;
+            let indices: Vec<usize> = BloomFilter::indices(m, k, "teste").collect();
+
+            assert_eq!(indices.len(), k);
+            assert!(indices.iter().all(|&i| i < m));
+        }
+    }
+
+    #[test]
+    fn filtro_com_um_bit_e_uma_funcao_hash() {
+        let mut f = BloomFilter::novo(1, 1);
+
+        assert!(!f.possivelmente_contem("elemento"));
+
+        f.inserir("elemento");
+
+        assert!(f.possivelmente_contem("elemento"));
+
+        // Com apenas um bit, qualquer consulta retorna
+        // verdadeiro depois da primeira insercao.
+        assert!(f.possivelmente_contem("outro"));
+    }
+
+    #[test]
+    fn insercao_repetida_preserva_estado() {
+        let mut f = BloomFilter::novo(129, 7);
+        let item = "elemento repetido";
+
+        f.inserir(item);
+
+        let estado_inicial = f.bits.clone();
+
+        for _ in 0..100 {
+            f.inserir(item);
+        }
+
+        assert_eq!(f.bits, estado_inicial);
+        assert!(f.possivelmente_contem(item));
     }
 }
