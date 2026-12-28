@@ -77,6 +77,20 @@ impl GapBuffer {
         Some(ch)
     }
 
+    // Contribuicao de Ingrid Noronha
+
+    /// Remove ate `count` caracteres a frente do cursor em O(1).
+    /// Retorna a quantidade de caracteres efetivamente removidos.
+    /// Preserva a posicao do cursor e nao desloca os demais caracteres.
+    pub fn delete_range(&mut self, count: usize) -> usize {
+        let available = self.buffer.len() - self.end;
+        let removed = count.min(available);
+
+        self.end += removed;
+
+        removed
+    }
+
     /// Reconstrói o texto em O(n), sendo n a quantidade de `char`.
     pub fn text(&self) -> String {
         let mut text: String = self.buffer[..self.start].iter().collect();
@@ -142,5 +156,125 @@ mod tests {
             assert_eq!(b.len(), model.len());
         }
         assert_eq!(b.delete(), None);
+    }
+
+    // Contribuicao da Ingrid Noronha
+    // Testes da remocao de blocos de caracteres.
+
+    #[test]
+    fn delete_range_middle() {
+        let mut b = GapBuffer::new(8);
+
+        for ch in "abcdef".chars() {
+            b.insert(ch);
+        }
+
+        assert!(b.move_to(2));
+        assert_eq!(b.delete_range(2), 2);
+        assert_eq!(b.text(), "abef");
+        assert_eq!(b.len(), 4);
+
+        // O cursor deve permanecer na mesma posicao.
+        b.insert('X');
+        assert_eq!(b.text(), "abXef");
+    }
+
+    #[test]
+    fn delete_range_exceeds_available() {
+        let mut b = GapBuffer::new(4);
+
+        for ch in "abcdef".chars() {
+            b.insert(ch);
+        }
+
+        assert!(b.move_to(3));
+        assert_eq!(b.delete_range(100), 3);
+        assert_eq!(b.text(), "abc");
+        assert_eq!(b.len(), 3);
+        assert_eq!(b.delete_range(1), 0);
+    }
+
+    #[test]
+    fn delete_range_empty_and_zero() {
+        let mut b = GapBuffer::new(0);
+
+        assert_eq!(b.delete_range(10), 0);
+        assert!(b.is_empty());
+
+        b.insert('a');
+        assert!(b.move_to(0));
+
+        assert_eq!(b.delete_range(0), 0);
+        assert_eq!(b.text(), "a");
+        assert_eq!(b.len(), 1);
+    }
+
+    #[test]
+    fn delete_range_unicode() {
+        let mut b = GapBuffer::new(2);
+
+        for ch in "aé🦀日z".chars() {
+            b.insert(ch);
+        }
+
+        assert!(b.move_to(1));
+        assert_eq!(b.delete_range(3), 3);
+        assert_eq!(b.text(), "az");
+        assert_eq!(b.len(), 2);
+    }
+
+    #[test]
+    fn delete_range_maximum_count() {
+        let mut b = GapBuffer::new(4);
+
+        for ch in "abcdef".chars() {
+            b.insert(ch);
+        }
+
+        assert!(b.move_to(0));
+        assert_eq!(b.delete_range(usize::MAX), 6);
+        assert!(b.is_empty());
+        assert_eq!(b.text(), "");
+
+        // O buffer deve continuar utilizavel.
+        b.insert('X');
+        assert_eq!(b.text(), "X");
+    }
+
+    #[test]
+    fn delete_range_matches_repeated_delete() {
+        let original = "abcé🦀日xyz";
+        let length = original.chars().count();
+
+        for pos in 0..=length {
+            for count in 0..=length + 2 {
+                let mut batch = GapBuffer::new(2);
+                let mut individual = GapBuffer::new(2);
+
+                for ch in original.chars() {
+                    batch.insert(ch);
+                    individual.insert(ch);
+                }
+
+                assert!(batch.move_to(pos));
+                assert!(individual.move_to(pos));
+
+                let removed = batch.delete_range(count);
+
+                let mut expected = 0;
+                for _ in 0..count {
+                    if individual.delete().is_none() {
+                        break;
+                    }
+                    expected += 1;
+                }
+
+                assert_eq!(removed, expected);
+                assert_eq!(batch.text(), individual.text());
+                assert_eq!(batch.len(), individual.len());
+                assert_eq!(batch.start, individual.start);
+                assert_eq!(batch.end, individual.end);
+            }
+        }
     }
 }
