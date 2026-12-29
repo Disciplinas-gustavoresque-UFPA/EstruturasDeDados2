@@ -3,6 +3,7 @@ use wasm_bindgen::prelude::*;
 pub mod alignment;
 pub mod combinatorial;
 pub mod compression;
+pub mod data_structures;
 pub mod eertree;
 pub mod fisher_jenks;
 pub mod graph_core;
