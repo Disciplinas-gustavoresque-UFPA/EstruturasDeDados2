@@ -4,8 +4,9 @@
 //! sem ele, se repetiriam em quase todos os outros arquivos:
 //!
 //! - conferir se uma lista pode ser usada nos cálculos;
-//! - fazer uma cópia ordenada da lista, usando o `merge_sort` da própria
-//!   biblioteca (`src/sorting/merge_sort.rs`);
+//! - fazer uma cópia ordenada da lista (ou dos pares (x, y), para a
+//!   correlação de Kendall), usando o `merge_sort` da própria biblioteca
+//!   (`src/sorting/merge_sort.rs`);
 //! - achar um valor pela posição que ele teria na lista ordenada, **sem**
 //!   ordenar, usando o `quickselect` da própria biblioteca
 //!   (`src/searching/quickselect.rs`);
@@ -120,6 +121,41 @@ pub(super) fn sorted_copy(data: &[f64]) -> Vec<f64> {
     wrapped.iter().map(|item| item.0).collect()
 }
 
+/// Devolve uma **cópia** dos pares `(x[i], y[i])` em ordem crescente de x e,
+/// quando x empata, em ordem crescente de y.
+///
+/// É o primeiro passo da correlação de Kendall (`kendall.rs`). As listas
+/// originais não são alteradas.
+///
+/// A ordenação é a mesma de [`sorted_copy`]: o `merge_sort` da biblioteca,
+/// agora com **pares** de valores embrulhados. O Rust compara dois pares pelo
+/// primeiro valor e, se eles forem iguais, pelo segundo (a ordem "de
+/// dicionário"), e é essa a ordem que o Kendall precisa: com y crescente
+/// dentro de cada bloco de x igual, um par empatado em x nunca aparece como
+/// inversão de y.
+///
+/// Quem chama deve passar duas listas do mesmo tamanho, já conferidas por
+/// `is_valid`.
+///
+/// # Complexidade
+///
+/// - Tempo: O(n log n), a do `merge_sort`.
+/// - Espaço: O(n), o tamanho das cópias.
+pub(super) fn sorted_pairs(x: &[f64], y: &[f64]) -> Vec<(f64, f64)> {
+    // Passo 1: formar os pares (x[i], y[i]), embrulhando cada valor.
+    let mut wrapped: Vec<(Sortable, Sortable)> = x
+        .iter()
+        .zip(y)
+        .map(|(&a, &b)| (Sortable(a), Sortable(b)))
+        .collect();
+
+    // Passo 2: ordenar a cópia com o merge_sort da biblioteca.
+    merge_sort(&mut wrapped);
+
+    // Passo 3: desembrulhar os dois valores de cada par.
+    wrapped.iter().map(|&(a, b)| (a.0, b.0)).collect()
+}
+
 /// Devolve os valores das posições `k` e `k + 1` que a lista teria **se
 /// fosse ordenada**, sem ordenar a lista inteira.
 ///
@@ -209,7 +245,7 @@ pub(super) fn assert_close(obtained: Option<f64>, expected: f64) {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_valid, select_with_next, sorted_copy};
+    use super::{is_valid, select_with_next, sorted_copy, sorted_pairs};
 
     #[test]
     fn test_select_with_next_agrees_with_sorted_copy() {
@@ -258,6 +294,20 @@ mod tests {
             sorted_copy(&data),
             vec![-7.75, -2.25, 0.0, 0.1, 3.5, 3.5, 10.0]
         );
+    }
+
+    #[test]
+    fn test_sorted_pairs_orders_by_x_then_y() {
+        // Os pares saem em ordem crescente de x; quando x empata, de y.
+        let x = [3.0, 1.0, 3.0, 1.0];
+        let y = [1.0, 5.0, 0.0, 2.0];
+        assert_eq!(
+            sorted_pairs(&x, &y),
+            vec![(1.0, 2.0), (1.0, 5.0), (3.0, 0.0), (3.0, 1.0)]
+        );
+        // As listas originais continuam na ordem de antes.
+        assert_eq!(x, [3.0, 1.0, 3.0, 1.0]);
+        assert_eq!(y, [1.0, 5.0, 0.0, 2.0]);
     }
 
     #[test]
