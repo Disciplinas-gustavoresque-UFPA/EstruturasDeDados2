@@ -1,4 +1,5 @@
 mod find;
+mod kmp;
 mod max;
 mod min;
 mod quickselect;
@@ -9,3 +10,4 @@ pub use min::min;
 pub use quickselect::quickselect;
 pub mod inverted_index;
 pub mod kd_tree;
+pub use kmp::kmp_search;
