@@ -7,6 +7,7 @@ pub mod eertree;
 pub mod fisher_jenks;
 pub mod graph_core;
 
+pub mod rollback_dsu;
 pub mod searching;
 pub mod sorting;
 pub mod sparse_polynomial;
