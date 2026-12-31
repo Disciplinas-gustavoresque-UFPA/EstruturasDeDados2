@@ -21,6 +21,7 @@
 
 pub mod error;
 pub mod graph;
+pub mod heavy_light;
 pub mod types;
 
 #[cfg(test)]
