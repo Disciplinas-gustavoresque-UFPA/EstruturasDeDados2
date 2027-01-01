@@ -1309,7 +1309,7 @@ fn imagem_do_guia_esta_atualizada() {
         "média das reamostras (dias)",
     );
     assert_eq!(
-        include_str!("../../../docs/estatistica/bootstrap_ratos.svg"),
+        include_str!("../../../docs/estatistica/bootstrap_ratos.svg").replace("\r\n", "\n"),
         svg
     );
 }
@@ -1318,7 +1318,8 @@ fn imagem_do_guia_esta_atualizada() {
 fn relatorio_do_guia_esta_atualizado() {
     // O relatório em texto que aparece no guia é o que `println!("{r}")`
     // imprime de verdade.
-    let guia = include_str!("../../../docs/estatistica/bootstrap.md");
+    // O checkout pode usar CRLF no Windows; compare o conteúdo com LF.
+    let guia = include_str!("../../../docs/estatistica/bootstrap.md").replace("\r\n", "\n");
     let relatorio = ratos_do_guia().to_string();
     assert!(guia.contains(&format!("```text\n{relatorio}\n```")));
 }
