@@ -11,3 +11,6 @@ pub use quickselect::quickselect;
 pub mod inverted_index;
 pub mod kd_tree;
 pub mod string_matching;
+
+mod rabin_karp;
+pub use rabin_karp::rabin_karp;
