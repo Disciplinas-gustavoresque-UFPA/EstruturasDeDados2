@@ -7,7 +7,7 @@ Contribuição proposta na [issue #99](https://github.com/Disciplinas-gustavores
 ## API e convenções
 
 ```rust
-use estruturas_de_dados_2::searching::rabin_karp;
+use estruturas_de_dados2::searching::rabin_karp;
 
 assert_eq!(rabin_karp("banana", "ana"), vec![1, 3]);
 assert_eq!(rabin_karp("🦀🦀🦀", "🦀🦀"), vec![0, 4]);

@@ -1,4 +1,4 @@
-use estruturas_de_dados_2::searching::rabin_karp;
+use estruturas_de_dados2::searching::rabin_karp;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();

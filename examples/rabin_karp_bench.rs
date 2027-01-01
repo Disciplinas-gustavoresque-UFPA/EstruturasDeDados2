@@ -1,4 +1,4 @@
-use estruturas_de_dados_2::searching::rabin_karp;
+use estruturas_de_dados2::searching::rabin_karp;
 
 fn main() {
     use std::hint::black_box;

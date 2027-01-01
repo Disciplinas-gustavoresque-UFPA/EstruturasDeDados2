@@ -205,3 +205,7 @@ Este bloco documenta a infraestrutura, governança e os módulos de análise de 
 
 ---
 > 📌 **Nota:** A avaliação dos *Pull Requests* e a auditoria da complexidade dos algoritmos submetidos pela graduação são de responsabilidade desta contribuição.
+
+## Ordenação com tipos genéricos
+
+O [guia de tipos, posse e comparação](docs/ordenacao_generica.md) explica os requisitos das APIs e inclui um exemplo executável.
