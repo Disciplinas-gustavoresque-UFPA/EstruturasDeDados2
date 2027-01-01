@@ -1,6 +1,7 @@
 mod find;
 mod max;
 mod min;
+pub mod mo_distinct;
 mod quickselect;
 
 pub use find::find;
