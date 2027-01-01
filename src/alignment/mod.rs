@@ -1,5 +1,6 @@
 mod blast;
 mod fasta;
+pub mod hirschberg;
 mod needleman_wunsch;
 mod smith_waterman;
 
