@@ -1,6 +1,7 @@
 pub mod bitset;
 pub mod chained_hash_table;
 pub mod count_min_sketch;
+pub mod cuckoo_hash;
 pub mod double_hash_table;
 pub mod gap_buffer;
 pub mod hyperloglog;
